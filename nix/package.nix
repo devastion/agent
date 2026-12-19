@@ -19,6 +19,8 @@ stdenv.mkDerivation (finalAttrs: {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
+      ../.pi
+      ../.specify/extensions.yml
       ../cli.ts
       ../extensions
       ../tests
@@ -53,7 +55,7 @@ stdenv.mkDerivation (finalAttrs: {
   doCheck = true;
   checkPhase = ''
     runHook preCheck
-    HOME=$(mktemp -d) pnpm exec vp test
+    HOME=$(mktemp -d) pnpm exec vp test run
     runHook postCheck
   '';
 

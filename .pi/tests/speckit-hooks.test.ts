@@ -14,9 +14,9 @@ import {
   parseHookConfig,
   selectHooks,
   stripHookSections,
-} from '../.pi/extensions/speckit-hooks.ts';
+} from '../extensions/speckit-hooks.ts';
 
-const root = join(import.meta.dirname, '..');
+const root = join(import.meta.dirname, '..', '..');
 const promptsDir = join(root, '.pi', 'prompts');
 
 function readPrompt(name: string): string {
@@ -263,6 +263,32 @@ describe('createRunner', () => {
     );
     await runner.settled(false, { cwd, hasUI: true, ui: uiStub(false) });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps optional hooks from an earlier command when a later command is submitted before the run settles', async () => {
+    const specifyTemplate =
+      '---\ndescription: specify\n---\n## Pre-Execution Checks\nhooks.before_specify\n\n## Body\nSPECIFY BODY';
+    const cwd = project({
+      '.pi/prompts/speckit.plan.md': planTemplate,
+      '.pi/prompts/speckit.specify.md': specifyTemplate,
+      '.pi/prompts/speckit.git.feature.md': featureTemplate,
+      '.pi/prompts/speckit.git.commit.md': commitTemplate,
+      '.specify/extensions.yml': hooksYaml,
+    });
+    const send = vi.fn();
+    const ui = uiStub(true);
+    const runner = createRunner(send);
+    const context = { cwd, hasUI: true, ui };
+
+    await runner.input({ text: '/speckit.plan' }, context);
+    await runner.input({ text: '/speckit.specify' }, context);
+    await runner.settled(false, context);
+
+    expect(ui.confirm).toHaveBeenCalledWith(
+      'Spec Kit hook: /speckit.git.commit',
+      'Commit plan changes?\nAuto-commit',
+    );
+    expect(send).toHaveBeenCalledWith('COMMIT BODY');
   });
 
   it('runs the command without hooks when extensions.yml is missing', async () => {

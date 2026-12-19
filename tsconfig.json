@@ -23,6 +23,8 @@
   "include": [
     "cli.ts",
     ".pi/extensions",
+    ".pi/lib",
+    ".pi/tests",
     "extensions",
     "tests",
     "vite.config.ts"

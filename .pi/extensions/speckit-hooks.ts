@@ -215,7 +215,7 @@ export function createRunner(send: (text: string) => void): {
 
     const args = match?.[2]?.trim() ?? '';
     const config = await loadConfig(ctx);
-    pending = [];
+    const deferred: Array<PendingOptional> = [];
     try {
       const steps: Array<Step> = [];
       for (const name of events.filter((item) => item.startsWith('before_'))) {
@@ -231,12 +231,12 @@ export function createRunner(send: (text: string) => void): {
         }
         const optional = hooks.filter((entry) => entry.optional);
         if (optional.length > 0) {
-          pending.push({ event: name, hooks: optional, args });
+          deferred.push({ event: name, hooks: optional, args });
         }
       }
+      pending.push(...deferred);
       return withImages(composeSteps(steps), event.images);
     } catch (error) {
-      pending = [];
       ctx.ui.notify(
         `speckit-hooks: /${command} not run: ${errorMessage(error)}`,
         'error',
