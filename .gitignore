@@ -1,0 +1,12 @@
+node_modules
+dist
+result
+.direnv
+*.log
+.DS_Store
+
+.env
+.env.*
+!.env.example
+
+.cache

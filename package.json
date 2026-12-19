@@ -1,0 +1,56 @@
+{
+  "name": "@devastion/agent",
+  "version": "0.1.0",
+  "description": "Personal coding agent CLI built on pi",
+  "homepage": "https://github.com/devastion/agent#readme",
+  "bugs": {
+    "url": "https://github.com/devastion/agent/issues"
+  },
+  "license": "MIT",
+  "author": "Dimitar Banev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devastion/agent.git"
+  },
+  "bin": {
+    "agent": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "vp pack --watch",
+    "prepublishOnly": "vp run build",
+    "prepare": "vp config"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
+    "@earendil-works/pi-tui": "1.10.0",
+    "typebox": "^1.4.10"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.3.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "5.1.2",
+    "knip": "^6.56.2",
+    "typescript": "^7.1.2",
+    "vite-plus": "catalog:",
+    "yaml": "^2.9.1"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "13.0.0-alpha.0",
+      "onFail": "warn"
+    }
+  },
+  "piConfig": {
+    "name": "agent",
+    "configDir": ".agent"
+  }
+}
