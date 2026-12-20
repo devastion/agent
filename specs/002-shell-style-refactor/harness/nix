@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+pkg=nix/package.nix
+in_file=$(grep -o 'sha256-[A-Za-z0-9+/=]*' "$pkg" | head -n 1)
+case "$1" in
+  eval)
+    [[ -n "${FAKE_EVAL_FAIL:-}" ]] && { echo 'error: eval failed' >&2; exit 1; }
+    printf '%s' "${FAKE_EVAL:-$in_file}"
+    ;;
+  build)
+    case "${FAKE_BUILD:-}" in
+      nonhash) echo 'error: builder failed'; exit 1 ;;
+      garbled) echo 'error: hash mismatch in fixed-output derivation'; exit 1 ;;
+    esac
+    [[ -z "${FAKE_BUILD:-}" && "$in_file" == "$FAKE_GOT" ]] && exit 0
+    echo 'error: hash mismatch in fixed-output derivation:'
+    echo "         specified: ${FAKE_SPECIFIED:-$in_file}"
+    echo "            got:    $FAKE_GOT"
+    exit 1
+    ;;
+esac
