@@ -34,11 +34,4 @@ release. Add a tool name to select part of the graph. For example, run
 
 <!--VITE PLUS END-->
 
-<!-- SPECKIT START -->
-
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
-at specs/002-shell-style-refactor/plan.md
-<!-- SPECKIT END -->
-
-Project-local pi extensions and the `pi-extension-authoring` skill live in `.pi/`; see the README section "Project pi resources" before changing them.
+Project-local pi resources live in `.pi/`; bundled CLI extensions live in `extensions/`. Review project resources before trusting them. Use Context7 for current pi documentation when available, then verify APIs against the installed package and types. If unavailable, state that and use installed docs. Shared non-UI code belongs in `lib/src/` and is imported from `@devastion/lib`; shared terminal UI belongs in `lib/src/ui/`, is re-exported from `lib/src/ui/index.ts`, and is imported from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output or lockfiles. Follow `.pi/skills/pi-extension-authoring/SKILL.md`, `.pi/skills/shared-lib-authoring/SKILL.md`, and `.pi/skills/pi-tui-authoring/SKILL.md`. Add tests with `vite-plus/test` in the matching `.pi/tests/`, `tests/`, or `lib/tests/` directory. Run focused tests, then `vp run build`, `vp run check`, `vp run test`, and `vp run knip`.

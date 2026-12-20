@@ -20,7 +20,6 @@ stdenv.mkDerivation (finalAttrs: {
     root = ../.;
     fileset = lib.fileset.unions [
       ../.pi
-      ../.specify/extensions.yml
       ../cli.ts
       ../extensions
       ../lib

@@ -52,6 +52,6 @@
   },
   "piConfig": {
     "name": "agent",
-    "configDir": ".agent"
+    "configDir": ".agents"
   }
 }

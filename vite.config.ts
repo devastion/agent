@@ -64,12 +64,7 @@ export default defineConfig({
     },
   },
   fmt: {
-    ignorePatterns: [
-      'dist/**',
-      'pnpm-lock.yaml',
-      '.specify/**',
-      '.pi/prompts/**',
-    ],
+    ignorePatterns: ['dist/**', 'pnpm-lock.yaml', '.pi/prompts/**'],
     printWidth: 80,
     semi: true,
     singleQuote: true,

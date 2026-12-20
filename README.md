@@ -42,17 +42,19 @@ The CLI tests run the built `dist/cli.mjs`, so build before running `vp test` di
 
 ### Project pi resources
 
-Pi loads these from `.pi/` when the project is trusted. They change how the agent works on this repository, not the shipped CLI:
+Pi loads `.pi/` prompts, skills, extensions and MCP configuration only after you trust this repository. Review these project-controlled instructions and tools before granting trust. Project resources affect repository development; they are not automatically loaded by the shipped `agent` CLI.
 
-- `.pi/extensions/generated-guard.ts` blocks hand edits to `dist/`, lockfiles and Spec Kit files.
-- `.pi/extensions/no-comments.ts` reports comments the agent writes (constitution principle I). `.pi/tests/project-comments.test.ts` enforces the same rule in `vp run test`.
-- `.pi/extensions/nix-hash-reminder.ts` warns when dependencies change during a run, so `nix/package.nix` gets its `hash` updated.
-- `.pi/extensions/speckit-status.ts` shows the current Spec Kit feature in the footer and in the system prompt.
-- `.pi/extensions/speckit-hooks.ts` runs Spec Kit hooks around `/speckit.*` commands.
-- `.pi/skills/pi-extension-authoring/SKILL.md` describes the conventions for changing these files.
-- `.pi/prompts/comments-audit.md` (`/comments-audit`), `/nix-check`, `/pi-upgrade-check`, `/release-prep` and `/review-diff` are project prompt templates for checks and reviews.
-- `.pi/skills/` also holds `agent-cli-release`, `nix-package-hash`, `pi-prompt-template-authoring` and `speckit-feature-workflow`, which the agent loads on demand.
+- Extensions in `.pi/extensions/` are development-only. `generated-guard.ts` protects build output and lockfiles; `no-comments.ts` reports comments written in code and config; `nix-hash-reminder.ts` reminds you to update the Nix dependency hash after dependency changes; `ui-preview.ts` registers `/ui-preview`.
+- Bundled CLI extensions belong in `extensions/` and are registered in `extensions/index.ts`.
+- Prompts in `.pi/prompts/` include `/comments-audit`, `/nix-check`, `/pi-docs`, `/pi-upgrade-check`, `/release-prep`, `/review-diff`, `/new-extension`, `/new-ui`, and `/ui-check`.
+- Skills under `.pi/skills/` load on demand. They cover extension authoring, shared library authoring, pi-tui authoring, prompt templates, agent CLI releases and Nix dependency hashes.
+- `.pi/mcp.json` configures Context7's public HTTPS MCP endpoint for current documentation lookups. MCP configuration is project-controlled code: inspect it before trusting the project. Context7 may enforce usage quotas. No credential is stored in this repository. If Context7 is unavailable or over quota, use the installed pi documentation under `node_modules/@earendil-works/pi-coding-agent/docs/` and report that the live lookup was unavailable.
 
-Shared code lives in the private workspace package `lib/` (`@devastion/lib`). Modules live in `lib/src/`. `lib/src/index.ts` re-exports them, and consumers import from `@devastion/lib`. There are no UI components yet. Constitution VII says any future TUI component goes in `lib/src/ui/` and is imported from `@devastion/lib/ui`. Tests live in `lib/tests/`. The package is a dev dependency, so `vp pack` inlines the code it uses into `dist/` and the published package does not depend on it. `vp run test` runs all tests. The Nix package includes `lib/`, `.pi/` and `tests/`.
+For shared non-UI functions, add modules under `lib/src/`, export them from `lib/src/index.ts`, and import them through `@devastion/lib`. The terminal UI uses the workspace package subpath `@devastion/lib/ui`:
 
-After changing dependencies, update the `hash` in `nix/package.nix`.
+- Put all shared terminal UI components and preview logic in `lib/src/ui/` and export them from `lib/src/ui/index.ts`.
+- Add representative render states to `lib/src/ui/gallery.ts` and inspect them with `/ui-preview`.
+- Test UI behavior using `lib/tests/ui/harness.ts` and `vite-plus/test`. Check terminal-cell widths and applicable ASCII, Unicode and Nerd Font glyph sets.
+- Add shared non-UI tests under `lib/tests/`. Do not add package export paths beyond `.` and `./ui` in `lib/package.json`.
+
+Prompt files must have a description and a kebab-case filename. Skills use a directory containing `SKILL.md`, with a `name` matching the directory. All custom terminal UI belongs to `lib/src/ui/`, not `.pi/extensions/`. Use `vp test run <path>` for focused tests; run `vp run build`, `vp run check`, `vp run test`, and `vp run knip` for the complete check. After a dependency change, update the `pnpmDeps` hash in `nix/package.nix`.
