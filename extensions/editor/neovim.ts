@@ -1,0 +1,96 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { TUI } from '@earendil-works/pi-tui';
+
+import {
+  isPathWithin,
+  privatePath,
+  redactionMarker,
+  resolveToolPath,
+} from '@devastion/lib';
+import type { FileRef } from './cells.ts';
+
+export type EditorTarget = FileRef | { code: string; language: string };
+
+export async function openNeovim(
+  tui: TUI,
+  cwd: string,
+  target: EditorTarget,
+  active: () => boolean,
+  signal?: AbortSignal,
+) {
+  const args = ['--clean', '-n', '-i', 'NONE', '--cmd', 'set nomodeline'];
+  let directory: string | undefined;
+  if (signal?.aborted || !active()) {
+    return;
+  }
+  try {
+    if ('path' in target) {
+      if (
+        !Number.isSafeInteger(target.line) ||
+        target.line < 1 ||
+        redactionMarker.test(target.path)
+      ) {
+        throw new Error('Invalid file reference');
+      }
+      const path = resolveToolPath(target.path, cwd);
+      if (!isPathWithin(cwd, path) || privatePath(path)) {
+        throw new Error('Invalid path');
+      }
+      const file = await realpath(path);
+      if (
+        !isPathWithin(await realpath(cwd), file) ||
+        privatePath(file) ||
+        !(await stat(file)).isFile()
+      ) {
+        throw new Error('Invalid file');
+      }
+      args.push(`+${target.line}`, '--', file);
+    } else {
+      directory = await mkdtemp(join(tmpdir(), 'pi-vim-'));
+      const extension = /^[a-z0-9]{1,16}$/u.test(target.language)
+        ? target.language
+        : 'txt';
+      const file = join(directory, `snippet.${extension}`);
+      await writeFile(file, target.code, { mode: 0o600 });
+      args.push('-R', '--', file);
+    }
+    if (signal?.aborted || !active()) {
+      return;
+    }
+    tui.stop();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn('nvim', args, { stdio: 'inherit', cwd });
+        let error: Error | undefined;
+        const stop = () => {
+          child.kill('SIGKILL');
+        };
+        signal?.addEventListener('abort', stop, { once: true });
+        child.once('error', (failure) => {
+          error = failure;
+        });
+        child.once('close', (status) => {
+          signal?.removeEventListener('abort', stop);
+          if (status === 0 || signal?.aborted) {
+            resolve();
+          } else {
+            reject(error ?? new Error('Neovim exited unsuccessfully'));
+          }
+        });
+      });
+    } finally {
+      if (active()) {
+        tui.start();
+        tui.requestRender(true);
+      }
+    }
+  } finally {
+    if (directory) {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+}

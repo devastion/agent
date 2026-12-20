@@ -2,6 +2,7 @@ import {
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
+  stripTerminalSequences,
 } from '@earendil-works/pi-tui';
 
 import { glyphs } from './tokens.ts';
@@ -14,7 +15,7 @@ export function fit(text: string, width: number): string {
   );
 }
 
-const closeStyles = '\u001b[22;23;24;27;29;39m';
+const closeStyles = '\u001b[0m';
 const closeLink = '\u001b]8;;\u001b\\';
 
 export function sliceCells(
@@ -33,23 +34,45 @@ export function sliceCells(
 const segmenter = new Intl.Segmenter();
 
 export function hardWrap(line: string, width: number): Array<string> {
-  if (visibleWidth(line) <= width) {
+  const size = Math.max(0, Math.floor(width));
+  if (visibleWidth(line) <= size) {
     return [line];
   }
+  if (size === 0) {
+    return [''];
+  }
+  const plain = stripTerminalSequences(line);
   const rows: Array<string> = [];
   let start = 0;
+  let index = 0;
+  let column = 0;
   let columns = 0;
-  for (const { index, segment } of segmenter.segment(line)) {
-    const size = visibleWidth(segment);
-    if (columns && columns + size > width) {
-      rows.push(line.slice(start, index));
-      start = index;
+  function row(end: number) {
+    return plain === line
+      ? line.slice(index, end)
+      : sliceCells(line, start, columns, true);
+  }
+  for (const { index: at, segment } of segmenter.segment(plain)) {
+    const cells = visibleWidth(segment);
+    if (columns && columns + cells > size) {
+      rows.push(row(at));
+      start = column;
+      index = at;
       columns = 0;
     }
-    columns += size;
+    column += cells;
+    if (cells > size) {
+      rows.push('');
+      start = column;
+      index = at + segment.length;
+    } else {
+      columns += cells;
+    }
   }
-  rows.push(line.slice(start));
-  return rows.map((row) => truncateToWidth(row, width, ''));
+  if (index < plain.length) {
+    rows.push(row(plain.length));
+  }
+  return rows;
 }
 
 export function pad(text: string, width: number): string {
@@ -133,7 +156,7 @@ export function joinFitting(
     }
     part.text = '';
   }
-  return line();
+  return fit(line(), width);
 }
 
 export function split(

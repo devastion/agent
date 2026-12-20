@@ -8,3 +8,4 @@ export * from './frame.ts';
 export * from './overlay.ts';
 export * from './gallery.ts';
 export * from './preview.ts';
+export * from './choose.ts';

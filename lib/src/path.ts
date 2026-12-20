@@ -12,7 +12,9 @@ export function projectPath(cwd: string, path: string): string | undefined {
 }
 
 export function resolveToolPath(input: string, cwd: string) {
-  let path = input.replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, ' ').replace(/^@/u, '');
+  let path = input
+    .replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, ' ')
+    .replace(/^@/u, '');
   if (path === '~' || path.startsWith('~/')) {
     path = join(homedir(), path.slice(2));
   }
@@ -24,15 +26,25 @@ export function resolveToolPath(input: string, cwd: string) {
 
 export function isPathWithin(parent: string, child: string) {
   const rel = relative(resolve(parent), resolve(child));
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+  return (
+    rel === '' ||
+    (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+  );
 }
 
 export function privateComponent(part: string) {
-  return /^(?!\.sops\.ya?ml$)(?:\.env.*|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|auth\.json|credentials(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p12|pfx|keychain(?:-db)?)|keychains|sops|.*\.sops(?:\..*)?|secrets?\.ya?ml)$/iu.test(part);
+  return /^(?!\.sops\.ya?ml$)(?:\.env.*|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|auth\.json|credentials(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p12|pfx|keychain(?:-db)?)|keychains|sops|.*\.sops(?:\..*)?|secrets?\.ya?ml)$/iu.test(
+    part,
+  );
 }
 
 export function privatePath(path: string) {
-  return path.split(/[\\/]/u).some(privateComponent) || /(?:^|\/)gcloud\/(?:application_default_credentials\.json|credentials\.db)$/iu.test(path);
+  return (
+    path.split(/[\\/]/u).some(privateComponent) ||
+    /(?:^|\/)gcloud\/(?:application_default_credentials\.json|credentials\.db)$/iu.test(
+      path,
+    )
+  );
 }
 
 export function pathInput(input: unknown): string | undefined {

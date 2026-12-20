@@ -23,7 +23,48 @@ The flake also exports `packages.<system>.agent` and `overlays.default`. The Nix
 
 ## Extensions
 
+Press `Esc` in the prompt to enter Vim NORMAL mode. Press `i` to return to INSERT, or press `Space Space` to choose a command.
+
+Open the transcript with `/vim` or `gr`. Use `/` to search and `ga` to see the actions for the current cell. Use `y` to yank into a Vim register and `p` to put it into the prompt. Use the `+` register to copy to the system clipboard. Press `q` to close the reader.
+
+Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear or stash a draft before inserting content from a transcript action.
+
 Add extensions to the `extensions` array in `extensions/index.ts`. They are passed to pi as inline extension factories.
+
+### Subagents
+
+Ask the agent to list subagent roles or to delegate work to a named role. For example, ask it to use `scout` to find where the CLI loads its configuration.
+
+Save this example as `agents/scout.md` within your pi configuration directory. If you use `--agent-dir`, put `agents/` inside that directory.
+
+```markdown
+---
+name: scout
+description: Finds relevant code and reports file paths.
+---
+
+Find the files relevant to the task. Summarize your findings with file paths.
+```
+
+By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication.
+
+Put project roles in `.pi/agents/` in the workspace. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
+
+Each child uses a fresh conversation in the current workspace. The parent waits for the batch, which can run up to four read-only tasks at a time. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Tool access does not provide filesystem isolation.
+
+### Telemetry
+
+The CLI can send metrics and traces for the main agent and its subagents. A trace shows how model calls, tools, and subagents fit within a run. The data includes model and tool names, outcomes, durations, token counts, and cost in USD. Pi uses the provider's billed cost when available and a catalog estimate otherwise. The export excludes prompts, responses, tool inputs and outputs, file paths, and raw errors.
+
+Start an OpenTelemetry Collector with its OTLP HTTP receiver on port 4318. Set the destination when you start the agent.
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 agent
+```
+
+For a remote collector, set the same variable to its HTTPS URL. If it requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to the required headers. The exporter uses OTLP over HTTP with Protobuf. The standard per-signal endpoint and header variables can override the shared values.
+
+Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
 
 ## Development
 

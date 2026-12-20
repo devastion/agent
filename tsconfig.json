@@ -24,6 +24,7 @@
     "cli.ts",
     ".pi/extensions",
     "lib",
+    "telemetry",
     ".pi/tests",
     "extensions",
     "tests",

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { join } from 'node:path';
-import { extensions } from './extensions/index.ts';
 
 process.env['PI_PACKAGE_DIR'] = join(import.meta.dirname, '..');
 process.env['PI_SKIP_VERSION_CHECK'] ??= '1';
 
 const { main } = await import('@earendil-works/pi-coding-agent');
+const { extensions } = await import('./extensions/index.ts');
 
 const setup: unknown = await import(
   new URL(

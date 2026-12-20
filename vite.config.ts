@@ -23,10 +23,16 @@ export default defineConfig({
       'tests/**/*.test.ts',
       '.pi/tests/**/*.test.ts',
       'lib/tests/**/*.test.ts',
+      'telemetry/tests/**/*.test.ts',
     ],
     coverage: {
       provider: 'v8',
-      include: ['extensions/**/*.ts', '.pi/extensions/**/*.ts', 'lib/**/*.ts'],
+      include: [
+        'extensions/**/*.ts',
+        '.pi/extensions/**/*.ts',
+        'lib/**/*.ts',
+        'telemetry/src/**/*.ts',
+      ],
       reporter: ['text'],
     },
   },

@@ -36,16 +36,21 @@ import {
   usageTone,
   withGlyphs,
 } from '@devastion/lib/ui';
-import type { Column, OverlayHost, Segment } from '@devastion/lib/ui';
+import type {
+  Column,
+  OverlayHost,
+  OverlayView,
+  Segment,
+} from '@devastion/lib/ui';
 
-import { keys, problems, theme, createTui } from './harness.ts';
+import { glyphSets, keys, problems, theme, createTui } from './harness.ts';
 
 const tui: TUI = createTui(24);
 
 const noop = () => undefined;
 
 function host(mode: 'tui' | 'print' = 'tui') {
-  const opened: Array<(value: never) => void> = [];
+  const opened: Array<OverlayView | Promise<Component>> = [];
   const notices: Array<string> = [];
   const value: OverlayHost = {
     mode,
@@ -59,8 +64,7 @@ function host(mode: 'tui' | 'print' = 'tui') {
         ) => Component | Promise<Component>,
       ): Promise<T> {
         return new Promise<T>((resolve) => {
-          opened.push(resolve);
-          void factory(tui, theme, keys, resolve);
+          opened.push(factory(tui, theme, keys, resolve));
         });
       },
       notify(message: string) {
@@ -171,7 +175,12 @@ describe('text cells', () => {
     const styled = styles(theme).accent('abcdefghijklmnop');
     const cut = sliceCells(styled, 0, 4);
     expect(stripTerminalSequences(cut)).toBe('abcd');
-    expect(cut.endsWith('39m')).toBe(true);
+    expect(cut.endsWith('\u001b[0m')).toBe(true);
+  });
+
+  test('sliceCells resets background, blink and conceal before adjacent text', () => {
+    const cut = sliceCells('\u001b[41;5;8mabcdef\u001b[0m', 0, 3);
+    expect(`${cut}plain`).toBe('\u001b[41;5;8mabc\u001b[0mplain');
   });
 });
 
@@ -240,21 +249,103 @@ describe('overlay', () => {
     await expect(pending).resolves.toBe('fallback');
   });
 
-  test('a value passed to done resolves the overlay', async () => {
+  test('forwards mouse input and live key-release preferences', async () => {
     const fake = host();
+    const view = {
+      render: () => [],
+      invalidate() {},
+      wantsKeyRelease: false,
+      handleMouse() {
+        this.wantsKeyRelease = true;
+        return { handled: true };
+      },
+    };
+    const controller = new AbortController();
+    const pending = overlay(
+      fake.value,
+      { size: overlaySizes.prompt, fallback: false, signal: controller.signal },
+      () => view,
+    );
+    const proxy = await fake.opened[0];
+    expect(proxy?.wantsKeyRelease).toBe(false);
+    expect(
+      proxy?.handleMouse?.({
+        type: 'click',
+        button: 'left',
+        x: 0,
+        y: 0,
+        screenX: 0,
+        screenY: 0,
+        width: 10,
+        height: 5,
+        shift: false,
+        alt: false,
+        ctrl: false,
+      }),
+    ).toEqual({ handled: true });
+    expect(view.wantsKeyRelease).toBe(true);
+    expect(proxy?.wantsKeyRelease).toBe(true);
+    controller.abort();
+    await pending;
+  });
+
+  test('disposes once when the host unmounts before settlement', async () => {
+    const fake = host();
+    const dispose = vi.fn();
+    let close: () => void = noop;
+    const pending = overlay(
+      fake.value,
+      { size: overlaySizes.prompt, fallback: false },
+      (_env, done) => {
+        close = () => {
+          done(true);
+        };
+        return { render: () => [], invalidate() {}, dispose };
+      },
+    );
+    const proxy: OverlayView | undefined = await fake.opened[0];
+    proxy?.dispose?.();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    close();
+    await expect(pending).resolves.toBe(false);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  test('disposes the view when done is called during construction', async () => {
+    const fake = host();
+    const dispose = vi.fn();
     const pending = overlay<string>(
       fake.value,
       { size: overlaySizes.prompt, fallback: 'fallback' },
       (_env, done) => {
         done('chosen');
-        return { render: () => [], invalidate() {} };
+        return { render: () => [], invalidate() {}, dispose };
       },
     );
     await expect(pending).resolves.toBe('chosen');
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('hud', () => {
+  test('notifies once when Pi disposes without settling the promise', async () => {
+    const fake = host();
+    const closed = vi.fn();
+    const dispose = vi.fn();
+    const close = hud(
+      fake.value,
+      { width: '30%', height: 20, anchor: 'top-right', closed },
+      () => ({ render: () => [], invalidate() {}, dispose }),
+    );
+    const proxy: OverlayView | undefined = await fake.opened[0];
+    proxy?.dispose?.();
+    expect(closed).toHaveBeenCalledTimes(1);
+    close();
+    proxy?.dispose?.();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   test('stays open until close is called', async () => {
     const fake = host();
     let close: () => void = noop;
@@ -314,6 +405,34 @@ describe('layout helpers', () => {
   test('hardWrap breaks a line into rows no wider than the width', () => {
     const rows = hardWrap('abcdefgh', 3);
     expect(rows).toEqual(['abc', 'def', 'gh']);
+  });
+
+  test('hardWrap preserves indentation, spaces at wrap points, and wide characters', () => {
+    expect(hardWrap('  abc  def ', 3)).toEqual(['  a', 'bc ', ' de', 'f ']);
+    expect(hardWrap('a界 b', 2)).toEqual(['a', '界', ' b']);
+  });
+
+  test('hardWrap preserves ANSI styles and hyperlinks across cell boundaries', () => {
+    const link = '\u001b]8;;https://example.org\u001b\\';
+    const end = '\u001b]8;;\u001b\\';
+    const rows = hardWrap(`${link}\u001b[31mabcdef\u001b[0m${end}`, 3);
+    expect(rows.map(stripTerminalSequences)).toEqual(['abc', 'def']);
+    expect(rows.every((row) => row.includes('\u001b[31m'))).toBe(true);
+    expect(rows.join('').split('\u001b]').length - 1).toBe(4);
+    expect(rows.every((row) => visibleWidth(row) <= 3)).toBe(true);
+  });
+
+  test.for(glyphSets)('joinFitting clips the last %s segment', (set) => {
+    withGlyphs(set, () => {
+      const keep = { text: 'abcdefgh', priority: 1 };
+      for (const width of [0, 1, 3, 5]) {
+        for (const parts of [[keep], [{ text: 'drop' }, keep]]) {
+          const result = joinFitting(parts, width, ' ');
+          expect(result).toBe(fit(keep.text, width));
+          expect(visibleWidth(result)).toBeLessThanOrEqual(width);
+        }
+      }
+    });
   });
 
   test('joinFitting drops low-priority segments that do not fit', () => {

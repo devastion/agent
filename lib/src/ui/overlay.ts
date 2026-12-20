@@ -7,6 +7,8 @@ import type {
   Component,
   KeybindingsManager,
   OverlayAnchor,
+  TuiMouseEvent,
+  TuiMouseEventResult,
   TUI,
   OverlayOptions,
 } from '@earendil-works/pi-tui';
@@ -88,18 +90,43 @@ function settings(
   return { width, maxHeight: `${height}%`, anchor, margin, ...extra };
 }
 
-function forward(view: OverlayView, release: () => void): OverlayView {
+function forward(
+  view: OverlayView,
+  release: () => void,
+  dispose: () => void = () => view.dispose?.(),
+): OverlayView {
+  let disposed = false;
+  const finish = () => {
+    if (!disposed) {
+      disposed = true;
+      release();
+      dispose();
+    }
+  };
   const proxy: OverlayView = {
     render: (width) => view.render(width),
     invalidate: () => view.invalidate(),
-    dispose() {
-      release();
-      view.dispose?.();
-    },
+    dispose: finish,
   };
   if (view.handleInput) {
     proxy.handleInput = (data) => view.handleInput?.(data);
   }
+  if (view.handleMouse) {
+    proxy.handleMouse = (
+      event: TuiMouseEvent,
+    ): TuiMouseEventResult | undefined => view.handleMouse?.(event);
+  }
+  Object.defineProperty(proxy, 'wantsKeyRelease', {
+    enumerable: true,
+    get: () => view.wantsKeyRelease,
+    set: (value: boolean | undefined) => {
+      if (value === undefined) {
+        delete view.wantsKeyRelease;
+      } else {
+        view.wantsKeyRelease = value;
+      }
+    },
+  });
   if (view.capturesViewportInput !== undefined) {
     proxy.capturesViewportInput = view.capturesViewportInput;
   }
@@ -125,6 +152,7 @@ export function overlay<T>(
     return Promise.resolve(fallback);
   }
   let release = noop;
+  let disposeView = noop;
   return host.ui
     .custom<T>(
       (tui, theme, keys, done) => {
@@ -139,20 +167,32 @@ export function overlay<T>(
           clearTimeout(timer);
           signal?.removeEventListener('abort', cancel);
         };
-        return forward(
-          build(
-            {
-              theme,
-              keys,
-              tui,
-              rows: () => overlayRows(tui.terminal.rows, size.height, margin),
-              terminal: () => tui.terminal,
-              redraw: () => tui.requestRender(),
-            },
-            done,
-          ),
-          release,
+        let disposed = false;
+        const view = build(
+          {
+            theme,
+            keys,
+            tui,
+            rows: () => overlayRows(tui.terminal.rows, size.height, margin),
+            terminal: () => tui.terminal,
+            redraw: () => tui.requestRender(),
+          },
+          done,
         );
+        disposeView = () => {
+          if (!disposed) {
+            disposed = true;
+            try {
+              view.dispose?.();
+            } catch {
+              // Pi ignores disposal errors; cleanup must still settle the overlay.
+            }
+          }
+        };
+        return forward(view, release, () => {
+          disposeView();
+          done(fallback);
+        });
       },
       {
         overlay: true,
@@ -161,7 +201,10 @@ export function overlay<T>(
         ...(focus ? { onHandle: (handle) => handle.focus() } : null),
       },
     )
-    .finally(() => release());
+    .finally(() => {
+      release();
+      disposeView();
+    });
 }
 
 export interface HudOptions {
@@ -183,6 +226,16 @@ export function hud(
   const { width, minWidth, height, anchor, visible, closed } = options;
   let close = noop;
   let open = true;
+  let disposeView = noop;
+  let finalized = false;
+  const finalize = () => {
+    if (!finalized) {
+      finalized = true;
+      open = false;
+      disposeView();
+      closed?.();
+    }
+  };
   void host.ui
     .custom<void>(
       (tui, theme, keys, done) => {
@@ -192,20 +245,32 @@ export function hud(
             done();
           }
         };
-        return forward(
-          build(
-            {
-              theme,
-              keys,
-              tui,
-              rows: () => overlayRows(tui.terminal.rows, height, margin),
-              terminal: () => tui.terminal,
-              redraw: () => tui.requestRender(),
-            },
-            close,
-          ),
-          () => {},
+        const view = build(
+          {
+            theme,
+            keys,
+            tui,
+            rows: () => overlayRows(tui.terminal.rows, height, margin),
+            terminal: () => tui.terminal,
+            redraw: () => tui.requestRender(),
+          },
+          close,
         );
+        let disposed = false;
+        disposeView = () => {
+          if (!disposed) {
+            disposed = true;
+            try {
+              view.dispose?.();
+            } catch {
+              // Pi ignores disposal errors; finalization must still run.
+            }
+          }
+        };
+        return forward(view, finalize, () => {
+          disposeView();
+          finalize();
+        });
       },
       {
         overlay: true,
@@ -223,9 +288,6 @@ export function hud(
     .catch((error: unknown) => {
       host.ui.notify(`Notice overlay failed: ${String(error)}`, 'error');
     })
-    .finally(() => {
-      open = false;
-      closed?.();
-    });
+    .finally(finalize);
   return () => close();
 }

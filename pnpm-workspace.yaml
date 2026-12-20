@@ -1,5 +1,6 @@
 packages:
   - lib
+  - telemetry
 allowBuilds:
   protobufjs: false
 catalog:

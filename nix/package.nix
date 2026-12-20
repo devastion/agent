@@ -19,10 +19,11 @@ stdenv.mkDerivation (finalAttrs: {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      ../.pi
+      (lib.fileset.maybeMissing ../.pi)
       ../cli.ts
       ../extensions
       ../lib
+      ../telemetry
       ../tests
       ../package.json
       ../pnpm-lock.yaml
@@ -36,7 +37,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-Cx44vDkjNgEX87lK5zJu7naR4o7UsunjKtt/eIS7k7s=";
+    hash = "sha256-eMeCTG4Sc3mTOxfTj1LKablMHnf1FcTy+vQ2RipwNXE=";
   };
 
   env.pnpm_config_node_linker = "hoisted";
@@ -65,7 +66,7 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstall
 
     pnpm prune --prod --ignore-scripts
-    rm node_modules/@devastion/lib
+    rm -f node_modules/@devastion/lib node_modules/@devastion/telemetry
     mkdir -p $out/lib/agent
     cp -a dist node_modules package.json $out/lib/agent/
     makeWrapper ${lib.getExe nodejs_26} $out/bin/agent \
