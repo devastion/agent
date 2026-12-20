@@ -93,11 +93,18 @@ function roleSkills(
   });
 }
 
-function bounded(text: string): string {
+function boundOutput(text: string) {
   const output = truncateTail(text, { maxBytes: 16_384, maxLines: 500 });
-  return output.truncated
-    ? `[Output truncated]\n${output.content}`
-    : output.content;
+  return {
+    truncated: output.truncated,
+    output: output.truncated
+      ? `[Output truncated]\n${output.content}`
+      : output.content,
+  };
+}
+
+function bounded(text: string): string {
+  return boundOutput(text).output;
 }
 
 function taskResult(
@@ -318,10 +325,16 @@ export default function subagents(
                 update();
               },
             });
+            const { output, truncated } = boundOutput(mask(text));
             statuses[index] = {
               agent: role.name,
-              status: outcome === 'success' ? 'completed' : outcome,
-              output: bounded(mask(text)),
+              status:
+                outcome !== 'success'
+                  ? outcome
+                  : truncated
+                    ? 'truncated'
+                    : 'completed',
+              output,
             };
           } catch (error) {
             statuses[index] = signal.aborted

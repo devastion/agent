@@ -40,10 +40,10 @@ export const divergences: ReadonlyArray<Divergence> = [
       '`gu` and `gU` leave the cursor in place when the text already has that case, and in column 0 after a linewise range. Vim goes to where the range starts.',
   },
   {
-    keys: /^\d*(?:~|r.)$/u,
+    keys: /^\d*r.$/u,
     cursor: true,
     reason:
-      '`~` and a counted `r` leave the cursor on the first changed character. Vim ends after `~` and on the last replaced character.',
+      'A counted `r` leaves the cursor on the first replaced character. Vim ends on the last.',
   },
   {
     keys: /^y\d*[weWE]P$/u,
@@ -66,7 +66,7 @@ export const divergences: ReadonlyArray<Divergence> = [
   {
     keys: /^(?:(?:[dcy>=]|g[uU]|<lt>)\d*[jk]|2(?:dd|yy|>>|\$))/u,
     reason:
-      'A count or a `j`/`k` that runs past the first or last line is clamped to it. Vim does nothing.',
+      'Counted motions can stop at the buffer edge. Linewise changes and indentation can differ on indented or empty lines.',
   },
   {
     keys: /^[cdy]?\d[wbWB]/u,
@@ -154,10 +154,6 @@ export const divergences: ReadonlyArray<Divergence> = [
       '`<C-v>` with `$` selects a rectangle up to the cursor column. Vim extends every line to its end.',
   },
 
-  {
-    keys: /(?:~|ral|>>)\.$/u,
-    reason: '`.` does not repeat `r`, `~`, `>`, `<`, `=`, `gu` or `gU`.',
-  },
   {
     keys: /^x3\.$/u,
     reason:

@@ -828,70 +828,34 @@ on "alpha beta\n  gamma delta\n\neps|ilon zeta\n    eta"
     prompt "alpha beta\n  gamma delta\n\n|EPSILON ZETA\n    ETA"
 
 
-# `~` and a counted `r` leave the cursor on the first changed character. Vim ends after `~` and on the last replaced character.
+# A counted `r` leaves the cursor on the first replaced character. Vim ends on the last.
 
 on "|foo bar, baz.qux  quux_1 end"
-  ~
-    Neovim "F|oo bar, baz.qux  quux_1 end"
-    prompt "|Foo bar, baz.qux  quux_1 end"
-  3~
-    Neovim "FOO| bar, baz.qux  quux_1 end"
-    prompt "|FOO bar, baz.qux  quux_1 end"
   2ra
     Neovim "a|ao bar, baz.qux  quux_1 end"
     prompt "|aao bar, baz.qux  quux_1 end"
 
 on "foo b|ar, baz.qux  quux_1 end"
-  ~
-    Neovim "foo bA|r, baz.qux  quux_1 end"
-    prompt "foo b|Ar, baz.qux  quux_1 end"
-  3~
-    Neovim "foo bAR,| baz.qux  quux_1 end"
-    prompt "foo b|AR, baz.qux  quux_1 end"
   2ra
     Neovim "foo ba|a, baz.qux  quux_1 end"
     prompt "foo b|aa, baz.qux  quux_1 end"
 
 on "foo bar, baz|.qux  quux_1 end"
-  ~
-    Neovim "foo bar, baz.|qux  quux_1 end"
-    prompt "foo bar, baz|.qux  quux_1 end"
-  3~
-    Neovim "foo bar, baz.QU|x  quux_1 end"
-    prompt "foo bar, baz|.QUx  quux_1 end"
   2ra
     Neovim "foo bar, baza|aux  quux_1 end"
     prompt "foo bar, baz|aaux  quux_1 end"
 
 on "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
-  ~
-    Neovim "alpha bE|ta\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "alpha b|Eta\n  gamma delta\n\nepsilon zeta\n    eta"
-  3~
-    Neovim "alpha bET|A\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "alpha b|ETA\n  gamma delta\n\nepsilon zeta\n    eta"
   2ra
     Neovim "alpha ba|aa\n  gamma delta\n\nepsilon zeta\n    eta"
     prompt "alpha b|aaa\n  gamma delta\n\nepsilon zeta\n    eta"
 
 on "alpha beta\n  gam|ma delta\n\nepsilon zeta\n    eta"
-  ~
-    Neovim "alpha beta\n  gamM|a delta\n\nepsilon zeta\n    eta"
-    prompt "alpha beta\n  gam|Ma delta\n\nepsilon zeta\n    eta"
-  3~
-    Neovim "alpha beta\n  gamMA |delta\n\nepsilon zeta\n    eta"
-    prompt "alpha beta\n  gam|MA delta\n\nepsilon zeta\n    eta"
   2ra
     Neovim "alpha beta\n  gama|a delta\n\nepsilon zeta\n    eta"
     prompt "alpha beta\n  gam|aa delta\n\nepsilon zeta\n    eta"
 
 on "alpha beta\n  gamma delta\n\neps|ilon zeta\n    eta"
-  ~
-    Neovim "alpha beta\n  gamma delta\n\nepsI|lon zeta\n    eta"
-    prompt "alpha beta\n  gamma delta\n\neps|Ilon zeta\n    eta"
-  3~
-    Neovim "alpha beta\n  gamma delta\n\nepsILO|n zeta\n    eta"
-    prompt "alpha beta\n  gamma delta\n\neps|ILOn zeta\n    eta"
   2ra
     Neovim "alpha beta\n  gamma delta\n\nepsa|aon zeta\n    eta"
     prompt "alpha beta\n  gamma delta\n\neps|aaon zeta\n    eta"
@@ -960,6 +924,9 @@ on "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
   2>>
     Neovim "  |alpha beta\n    gamma delta\n\nepsilon zeta\n    eta"
     prompt "|  alpha beta\n    gamma delta\n\nepsilon zeta\n    eta"
+  >>.
+    Neovim "    |alpha beta\n  gamma delta\n\nepsilon zeta\n    eta"
+    prompt "|    alpha beta\n  gamma delta\n\nepsilon zeta\n    eta"
   Vd
     Neovim "  |gamma delta\n\nepsilon zeta\n    eta"
     prompt "|  gamma delta\n\nepsilon zeta\n    eta"
@@ -1031,6 +998,9 @@ on "alpha beta\n  gam|ma delta\n\nepsilon zeta\n    eta"
   "ayy"aP
     Neovim "alpha beta\n  |gamma delta\n  gamma delta\n\nepsilon zeta\n    eta"
     prompt "alpha beta\n|  gamma delta\n  gamma delta\n\nepsilon zeta\n    eta"
+  >>.
+    Neovim "alpha beta\n      |gamma delta\n\nepsilon zeta\n    eta"
+    prompt "alpha beta\n|      gamma delta\n\nepsilon zeta\n    eta"
   VyP
     Neovim "alpha beta\n  |gamma delta\n  gamma delta\n\nepsilon zeta\n    eta"
     prompt "alpha beta\n|  gamma delta\n  gamma delta\n\nepsilon zeta\n    eta"
@@ -1078,6 +1048,9 @@ on "alpha beta\n  gamma delta\n\neps|ilon zeta\n    eta"
   2>>
     Neovim "alpha beta\n  gamma delta\n\n  |epsilon zeta\n      eta"
     prompt "alpha beta\n  gamma delta\n\n|  epsilon zeta\n      eta"
+  >>.
+    Neovim "alpha beta\n  gamma delta\n\n    |epsilon zeta\n    eta"
+    prompt "alpha beta\n  gamma delta\n\n|    epsilon zeta\n    eta"
   Vd
     Neovim "alpha beta\n  gamma delta\n\n    |eta"
     prompt "alpha beta\n  gamma delta\n\n|    eta"
@@ -1098,6 +1071,9 @@ on "|foo bar, baz.qux  quux_1 end"
   >>
     Neovim "  |foo bar, baz.qux  quux_1 end"
     prompt "|  foo bar, baz.qux  quux_1 end"
+  >>.
+    Neovim "    |foo bar, baz.qux  quux_1 end"
+    prompt "|    foo bar, baz.qux  quux_1 end"
 
 on "foo b|ar, baz.qux  quux_1 end"
   >w
@@ -1145,6 +1121,9 @@ on "foo b|ar, baz.qux  quux_1 end"
   ==
     Neovim "|foo bar, baz.qux  quux_1 end"
     prompt "foo b|ar, baz.qux  quux_1 end"
+  >>.
+    Neovim "    |foo bar, baz.qux  quux_1 end"
+    prompt "|    foo bar, baz.qux  quux_1 end"
 
 on "foo bar, baz|.qux  quux_1 end"
   >w
@@ -1192,6 +1171,9 @@ on "foo bar, baz|.qux  quux_1 end"
   ==
     Neovim "|foo bar, baz.qux  quux_1 end"
     prompt "foo bar, baz|.qux  quux_1 end"
+  >>.
+    Neovim "    |foo bar, baz.qux  quux_1 end"
+    prompt "|    foo bar, baz.qux  quux_1 end"
 
 
 # `{` and `}` go to the line after a blank line and are linewise under an operator. Vim stops on the blank line and is characterwise. Without a blank line they do not move.
@@ -1370,45 +1352,12 @@ on "naïve c|afé 日本語 👍 ok"
     prompt "|naïve café 日本語 👍 ok\nnaïve café 日本語 👍 ok"
 
 
-# A count or a `j`/`k` that runs past the first or last line is clamped to it. Vim does nothing.
+# Counted motions can stop at the buffer edge. Linewise changes and indentation can differ on indented or empty lines.
 
 on "|foo bar, baz.qux  quux_1 end"
   2$
     Neovim "|foo bar, baz.qux  quux_1 end"
     prompt "foo bar, baz.qux  quux_1 en|d"
-  dj
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|"
-  dk
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|"
-  d2j
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|"
-  cjX<Esc>
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|X"
-  ckX<Esc>
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|X"
-  c2jX<Esc>
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|X"
-  yjP
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  ykP
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  y2jP
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  gUj
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|FOO BAR, BAZ.QUX  QUUX_1 END"
-  >j
-    Neovim "|foo bar, baz.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
   2dd
     Neovim "|foo bar, baz.qux  quux_1 end"
     prompt "|"
@@ -1423,39 +1372,6 @@ on "foo b|ar, baz.qux  quux_1 end"
   2$
     Neovim "foo b|ar, baz.qux  quux_1 end"
     prompt "foo bar, baz.qux  quux_1 en|d"
-  dj
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|"
-  dk
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|"
-  d2j
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|"
-  cjX<Esc>
-    Neovim "foo |ar, baz.qux  quux_1 end"
-    prompt "|X"
-  ckX<Esc>
-    Neovim "foo |ar, baz.qux  quux_1 end"
-    prompt "|X"
-  c2jX<Esc>
-    Neovim "foo |ar, baz.qux  quux_1 end"
-    prompt "|X"
-  yjP
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  ykP
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  y2jP
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  gUj
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|FOO BAR, BAZ.QUX  QUUX_1 END"
-  >j
-    Neovim "foo b|ar, baz.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
   2dd
     Neovim "foo b|ar, baz.qux  quux_1 end"
     prompt "|"
@@ -1470,39 +1386,6 @@ on "foo bar, baz|.qux  quux_1 end"
   2$
     Neovim "foo bar, baz|.qux  quux_1 end"
     prompt "foo bar, baz.qux  quux_1 en|d"
-  dj
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|"
-  dk
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|"
-  d2j
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|"
-  cjX<Esc>
-    Neovim "foo bar, ba|.qux  quux_1 end"
-    prompt "|X"
-  ckX<Esc>
-    Neovim "foo bar, ba|.qux  quux_1 end"
-    prompt "|X"
-  c2jX<Esc>
-    Neovim "foo bar, ba|.qux  quux_1 end"
-    prompt "|X"
-  yjP
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  ykP
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  y2jP
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|foo bar, baz.qux  quux_1 end\nfoo bar, baz.qux  quux_1 end"
-  gUj
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|FOO BAR, BAZ.QUX  QUUX_1 END"
-  >j
-    Neovim "foo bar, baz|.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
   2dd
     Neovim "foo bar, baz|.qux  quux_1 end"
     prompt "|"
@@ -1517,44 +1400,6 @@ on "naïve c|afé 日本語 👍 ok"
   2$
     Neovim "naïve c|afé 日本語 👍 ok"
     prompt "naïve café 日本語 👍 o|k"
-  dj
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|"
-  dk
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|"
-  d2j
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|"
-  cjX<Esc>
-    Neovim "naïve |afé 日本語 👍 ok"
-    prompt "|X"
-  ckX<Esc>
-    Neovim "naïve |afé 日本語 👍 ok"
-    prompt "|X"
-  c2jX<Esc>
-    Neovim "naïve |afé 日本語 👍 ok"
-    prompt "|X"
-  yjP
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|naïve café 日本語 👍 ok\nnaïve café 日本語 👍 ok"
-  ykP
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|naïve café 日本語 👍 ok\nnaïve café 日本語 👍 ok"
-  y2jP
-    Neovim "naïve c|afé 日本語 👍 ok"
-    prompt "|naïve café 日本語 👍 ok\nnaïve café 日本語 👍 ok"
-
-on "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
-  dk
-    Neovim "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "|  gamma delta\n\nepsilon zeta\n    eta"
-  ckX<Esc>
-    Neovim "alpha |eta\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "|X\n  gamma delta\n\nepsilon zeta\n    eta"
-  ykP
-    Neovim "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "|alpha beta\nalpha beta\n  gamma delta\n\nepsilon zeta\n    eta"
 
 on "alpha beta\n  gam|ma delta\n\nepsilon zeta\n    eta"
   cjX<Esc>
@@ -2042,72 +1887,6 @@ on "alpha beta\n  gamma delta\n\neps|ilon zeta\n    eta"
   <C-v>j$d
     Neovim "alpha beta\n  gamma delta\n\nep|s\n   "
     prompt "alpha beta\n  gamma delta\n\neps| zeta\n   "
-
-
-# `.` does not repeat `r`, `~`, `>`, `<`, `=`, `gu` or `gU`.
-
-on "|foo bar, baz.qux  quux_1 end"
-  ral.
-    Neovim "a|ao bar, baz.qux  quux_1 end"
-    prompt "a|oo bar, baz.qux  quux_1 end"
-  ~.
-    Neovim "FO|o bar, baz.qux  quux_1 end"
-    prompt "|Foo bar, baz.qux  quux_1 end"
-  >>.
-    Neovim "    |foo bar, baz.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
-
-on "foo b|ar, baz.qux  quux_1 end"
-  ral.
-    Neovim "foo ba|a, baz.qux  quux_1 end"
-    prompt "foo ba|r, baz.qux  quux_1 end"
-  ~.
-    Neovim "foo bAR|, baz.qux  quux_1 end"
-    prompt "foo b|Ar, baz.qux  quux_1 end"
-  >>.
-    Neovim "    |foo bar, baz.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
-
-on "foo bar, baz|.qux  quux_1 end"
-  ral.
-    Neovim "foo bar, baza|aux  quux_1 end"
-    prompt "foo bar, baza|qux  quux_1 end"
-  ~.
-    Neovim "foo bar, baz.Q|ux  quux_1 end"
-    prompt "foo bar, baz|.qux  quux_1 end"
-  >>.
-    Neovim "    |foo bar, baz.qux  quux_1 end"
-    prompt "|  foo bar, baz.qux  quux_1 end"
-
-on "alpha b|eta\n  gamma delta\n\nepsilon zeta\n    eta"
-  ral.
-    Neovim "alpha ba|aa\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "alpha ba|ta\n  gamma delta\n\nepsilon zeta\n    eta"
-  ~.
-    Neovim "alpha bET|a\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "alpha b|Eta\n  gamma delta\n\nepsilon zeta\n    eta"
-  >>.
-    Neovim "    |alpha beta\n  gamma delta\n\nepsilon zeta\n    eta"
-    prompt "|  alpha beta\n  gamma delta\n\nepsilon zeta\n    eta"
-
-on "alpha beta\n  gam|ma delta\n\nepsilon zeta\n    eta"
-  ~.
-    Neovim "alpha beta\n  gamMA| delta\n\nepsilon zeta\n    eta"
-    prompt "alpha beta\n  gam|Ma delta\n\nepsilon zeta\n    eta"
-  >>.
-    Neovim "alpha beta\n      |gamma delta\n\nepsilon zeta\n    eta"
-    prompt "alpha beta\n|    gamma delta\n\nepsilon zeta\n    eta"
-
-on "alpha beta\n  gamma delta\n\neps|ilon zeta\n    eta"
-  ral.
-    Neovim "alpha beta\n  gamma delta\n\nepsa|aon zeta\n    eta"
-    prompt "alpha beta\n  gamma delta\n\nepsa|lon zeta\n    eta"
-  ~.
-    Neovim "alpha beta\n  gamma delta\n\nepsIL|on zeta\n    eta"
-    prompt "alpha beta\n  gamma delta\n\neps|Ilon zeta\n    eta"
-  >>.
-    Neovim "alpha beta\n  gamma delta\n\n    |epsilon zeta\n    eta"
-    prompt "alpha beta\n  gamma delta\n\n|  epsilon zeta\n    eta"
 
 
 # A count on `.` runs the change that many times. Vim runs it once with the new count, so `x3.` stops at the end of the line.

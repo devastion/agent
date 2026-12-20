@@ -18,7 +18,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type { Static, TSchema } from 'typebox';
 import { Check } from 'typebox/value';
-import { replaceFile } from './replace-file.ts';
+import { fileVersion, replaceFile } from './replace-file.ts';
 import { readOptionsSchema } from './read-options.ts';
 
 async function runTool(input: unknown, commit: () => Promise<void>) {
@@ -100,11 +100,20 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
               await mkdir(path, { recursive: true });
             },
             writeFile: async (path, content) => {
-              if (input['overwrite'] === true) {
-                await replaceFile(path, content, commit);
-              } else {
-                await commit();
+              const expected = input['expectedVersion'];
+              if (typeof expected === 'string') {
+                return replaceFile(path, content, commit, expected);
+              }
+              await commit();
+              try {
                 await writeFile(path, content, { flag: 'wx' });
+              } catch (error) {
+                if (isRecord(error) && error['code'] === 'EEXIST') {
+                  throw Object.assign(new Error('File already exists.'), {
+                    overwriteVersion: await fileVersion(path),
+                  });
+                }
+                throw error;
               }
             },
           },
@@ -144,7 +153,7 @@ if (process.argv[2] !== '--probe') {
     process.stdout.write(
       JSON.stringify({
         error: error instanceof Error ? error.message : String(error),
-        exists: isRecord(error) && error['code'] === 'EEXIST',
+        version: isRecord(error) ? error['overwriteVersion'] : undefined,
       }),
     );
   } finally {

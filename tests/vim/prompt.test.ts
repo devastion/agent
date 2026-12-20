@@ -4,6 +4,28 @@ import { vim } from '../harness/vim.ts';
 
 const draft = 'foo |bar baz';
 
+test.each(['dj', 'dk', 'cj', 'ck'])(
+  '%s leaves a single line intact',
+  async (keys) => {
+    expect((await vim(draft, keys)).state).toBe(draft);
+  },
+);
+
+test.each([
+  ['|abcd', 'xrZ.', '|Zcd'],
+  ['|abcd', 'xrZl.', 'Z|Zd'],
+  ['|abcd', 'x~.', 'BC|d'],
+  ['|abcd', 'x>>.', '|    bcd'],
+  ['|abcd', 'xgUll.', 'B|Cd'],
+  ['|ab\nc\nd', 'xJ.', 'b c| d'],
+  ['|ab\nc\nd', 'xgJ.', 'bc|d'],
+])(
+  'repeat in %s after %s uses the latest edit',
+  async (start, keys, expected) => {
+    expect((await vim(start, keys)).state).toBe(expected);
+  },
+);
+
 describe('keys only the prompt has', () => {
   test.for([
     ['gr', 'gr:1'],

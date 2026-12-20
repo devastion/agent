@@ -111,6 +111,28 @@ export function connectPrompt(
     }
   }
 
+  function edit(
+    text: Text,
+    at: number,
+    transform: (source: Text, offset: number) => Snapshot | undefined,
+  ) {
+    const replay = (source: Text, offset: number) => {
+      const after = transform(source, offset);
+      if (!after) {
+        return false;
+      }
+      if (source.value === after.value) {
+        cursor(source, after.offset);
+      } else {
+        apply({ value: source.value, offset }, after);
+      }
+      return true;
+    };
+    if (replay(text, at)) {
+      repeat = replay;
+    }
+  }
+
   const warnPutLimit = () => warn('Vim put would make the draft too large.');
 
   function put(value: Register, before: boolean, count = 1, prepare = false) {
@@ -253,6 +275,8 @@ export function connectPrompt(
       lastVisual = { anchor, offset: at, shape: kind };
     }
     const rerange = selected ? scaledSelection(text, spans, kind) : undefined;
+    const replay = (next: Text, position: number) =>
+      operation(next, position, command, rerange?.(next, position));
     const valueToYank = registerValue(text, spans, kind);
     const finish = () => {
       prompt.mode = 'NORMAL';
@@ -271,6 +295,7 @@ export function connectPrompt(
           { value: text.value, offset: at },
           { value, offset: first.start },
         );
+        repeat = replay;
         return;
       }
       if (
@@ -305,6 +330,7 @@ export function connectPrompt(
           { value: text.value, offset: at },
           { value, offset: first.start },
         );
+        repeat = replay;
         return;
       }
       if (command.operator === 'y') {
@@ -366,8 +392,7 @@ export function connectPrompt(
             offset + Math.max(0, new Text(content).step(content.length, -1)),
         });
         if (entered === undefined) {
-          repeat = (next, position) =>
-            operation(next, position, command, rerange?.(next, position));
+          repeat = replay;
         }
       }
     };
@@ -515,6 +540,7 @@ export function connectPrompt(
       };
       const action = actions[key];
       if (action === 'clear') {
+        repeat = undefined;
         apply({ value: text.value, offset: at }, { value: '', offset: 0 });
       } else if (action === 'file') {
         const before = { value: text.value, offset: at };
@@ -635,22 +661,22 @@ export function connectPrompt(
       return true;
     }
     if (!visual && action === 'r' && command.argument) {
-      const { end: lineEnd } = text.bounds(text.line(at));
-      if (command.count <= text.cell(lineEnd) - text.cell(at)) {
-        const end = text.step(at, command.count);
-        apply(
-          { value: text.value, offset: at },
-          {
-            value: splice(
-              text.value,
-              at,
-              end,
-              command.argument.repeat(command.count),
-            ),
-            offset: at,
-          },
-        );
-      }
+      const replacement = command.argument.repeat(command.count);
+      edit(text, at, (source, offset) => {
+        const { end } = source.bounds(source.line(offset));
+        if (command.count > source.cell(end) - source.cell(offset)) {
+          return undefined;
+        }
+        return {
+          value: splice(
+            source.value,
+            offset,
+            source.step(offset, command.count),
+            replacement,
+          ),
+          offset,
+        };
+      });
       return true;
     }
     if (!visual && action === 's') {
@@ -666,26 +692,28 @@ export function connectPrompt(
       return true;
     }
     if (!visual && (action === 'J' || action === 'gJ')) {
-      const line = text.line(at);
-      const next = text.lines[line + 1];
-      if (next !== undefined) {
-        const end = text.bounds(line).end;
-        const nextEnd = text.bounds(line + 1).end;
-        const right = text.value.slice(next, nextEnd).trimStart();
-        const left = text.value.slice(text.bounds(line).start, end).trimEnd();
-        apply(
-          { value: text.value, offset: at },
-          {
-            value: splice(
-              text.value,
-              text.bounds(line).start,
-              nextEnd,
-              action === 'gJ' ? `${left}${right}` : `${left} ${right}`,
-            ),
-            offset: end,
-          },
-        );
-      }
+      edit(text, at, (source, offset) => {
+        const line = source.line(offset);
+        const next = source.lines[line + 1];
+        if (next === undefined) {
+          return undefined;
+        }
+        const end = source.bounds(line).end;
+        const nextEnd = source.bounds(line + 1).end;
+        const right = source.value.slice(next, nextEnd).trimStart();
+        const left = source.value
+          .slice(source.bounds(line).start, end)
+          .trimEnd();
+        return {
+          value: splice(
+            source.value,
+            source.bounds(line).start,
+            nextEnd,
+            action === 'gJ' ? `${left}${right}` : `${left} ${right}`,
+          ),
+          offset: end,
+        };
+      });
       return true;
     }
     if (command.operator) {
@@ -755,25 +783,30 @@ export function connectPrompt(
     } else if ((action === '*' || action === '#') && !visual) {
       search.word(text, at, action);
     } else if (action === '~' && !visual) {
-      const end = text.step(at, command.count);
-      const selected = text.value.slice(at, end);
-      const selectedText = new Text(selected);
-      let toggled = '';
-      for (
-        let position = 0;
-        position < selected.length;
-        position = selectedText.step(position, 1)
-      ) {
-        const character = selectedText.at(position);
-        toggled +=
-          character === character.toUpperCase()
-            ? character.toLowerCase()
-            : character.toUpperCase();
-      }
-      apply(
-        { value: text.value, offset: at },
-        { value: splice(text.value, at, end, toggled), offset: at },
-      );
+      edit(text, at, (source, offset) => {
+        const end = Math.min(
+          source.bounds(source.line(offset)).end,
+          source.step(offset, command.count),
+        );
+        const selected = source.value.slice(offset, end);
+        const selectedText = new Text(selected);
+        let toggled = '';
+        for (
+          let position = 0;
+          position < selected.length;
+          position = selectedText.step(position, 1)
+        ) {
+          const character = selectedText.at(position);
+          toggled +=
+            character === character.toUpperCase()
+              ? character.toLowerCase()
+              : character.toUpperCase();
+        }
+        return {
+          value: splice(source.value, offset, end, toggled),
+          offset: offset + toggled.length,
+        };
+      });
     } else if (action === 'gv' && lastVisual) {
       anchor = lastVisual.anchor;
       cursor(text, lastVisual.offset);

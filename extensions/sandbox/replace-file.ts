@@ -1,12 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
+import type { BigIntStats } from 'node:fs';
 import { lstat, open, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+
+// Keep nanosecond precision across the worker JSON boundary.
+function version(info: BigIntStats) {
+  return [info.dev, info.ino, info.ctimeNs, info.size].join(':');
+}
+
+export async function fileVersion(path: string) {
+  return version(await lstat(await realpath(path), { bigint: true }));
+}
 
 export async function replaceFile(
   path: string,
   content: string,
   commit: () => Promise<void>,
+  expectedVersion?: string,
 ) {
   // Resolve a symlink once and replace its target. Opening for writing also
   // enforces file permissions when the parent directory is writable.
@@ -28,6 +39,12 @@ export async function replaceFile(
     throw new Error('Cannot replace a file with multiple hard links.');
   }
 
+  if (expectedVersion !== undefined && expectedVersion !== version(info)) {
+    throw new Error(
+      'The destination changed during approval. Read the file again.',
+    );
+  }
+
   const temporary = join(dirname(target), `.agent-write-${randomUUID()}`);
   const file = await open(temporary, 'wx', 0o600);
   try {
@@ -45,10 +62,7 @@ export async function replaceFile(
     await commit();
     const current = await lstat(target, { bigint: true });
     if (
-      current.dev !== info.dev ||
-      current.ino !== info.ino ||
-      current.ctimeNs !== info.ctimeNs ||
-      current.size !== info.size ||
+      version(current) !== version(info) ||
       (await realpath(path)) !== target
     ) {
       throw new Error(

@@ -187,6 +187,43 @@ native(
   45_000,
 );
 
+native(
+  'overwrite approval applies only to the version seen before the prompt',
+  async () => {
+    await using fixture = await workspace();
+    const sandbox = await createSandbox(
+      fixture.policyPath,
+      fixture.cwd,
+      worker,
+      join(fixture.cwd, 'profile'),
+    );
+    const path = join(fixture.cwd, 'draft');
+    await writeFile(path, 'original');
+    const confirm = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await writeFile(path, 'new edit');
+        return true;
+      })
+      .mockResolvedValue(true);
+    const overwrite = () =>
+      sandbox.file('write', { path, content: 'replacement' }, fixture.cwd, {
+        hasUI: true,
+        ui: { confirm },
+      });
+    try {
+      await expect(overwrite()).rejects.toThrow('changed');
+      expect(await readFile(path, 'utf8')).toBe('new edit');
+      await overwrite();
+      expect(await readFile(path, 'utf8')).toBe('replacement');
+      expect(confirm).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(sandbox.temporary, { recursive: true, force: true });
+    }
+  },
+  15_000,
+);
+
 native('an invalid Seatbelt policy starts no command', async () => {
   await using fixture = await workspace();
   const marker = join(fixture.cwd, 'must-not-exist');
@@ -219,7 +256,7 @@ native(
       JSON.stringify({
         name: 'write',
         args: { path: '/dev/null', content: 'fixture' },
-        overwrite: true,
+        expectedVersion: 'fixture',
       }) + '\n',
     );
     await expect(closed).resolves.toEqual([0, null]);

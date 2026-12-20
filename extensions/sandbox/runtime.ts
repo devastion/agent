@@ -313,11 +313,11 @@ export async function createSandbox(
     name: string,
     args: unknown,
     cwd: string,
-    overwrite: boolean,
+    expectedVersion: string | undefined,
     signal?: AbortSignal,
     readOptions?: ReadOptions,
   ): Promise<
-    { result: AgentToolResult<Details> } | { error: string; exists: boolean }
+    { result: AgentToolResult<Details> } | { error: string; version?: string }
   > {
     signal?.throwIfAborted();
     const mutation = name === 'edit' || name === 'write' || name === 'restore';
@@ -345,7 +345,7 @@ export async function createSandbox(
         env,
       },
       {
-        input: JSON.stringify({ name, args, overwrite, readOptions }),
+        input: JSON.stringify({ name, args, expectedVersion, readOptions }),
         onStdout: (chunk) => collect(chunks, chunk),
         onStderr: (chunk) => collect(errors, chunk),
         signal: combined,
@@ -377,7 +377,9 @@ export async function createSandbox(
       if (typeof response['error'] === 'string') {
         return {
           error: response['error'],
-          exists: response['exists'] === true,
+          ...(typeof response['version'] === 'string'
+            ? { version: response['version'] }
+            : null),
         };
       }
       const result = response['result'];
@@ -421,13 +423,13 @@ export async function createSandbox(
           name,
           args,
           cwd,
-          false,
+          undefined,
           signal,
           readOptions,
         );
         if (
           'error' in response &&
-          response.exists &&
+          response.version !== undefined &&
           name === 'write' &&
           !(isRecord(args) && args['exclusive'] === true)
         ) {
@@ -439,7 +441,13 @@ export async function createSandbox(
             `Overwrite ${String(path)}`,
             signal,
           );
-          response = await fileCall<Details>(name, args, cwd, true, signal);
+          response = await fileCall<Details>(
+            name,
+            args,
+            cwd,
+            response.version,
+            signal,
+          );
         }
         if ('error' in response) {
           throw new Error(response.error);

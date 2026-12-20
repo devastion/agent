@@ -60,7 +60,8 @@ export async function changedFiles(
   shell?: BashOperations,
 ) {
   const result = await runCommand(
-    git + ' status --short --no-renames --untracked-files=all -- .',
+    git +
+      ' -c color.status=false status --short --no-renames --untracked-files=all -- .',
     ctx.cwd,
     signal,
     shell,

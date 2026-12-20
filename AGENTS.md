@@ -34,6 +34,10 @@ release. Add a tool name to select part of the graph. For example, run
 
 <!--VITE PLUS END-->
 
+## Workspace setup
+
+Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.packageManager`. The Nix development shell (`nix develop` or direnv) provides both and adds `node_modules/.bin` to `PATH`. If `vp` is missing on a fresh checkout, bootstrap it with `pnpm install --frozen-lockfile`. Use `vp run dev` for watch builds.
+
 ## Questions and approvals
 
 Read the relevant code, tests, and documentation before asking the user. Ask when you need missing information, a choice that affects the result, or approval. Group related questions in one `ask_user` call when the tool is available in the interactive terminal.
@@ -56,7 +60,7 @@ Use `/memory list`, `/memory search` and `/memory recall` to manage saved contex
 
 ## Workflow tools
 
-Use `tasks` for branch-specific progress. The interactive commands `/changes`, `/review`, `/verify`, `/usage` and `/doctor` expose project workflows and diagnostics. Automatic checkpoints cover direct edit and write calls. Checkpoint restoration requires a user-reviewed preview and approval.
+Use `tasks` for branch-specific progress. Run `/changes`, `/review`, `/verify` and manual checkpoint commands in an idle, trusted interactive session. Use `/usage` and `/doctor` for diagnostics. Automatic checkpoints cover direct edit and write calls. Use `/checkpoint` to save files manually, `/checkpoints` to browse versions and `/restore` to preview and approve a single-file restoration.
 
 ## macOS sandbox
 
@@ -72,4 +76,10 @@ Review project resources in `.agents/` and any legacy roles in `.pi/agents/` bef
 
 Put shared non-UI code in `lib/src/`, export it from `lib/src/index.ts`, and import it from `@devastion/lib`. Put shared terminal UI in `lib/src/ui/`, export it from `lib/src/ui/index.ts`, and import it from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
 
-Use `vite-plus/test` for tests in the matching `tests/`, `.agents/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.
+When adding a bundled extension option, keep the schema and factory in `extensions/index.ts`, `nix/extension-options.nix`, the wrapper JSON in `nix/package.nix` and `tests/extensions.test.ts` in sync. Check the copy rules in `vite.config.ts` for new runtime assets. After dependency changes, verify the `pnpmDeps` hash in `nix/package.nix` with `nix build .#agent --no-link`.
+
+Use `vite-plus/test` for tests in the matching `tests/`, `.agents/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. Use `localAgent()` from `tests/harness/agent-cli.ts` for an isolated profile and local model. Run `vp test run tests/sandbox` on macOS with ripgrep and fd installed to exercise native sandbox behavior.
+
+On macOS with Nix, use the development shell so `node`, `rg` and `fd` are on `PATH` through their `/nix/store` directories. The sandbox can read those directories but may fail to resolve tools through profile symlinks under `/etc/profiles`.
+
+For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.

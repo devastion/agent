@@ -190,6 +190,9 @@ export class Text {
         0,
         Math.min(this.lines.length - 1, line + (key === 'j' ? count : -count)),
       );
+      if (target === line) {
+        return undefined;
+      }
       return {
         to: this.columnOffset(this.bounds(target), this.column(from)),
         linewise: true,

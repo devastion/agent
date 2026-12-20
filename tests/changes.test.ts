@@ -28,6 +28,7 @@ test('Git browser reads staged, unstaged and untracked patches with literal path
   const signal = new AbortController().signal;
   try {
     execFileSync('git', ['init', '-q'], { cwd });
+    execFileSync('git', ['config', 'color.status', 'always'], { cwd });
     await writeFile(join(cwd, 'a b'), 'staged\n');
     execFileSync('git', ['add', 'a b'], { cwd });
     const before = await captureFile(cwd, 'a b');

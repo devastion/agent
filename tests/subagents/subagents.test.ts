@@ -581,6 +581,26 @@ test('rejects project skills without trust and refuses write-enabled review over
   expect(create).not.toHaveBeenCalled();
 });
 
+test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
+  'flags locally truncated successful replies (%#)',
+  async (reply) => {
+    const app = harness();
+    stubChildren(async () => reply);
+    const result = await app.call({
+      tasks: [{ agent: 'scout', task: 'find' }],
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      details: [
+        {
+          status: 'truncated',
+          output: expect.stringMatching(/^\[Output truncated\]\n/u),
+        },
+      ],
+    });
+  },
+);
+
 test.each([
   ['length', 'truncated'],
   ['deferred', 'deferred'],
