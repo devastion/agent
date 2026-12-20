@@ -27,7 +27,7 @@ shellcheck --norc \
   "$SCRIPT"
 ```
 
-Expected: no output, exit 0. The baseline gives four `SC2292` findings (lines 36, 42, 47 and 53).
+Expected: no output, exit 0. The baseline gives five `SC2292` findings on four lines (two on line 36, one each on 42, 47 and 53).
 
 ```bash
 awk 'length > 80 { print FILENAME": "FNR": "length }' "$SCRIPT"

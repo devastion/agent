@@ -13,7 +13,7 @@ All Technical Context items were known after reading the script, the guide and t
   | Do not clobber command names              | `file` and `log` are commands                                                            | renamed as above                                                            |
   | Check return values, informative messages | repo root lookup, `mktemp`, `nix eval` and `sed -i` fail with only the tool's own output | R5                                                                          |
   | Small functions with `local` variables    | none; the fail sequence is repeated 3 times                                              | R4                                                                          |
-  | `[[ ]]` as in the guide's examples        | four `[ ]` tests (ShellCheck SC2292 under the maintainer's rc)                           | `[[ ]]`                                                                     |
+  | `[[ ]]` as in the guide's examples        | five `[ ]` tests on four lines (ShellCheck SC2292 under the maintainer's rc)             | `[[ ]]`                                                                     |
 
   These already conform and stay as they are: two-space indentation with no tabs, `; then` on the `if` line, `$(...)` with no backticks, and no `eval`. No environment variable can replace a command: `git rev-parse --show-toplevel` has no shell-variable equivalent, and `$PWD` is not the repository root.
 
@@ -69,6 +69,6 @@ All Technical Context items were known after reading the script, the guide and t
 
 ## R7. Static analysis
 
-- **Decision**: Run `shellcheck --norc` (0.11.0) with the optional checks the maintainer's `~/.config/shellcheckrc` enables: `require-double-brackets,avoid-negated-conditions,avoid-nullary-conditions,check-unassigned-uppercase,deprecate-which,useless-use-of-cat`. The target is 0 findings (SC-002). The baseline gives 4 findings, all SC2292.
+- **Decision**: Run `shellcheck --norc` (0.11.0) with the optional checks the maintainer's `~/.config/shellcheckrc` enables: `require-double-brackets,avoid-negated-conditions,avoid-nullary-conditions,check-unassigned-uppercase,deprecate-which,useless-use-of-cat`. The target is 0 findings (SC-002). The baseline gives 5 findings, all SC2292.
 - **Rationale**: `--norc` with explicit `--enable` gives the same result on any machine. Those checks come from the maintainer's own configuration.
 - **Alternatives considered**: `--enable=all`, rejected because it would require `${var}` braces everywhere (R1). Adding `shellcheck` to the dev shell in `flake.nix`, rejected because the spec does not ask for it (constitution V). It can be raised separately.

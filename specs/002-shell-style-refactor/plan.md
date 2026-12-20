@@ -16,7 +16,7 @@ Refactor `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` (67 lines) to t
 **Project Type**: Single project. Project-local skill script run by the agent and by hand.
 **Performance Goals**: N/A. The script runs one `nix eval` and up to two `nix build` calls, which dominate its run time; the refactor adds no process.
 **Constraints**: Output, exit status and the `nix/package.nix` edit must not change on any path except the new FR-013 messages (spec FR-012). Source lines at most 80 columns (FR-003). No comments except the hashbang (FR-014, constitution I).
-**Scale/Scope**: One script of 67 lines, with 4 ShellCheck findings and 2 lines over 80 columns at baseline.
+**Scale/Scope**: One script of 67 lines, with 5 ShellCheck findings and 2 lines over 80 columns at baseline.
 
 ## Constitution Check
 

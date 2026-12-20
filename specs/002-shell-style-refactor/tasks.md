@@ -24,7 +24,7 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
 **Purpose**: Capture the baseline before any edit, so the before/after comparison has something to compare against.
 
-- [ ] T001 Save the unchanged script with `git show HEAD:.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh > /tmp/pdh-base.sh && chmod +x /tmp/pdh-base.sh`, then run `specs/002-shell-style-refactor/harness/run-cases.sh /tmp/pdh-base.sh /tmp/shell-base`. Confirm the baseline ShellCheck result of four SC2292 findings at lines 36, 42, 47 and 53 with the command in `specs/002-shell-style-refactor/quickstart.md` §1. Do this while `HEAD` is still the pre-refactor commit.
+- [x] T001 Save the unchanged script with `git show HEAD:.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh > /tmp/pdh-base.sh && chmod +x /tmp/pdh-base.sh`, then run `specs/002-shell-style-refactor/harness/run-cases.sh /tmp/pdh-base.sh /tmp/shell-base`. Confirm the baseline ShellCheck result of five SC2292 findings on lines 36 (two), 42, 47 and 53 with the command in `specs/002-shell-style-refactor/quickstart.md` §1. Do this while `HEAD` is still the pre-refactor commit.
 
 ---
 
@@ -34,13 +34,13 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
 **⚠️ CRITICAL**: Finish this phase before any user story task. T004 to T009 refer to the names introduced here.
 
-- [ ] T002 In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, declare the constants at the top, right after `set -euo pipefail` (FR-006, FR-008, research R1):
+- [x] T002 In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, declare the constants at the top, right after `set -euo pipefail` (FR-006, FR-008, research R1):
   - `readonly PACKAGE_FILE='nix/package.nix'`, replacing `file`
   - `readonly PNPM_DEPS_ATTR='.#agent.pnpmDeps'`, replacing `attr`
 
   Rename `check_only` to `CHECK_ONLY`, keep its `case` parsing and usage message unchanged, and add `readonly CHECK_ONLY` right after the `case`. Rename `log` to `BUILD_LOG` and make it `readonly` after `mktemp`, with the `trap 'rm -f "$BUILD_LOG"' EXIT` kept immediately after. Update every reference to the renamed names.
 
-- [ ] T003 In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, add three private helpers below the constants (FR-007, research R3 and R4). Declare each as `function _name() {`, use only `local` variables, and add no comments.
+- [x] T003 In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, add three private helpers below the constants (FR-007, research R3 and R4). Declare each as `function _name() {`, use only `local` variables, and add no comments.
   - `_fail`: `echo "$*" >&2; exit 1`
   - `_fail_with_log`: `tail -n 40 "$BUILD_LOG" >&2`, then `_fail "$@"`
   - `_read_log_hash`: takes a label (`specified` or `got`) and prints the first matching hash from `BUILD_LOG`, using the same sed expression as today with the label interpolated, `s/^ *<label>: *\(sha256-[A-Za-z0-9+/=]*\)$/\1/p`, piped to `head -n 1`. Keep the hash character class literal in the helper. Each line must stay within 80 columns.
@@ -57,11 +57,11 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, replace the three `tail -n 40 ... >&2; echo ... >&2; exit 1` blocks (non-hash failure, unreadable specified/got, rebuild still fails) with one `_fail_with_log "<same message>"` call each (FR-009). Replace the other `echo ... >&2; exit 1` pairs with `_fail` (other-hash mismatch, stale with `--check`, hash count not 1). Pass the 101-column "mismatch is for ..." message as two arguments on two source lines, split at a space, so `"$*"` prints the identical text (FR-003, research R3). Leave the usage message and its `exit 2` unchanged.
-- [ ] T005 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, replace the two `sed -n ... | head -n 1` assignments with `SPECIFIED_HASH=$(_read_log_hash specified)` and `GOT_HASH=$(_read_log_hash got)` (research R3). Rename `current` to `CURRENT_HASH` and `matches` to `HASH_COUNT`. Make each one `readonly` on its own line after the assignment, never `readonly X=$(...)`, which hides failures (ShellCheck SC2155). Update every reference.
-- [ ] T006 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, convert all four `[ ... ]` tests to `[[ ... ]]` (FR-011). Keep the operators and operands the same as today: `-z`, `!=`, `= true`, and `!= 1`.
-- [ ] T007 [US1] Do a layout pass over `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` (FR-002, FR-004, FR-005, FR-010, FR-014). Check two-space indentation with no tabs, a blank line between logical blocks, and `; then` on the `if` line. Keep any pipeline or `&&`/`||` chain on one line if it fits in 80 columns; otherwise split it one segment per line with a leading operator and a two-space indent. There must be no backticks, no `eval` and no comments other than the hashbang.
-- [ ] T008 [US1] Run the checks in `specs/002-shell-style-refactor/quickstart.md` §1 (ShellCheck with the listed `--enable` set, plus the `awk` 80-column check and the tab, backtick and `eval` greps) on `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`. Fix anything they report until all of them print nothing (SC-001, SC-002).
+- [x] T004 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, replace the three `tail -n 40 ... >&2; echo ... >&2; exit 1` blocks (non-hash failure, unreadable specified/got, rebuild still fails) with one `_fail_with_log "<same message>"` call each (FR-009). Replace the other `echo ... >&2; exit 1` pairs with `_fail` (other-hash mismatch, stale with `--check`, hash count not 1). Pass the 101-column "mismatch is for ..." message as two arguments on two source lines, split at a space, so `"$*"` prints the identical text (FR-003, research R3). Leave the usage message and its `exit 2` unchanged.
+- [x] T005 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, replace the two `sed -n ... | head -n 1` assignments with `SPECIFIED_HASH=$(_read_log_hash specified)` and `GOT_HASH=$(_read_log_hash got)` (research R3). Rename `current` to `CURRENT_HASH` and `matches` to `HASH_COUNT`. Make each one `readonly` on its own line after the assignment, never `readonly X=$(...)`, which hides failures (ShellCheck SC2155). Update every reference.
+- [x] T006 [US1] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, convert all five `[ ... ]` tests (on four lines) to `[[ ... ]]` (FR-011). Keep the operators and operands the same as today: `-z`, `!=`, `= true`, and `!= 1`.
+- [x] T007 [US1] Do a layout pass over `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` (FR-002, FR-004, FR-005, FR-010, FR-014). Check two-space indentation with no tabs, a blank line between logical blocks, and `; then` on the `if` line. Keep any pipeline or `&&`/`||` chain on one line if it fits in 80 columns; otherwise split it one segment per line with a leading operator and a two-space indent. There must be no backticks, no `eval` and no comments other than the hashbang.
+- [x] T008 [US1] Run the checks in `specs/002-shell-style-refactor/quickstart.md` §1 (ShellCheck with the listed `--enable` set, plus the `awk` 80-column check and the tab, backtick and `eval` greps) on `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`. Fix anything they report until all of them print nothing (SC-001, SC-002).
 
 **Checkpoint**: User Story 1 is done. The harness (`quickstart.md` §3) must still match the baseline in all 14 scenarios, because FR-013 has not been added yet.
 
@@ -75,7 +75,7 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, add a failure check to each setup step using `VAR=$(cmd) || _fail "..."` (or `cmd || _fail "..."`), followed by `readonly VAR` on a separate line. Use the messages from `research.md` R5 (FR-013). The steps are:
+- [x] T009 [US2] In `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, add a failure check to each setup step using `VAR=$(cmd) || _fail "..."` (or `cmd || _fail "..."`), followed by `readonly VAR` on a separate line. Use the messages from `research.md` R5 (FR-013). The steps are:
   - Repository root: `REPO_ROOT=$(git rev-parse --show-toplevel)`, message `not inside a Git repository`.
   - `cd "$REPO_ROOT"`, message `cannot enter <root>`.
   - `mktemp`, message `cannot create a temporary build log`.
@@ -84,9 +84,9 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
   The `trap` must be set before anything can fail after `mktemp`. Keep `rm -f "$PACKAGE_FILE.bak"` after a successful rewrite. Every line stays within 80 columns.
 
-- [ ] T010 [P] [US2] Run `specs/002-shell-style-refactor/harness/run-cases.sh .pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh /tmp/shell-new` and `diff -rq /tmp/shell-base /tmp/shell-new`. Only `no-repo.stderr` and `eval-fails.stderr` may differ, and each must end with the new message from T009. In every scenario, `.stdout`, `.status`, `.package` and `.files` must match, with no leftover `tmp.*` or `.bak` files (SC-003).
-- [ ] T011 [P] [US2] Run the two manual FR-013 cases in `specs/002-shell-style-refactor/quickstart.md` §4 (`TMPDIR=/nonexistent`, and read-only `nix/`) against `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`. Each must print its new message to stderr, exit non-zero and leave `nix/package.nix` unchanged.
-- [ ] T012 [P] [US2] Confirm the callers need no edits (SC-005). The script path in `.pi/skills/nix-package-hash/SKILL.md` and in `.pi/extensions/nix-hash-reminder.ts` must still resolve. The mode must still be executable: `git ls-files -s .pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` shows `100755`. The hashbang must still be `#!/usr/bin/env bash`.
+- [x] T010 [P] [US2] Run `specs/002-shell-style-refactor/harness/run-cases.sh .pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh /tmp/shell-new` and `diff -rq /tmp/shell-base /tmp/shell-new`. Only `no-repo.stderr` and `eval-fails.stderr` may differ, and each must end with the new message from T009. In every scenario, `.stdout`, `.status`, `.package` and `.files` must match, with no leftover `tmp.*` or `.bak` files (SC-003).
+- [x] T011 [P] [US2] Run the two manual FR-013 cases in `specs/002-shell-style-refactor/quickstart.md` §4 (`TMPDIR=/nonexistent`, and read-only `nix/`) against `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`. Each must print its new message to stderr, exit non-zero and leave `nix/package.nix` unchanged.
+- [x] T012 [P] [US2] Confirm the callers need no edits (SC-005). The script path in `.pi/skills/nix-package-hash/SKILL.md` and in `.pi/extensions/nix-hash-reminder.ts` must still resolve. The mode must still be executable: `git ls-files -s .pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` shows `100755`. The hashbang must still be `#!/usr/bin/env bash`.
 
 **Checkpoint**: Both user stories are done and verified.
 
@@ -96,8 +96,8 @@ description: 'Task list for the shell style refactor of pnpm-deps-hash.sh'
 
 **Purpose**: Run the project checks and the optional real run.
 
-- [ ] T013 Run `vp run check`, `vp run test` and `vp run knip` from the repository root. All must pass with no new failures. The project comment test does not cover `.sh` files, so also run the comment grep in `specs/002-shell-style-refactor/quickstart.md` §2 on `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` and `specs/002-shell-style-refactor/harness/` (SC-004, constitution I and V).
-- [ ] T014 Optional, needs Nix: run `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh --check` on the current tree (`quickstart.md` §5). Expect `pnpmDeps.hash is current: sha256-...` and exit 0. If it is skipped, say so in the hand-off.
+- [x] T013 Run `vp run check`, `vp run test` and `vp run knip` from the repository root. All must pass with no new failures. The project comment test does not cover `.sh` files, so also run the comment grep in `specs/002-shell-style-refactor/quickstart.md` §2 on `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh` and `specs/002-shell-style-refactor/harness/` (SC-004, constitution I and V).
+- [x] T014 Optional, needs Nix: run `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh --check` on the current tree (`quickstart.md` §5). Expect `pnpmDeps.hash is current: sha256-...` and exit 0. If it is skipped, say so in the hand-off.
 
 ---
 
