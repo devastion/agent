@@ -211,6 +211,7 @@ snapshots:
 					"specifier": "^0.3.0",
 					"version": "0.3.0",
 				},
+				"@devastion/lib": "workspace:*",
 				"@types/node": {
 					"specifier": "^26.6.12",
 					"version": "26.6.12",
@@ -230,6 +231,10 @@ snapshots:
 					"version": "2.9.1",
 				},
 			},
+		},
+
+		"lib": {
+			"name": "@devastion/lib",
 		},
 	},
 

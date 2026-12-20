@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { projectPath } from '../lib/project-path.ts';
+import { projectPath } from '@devastion/lib';
 
 export class FeatureFileError extends Error {
   constructor(options?: ErrorOptions) {

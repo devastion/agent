@@ -1,14 +1,17 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { pathInput, projectPath } from '../lib/project-path.ts';
+import { pathInput, projectPath } from '@devastion/lib';
 
 const SPEC_KIT_FIX =
   'Spec Kit owns this file. Change it with the specify CLI or the matching /speckit command instead of editing it by hand.';
 
 const SPEC_KIT_WRITABLE = [
   /^\.specify\/memory\//,
+  /^\.specify\/assessments\//,
   /^\.specify\/feature\.json$/,
   /^\.specify\/extensions\.yml$/,
   /^\.specify\/extensions\/[^/]+\/[^/]+-config\.yml$/,
+  /^\.specify\/templates\/[^/]+\.md$/,
+  /^\.specify\/workflows\/speckit\/workflow\.yml$/,
 ];
 
 const RULES: Array<{ pattern: RegExp; fix: string }> = [

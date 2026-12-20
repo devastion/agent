@@ -3,7 +3,7 @@ import { extname, join } from 'node:path';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { parseSync } from 'vite-plus';
 import { Lexer } from 'yaml';
-import { pathInput, projectPath } from '../lib/project-path.ts';
+import { pathInput, projectPath } from '@devastion/lib';
 
 export type Comment = { line: number; text: string };
 

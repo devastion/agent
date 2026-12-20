@@ -23,6 +23,7 @@ stdenv.mkDerivation (finalAttrs: {
       ../.specify/extensions.yml
       ../cli.ts
       ../extensions
+      ../lib
       ../tests
       ../package.json
       ../pnpm-lock.yaml
@@ -38,6 +39,8 @@ stdenv.mkDerivation (finalAttrs: {
     fetcherVersion = 5;
     hash = "sha256-Cx44vDkjNgEX87lK5zJu7naR4o7UsunjKtt/eIS7k7s=";
   };
+
+  env.pnpm_config_node_linker = "hoisted";
 
   nativeBuildInputs = [
     nodejs_26
@@ -63,11 +66,17 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstall
 
     pnpm prune --prod --ignore-scripts
+    rm node_modules/@devastion/lib
     mkdir -p $out/lib/agent
     cp -a dist node_modules package.json $out/lib/agent/
     makeWrapper ${lib.getExe nodejs_26} $out/bin/agent \
       --add-flags $out/lib/agent/dist/cli.mjs \
-      --prefix PATH : ${lib.makeBinPath [ ripgrep fd ]}
+      --prefix PATH : ${
+        lib.makeBinPath [
+          ripgrep
+          fd
+        ]
+      }
 
     runHook postInstall
   '';

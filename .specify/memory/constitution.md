@@ -1,3 +1,17 @@
+<!--
+Sync Impact Report
+- Version change: 1.4.0 → 1.7.0 since the last commit (three MINOR amendments, uncommitted):
+  1.5.0 added VII. Shared Code in `lib/`; 1.6.0 required path helpers in `lib/src/path.ts`;
+  1.7.0 requires TUI components in `lib/src/ui/` built on `@earendil-works/pi-tui`
+- Modified principles: none renamed; VII expanded twice (path rule, TUI rule)
+- Added sections: none (VII rule and Notes entry expanded)
+- Removed sections: none
+- Templates: plan-template.md, spec-template.md and tasks-template.md read the
+  constitution at runtime; no template edits required
+- Follow-up TODOs: specs/001-shared-lib-workspace/plan.md Constitution Check lists
+  principles I-VI; add a row for VII, including the path and TUI rules, when the plan
+  is next updated
+-->
 # Agent Constitution
 
 ## Core Principles
@@ -58,6 +72,36 @@ bare `Error`, string or other non-`Error` value for expected failures, so caller
 failures apart by type; and every `catch` block and `.catch` handler MUST rethrow, wrap the
 error in a named error class, convert it to a failure Result or report it to the user.
 
+### VII. Shared Code in `lib/`
+
+Code used by more than one consumer in this repository (`cli.ts`, `extensions/`,
+`.pi/extensions/` or other project code), such as utilities and helpers, MUST live in the
+private workspace package `@devastion/lib` under `lib/` and be imported by its package name
+(`@devastion/lib` or a subpath declared in the `exports` of `lib/package.json`), never copied
+between consumers or imported through a relative path into another consumer's directory.
+`@devastion/lib` MUST stay `private` and be declared only under the root `devDependencies` as
+`workspace:*`, so `vp pack` inlines it into `dist/cli.mjs`, and its modules MUST have tests
+under `lib/tests/`.
+
+Every path helper, meaning any named function or constant whose purpose is to expand,
+resolve, normalize, compare or classify a file system path or to extract a path from input,
+MUST be defined in `lib/src/path.ts` and imported from `@devastion/lib`, even when only one
+consumer uses it. Direct calls to `node:path` and `node:os` functions inside other code are
+not helpers and are allowed.
+
+- SHOULD keep code that only one consumer uses next to that consumer until a second consumer
+  needs it. Path helpers and TUI components are excluded from this guidance.
+
+Every TUI component, meaning any class or factory that renders terminal UI through pi-tui's
+`Component` interface (`render`, `handleInput`, `invalidate`), including widgets, footers,
+headers, overlays, editors, message renderers and tool `renderCall` or `renderResult`
+renderers, MUST be defined under `lib/src/ui/`, exported through `lib/src/ui/index.ts` and
+imported from `@devastion/lib/ui`, even when only one consumer uses it. TUI components MUST be
+built on `@earendil-works/pi-tui` primitives and MUST NOT use another terminal UI library.
+Calls to pi's built-in `ctx.ui` methods that take plain values, such as `notify`, `confirm`,
+`select`, `input` and `setStatus` with a string, are not components and are allowed in
+consumers.
+
 ## Notes
 
 Notes explain the rationale for each principle. They add no requirements of their own.
@@ -74,6 +118,13 @@ Notes explain the rationale for each principle. They add no requirements of thei
 - **V. Simplicity**: less code means less to keep compatible with pi releases.
 - **VI. Explicit Errors**: failures that are typed or named can be handled and tested;
   swallowed errors hide bugs and break pi sessions without a trace.
+- **VII. Shared Code in `lib/`**: one home for shared helpers prevents copies that drift apart.
+  As a dev dependency the package is bundled at build time, so the published CLI stays
+  self-contained and `lib/` never ships as its own package. Path handling is easy to get
+  subtly wrong (home expansion, `..` escapes, separators), so all of it lives in one tested
+  module from the start instead of waiting for a second consumer. TUI components share
+  layout, theming and width handling, so keeping them in one place on pi-tui keeps them
+  consistent with pi's own interface and testable without starting a session.
 
 ## Technology Constraints
 
@@ -113,4 +164,4 @@ Notes explain the rationale for each principle. They add no requirements of thei
 - Every plan's Constitution Check and every review MUST verify compliance with all principles.
   Any exception MUST be justified in the plan's Complexity Tracking table.
 
-**Version**: 1.4.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-20
+**Version**: 1.7.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-20

@@ -51,6 +51,6 @@ Pi loads these from `.pi/` when the project is trusted. They change how the agen
 - `.pi/extensions/speckit-hooks.ts` runs Spec Kit hooks around `/speckit.*` commands.
 - `.pi/skills/pi-extension-authoring/SKILL.md` describes the conventions for changing these files.
 
-Shared helpers live in `.pi/lib/`. Their tests live in `.pi/tests/`. `vp run test` runs them with the CLI tests in `tests/`; the Nix package includes only `tests/`, so it builds and tests just the distributed CLI.
+Shared code lives in the private workspace package `lib/` (`@devastion/lib`). Modules live in `lib/src/`. `lib/src/index.ts` re-exports them, and consumers import from `@devastion/lib`. The one exception is UI code in `lib/src/ui/`: it has its own `lib/src/ui/index.ts`, is not re-exported from the root, and is imported from `@devastion/lib/ui`. Their tests live in `lib/tests/`. The package is a dev dependency, so `vp pack` inlines the code it uses into `dist/` and the published package does not depend on it. `vp run test` runs all tests. The Nix package includes `lib/`, `.pi/` and `tests/`.
 
 After changing dependencies, update the `hash` in `nix/package.nix`.

@@ -23,7 +23,7 @@
   "include": [
     "cli.ts",
     ".pi/extensions",
-    ".pi/lib",
+    "lib",
     ".pi/tests",
     "extensions",
     "tests",

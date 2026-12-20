@@ -19,10 +19,14 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['tests/**/*.test.ts', '.pi/tests/**/*.test.ts'],
+    include: [
+      'tests/**/*.test.ts',
+      '.pi/tests/**/*.test.ts',
+      'lib/tests/**/*.test.ts',
+    ],
     coverage: {
       provider: 'v8',
-      include: ['extensions/**/*.ts', '.pi/extensions/**/*.ts'],
+      include: ['extensions/**/*.ts', '.pi/extensions/**/*.ts', 'lib/**/*.ts'],
       reporter: ['text'],
     },
   },

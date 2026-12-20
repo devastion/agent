@@ -14,6 +14,10 @@ describe('blockReason', () => {
     ['.specify/integration.json', 'Spec Kit owns'],
     ['.specify/scripts/bash/common.sh', 'Spec Kit owns'],
     ['.pi/prompts/speckit.plan.md', 'Spec Kit owns'],
+    ['.specify/templates/nested/plan-template.md', 'Spec Kit owns'],
+    ['.specify/workflows/workflow-registry.json', 'Spec Kit owns'],
+    ['.specify/workflows/other/workflow.yml', 'Spec Kit owns'],
+    ['.specify/extensions/git/config-template.yml', 'Spec Kit owns'],
   ])('blocks edits to %s', (path, fix) => {
     const reason = blockReason(cwd, 'edit', { path });
     expect(reason).toContain(path.replace(/^@/, ''));
@@ -32,6 +36,9 @@ describe('blockReason', () => {
       '.specify/feature.json',
       '.specify/extensions.yml',
       '.specify/extensions/git/git-config.yml',
+      '.specify/templates/plan-template.md',
+      '.specify/templates/constitution-template.md',
+      '.specify/workflows/speckit/workflow.yml',
       '.pi/prompts/notes.md',
     ]) {
       expect(blockReason(cwd, 'edit', { path }), path).toBeUndefined();

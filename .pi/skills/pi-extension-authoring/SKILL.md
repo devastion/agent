@@ -11,7 +11,7 @@ Read the pi docs at `node_modules/@earendil-works/pi-coding-agent/docs/extension
 
 - `.pi/extensions/*.ts`: tools for working on this repo. They load only in trusted projects. Each file default-exports `(pi: ExtensionAPI) => void`.
 - `extensions/index.ts`: behavior shipped in the `agent` CLI. Add entries to its `extensions` array. Constitution principle II says new CLI behavior goes here, not in pi patches.
-- `.pi/lib/*.ts`: helpers shared by several `.pi/extensions` files. Pi does not load them as extensions.
+- `lib/` (`@devastion/lib`): code shared by `extensions/` and `.pi/extensions/`. Modules live in `lib/src/<topic>.ts`. Each one is re-exported from `lib/src/index.ts`, and consumers import from `@devastion/lib`. Path helpers go in `lib/src/path.ts`. The only exception is UI code: it goes in `lib/src/ui/`, is re-exported from `lib/src/ui/index.ts` (not from the root index), and is imported from `@devastion/lib/ui`. Do not add other `exports` subpaths. Tests go in `lib/tests/<topic>.test.ts`. Add a helper to an existing topic before creating a new module, and add code only when it already has an importer.
 
 ## Rules from the constitution
 
