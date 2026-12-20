@@ -23,10 +23,25 @@ let
   otlpOptions = {
     endpoint = optional types.str "Default OTLP endpoint.";
     protocol = optional types.str "Default OTLP protocol. The exporter supports http/protobuf.";
-    timeoutMs = optional positiveSafeInteger "Default OTLP export timeout in milliseconds.";
+    timeoutMs = optional (types.ints.between 1 5000) "OTLP export timeout in milliseconds (default 2000, maximum 5000).";
   };
 in
 {
+  tasks.enable = enabled "Whether to load the tasks extension.";
+  changes.enable = enabled "Whether to load the changes extension.";
+  verify.enable = enabled "Whether to load the verify extension.";
+  usage.enable = enabled "Whether to load the usage extension.";
+  doctor.enable = enabled "Whether to load the doctor extension.";
+  prompts.enable = enabled "Whether to load the prompts extension.";
+  checkpoints = {
+    enable = enabled "Enable file checkpoints.";
+    automatic = enabled "Capture files before direct edits and writes.";
+    retention = mkOption {
+      type = positiveSafeInteger;
+      default = 20;
+      description = "Automatic checkpoints retained per workspace.";
+    };
+  };
   editor = {
     enable = enabled "Whether to load the Vim prompt and transcript editor.";
     neovimPackage = optional types.package "Package that provides bin/nvim. The editor uses nvim from PATH by default.";
@@ -36,6 +51,12 @@ in
   interviewer.enable = enabled "Whether to register the ask_user tool for interactive terminal sessions.";
   memory = {
     enable = enabled "Whether to register the /memory command.";
+    autoRecall = enabled "Recall relevant memories in trusted projects.";
+    maxRecallTokens = mkOption {
+      type = positiveSafeInteger;
+      default = 1500;
+      description = "Token budget for recalled memories.";
+    };
     databasePath = optional (types.strMatching "/.*") "Absolute runtime path to the memory database. Defaults to agent/memory.db under XDG_DATA_HOME or ~/.local/share.";
   };
   skills.enable = enabled "Whether to register the /skill installer.";

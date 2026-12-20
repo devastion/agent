@@ -1,10 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { unlink } from 'node:fs/promises';
+import { readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { contextMarker, localAgent, reply } from '../harness/agent-cli.ts';
+import {
+  childPrompt,
+  contextMarker,
+  localAgent,
+  reply,
+} from '../harness/agent-cli.ts';
 
 test.each([true, false])(
   'sets subagent registration from the launcher configuration (%s)',
@@ -110,3 +115,36 @@ test.each([
   },
   20_000,
 );
+
+test('test-writer blocks production writes and allows test edits through the built CLI', async () => {
+  let turn = 0;
+  await using agent = await localAgent(() => {
+    turn++;
+    if (turn === 1) {
+      return {
+        name: 'subagent',
+        input: { tasks: [{ agent: 'test-writer', task: childPrompt }] },
+      };
+    }
+    if (turn === 2) {
+      return {
+        name: 'write',
+        input: { path: 'production.ts', content: 'invalid' },
+      };
+    }
+    if (turn === 3) {
+      return {
+        name: 'write',
+        input: { path: 'tests/demo.ts', content: 'valid' },
+      };
+    }
+    return undefined;
+  });
+  await agent.run();
+  await expect(
+    readFile(join(agent.cwd, 'production.ts'), 'utf8'),
+  ).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(join(agent.cwd, 'tests', 'demo.ts'), 'utf8')).toBe(
+    'valid',
+  );
+}, 15_000);

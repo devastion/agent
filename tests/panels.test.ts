@@ -1,0 +1,425 @@
+import { mkdtempDisposableSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  createEventBus,
+  SessionManager,
+} from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ExtensionCommandContext,
+  ExtensionUIContext,
+  RegisteredCommand,
+  BashOperations,
+  TerminalInputHandler,
+} from '@earendil-works/pi-coding-agent';
+import { saveMemory } from '@devastion/lib';
+import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
+import {
+  createTui,
+  glyphSets,
+  keys,
+  theme,
+  problems,
+  plain,
+} from '../lib/tests/ui/harness.ts';
+import doctor from '../extensions/doctor.ts';
+import verify from '../extensions/verify.ts';
+import tasks, { readTasks } from '../extensions/tasks.ts';
+import type { Sandbox } from '../extensions/sandbox/runtime.ts';
+
+afterEach(() => vi.unstubAllEnvs());
+
+function harness(
+  cwd: string,
+  name: 'tasks' | 'verify' | 'doctor',
+  trusted = true,
+) {
+  const manager = SessionManager.inMemory(cwd);
+  const events: ExtensionAPI['events'] = createEventBus();
+  let handler: RegisteredCommand['handler'] | undefined;
+  const listeners = new Map<
+    string,
+    (event: object, ctx: ExtensionContext) => void
+  >();
+  const appendEntry = vi.fn((key: string, data: unknown) =>
+    manager.appendCustomEntry(key, data),
+  );
+  let tool:
+    | Pick<Parameters<ExtensionAPI['registerTool']>[0], 'execute'>
+    | undefined;
+  const api: Pick<
+    ExtensionAPI,
+    | 'events'
+    | 'appendEntry'
+    | 'getCommands'
+    | 'registerCommand'
+    | 'registerTool'
+  > & {
+    on(
+      event: string,
+      callback: (event: object, ctx: ExtensionContext) => void,
+    ): void;
+  } = {
+    events,
+    on: (
+      event: string,
+      callback: (event: object, ctx: ExtensionContext) => void,
+    ) => {
+      listeners.set(event, callback);
+    },
+    registerCommand: (
+      key: string,
+      command: Parameters<ExtensionAPI['registerCommand']>[1],
+    ) => {
+      expect(key).toBe(name);
+      handler = command.handler;
+    },
+    registerTool: (definition) => {
+      tool = definition;
+    },
+    appendEntry: (key: string, data?: unknown) => {
+      appendEntry(key, data);
+    },
+    getCommands: (): ReturnType<ExtensionAPI['getCommands']> => [
+      {
+        source: 'prompt',
+        name: 'plan',
+        sourceInfo: {
+          scope: 'project',
+          origin: 'top-level',
+          source: 'project',
+          path: 'path/token=PRIVATE',
+        },
+      },
+    ],
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the Pi registrations used by these commands.
+  const pi = api as ExtensionAPI;
+  const exec = vi.fn<BashOperations['exec']>();
+  const shell = vi.fn(() => ({ exec }));
+  const stub: Pick<Sandbox, 'shell'> = { shell };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only sandbox shell operations are exercised.
+  const sandbox = stub as Sandbox;
+  if (name === 'doctor') {
+    doctor(
+      pi,
+      ['doctor', 'memory', 'subagents', 'telemetry'],
+      sandbox,
+      join(cwd, 'memory.db'),
+      cwd,
+      join(cwd, 'nvim'),
+    );
+  }
+  if (name === 'tasks') {
+    tasks(pi);
+  }
+  if (name === 'verify') {
+    verify(pi, sandbox);
+  }
+  if (!handler) {
+    throw new Error('Missing command handler');
+  }
+  const command: RegisteredCommand['handler'] = handler;
+  let view: OverlayView | undefined;
+  let listener: TerminalInputHandler | undefined;
+  const release = vi.fn(() => {
+    listener = undefined;
+  });
+  const custom: OverlayHost['ui']['custom'] = (factory) =>
+    new Promise((resolve, reject) => {
+      void Promise.resolve(
+        factory(createTui(55), theme, keys, (value) => {
+          const current = view;
+          view = undefined;
+          current?.dispose?.();
+          resolve(value);
+        }),
+      ).then((component) => {
+        view = component;
+      }, reject);
+    });
+  const select = vi.fn<ExtensionUIContext['select']>();
+  const confirm = vi.fn<ExtensionUIContext['confirm']>();
+  const input = vi.fn<ExtensionUIContext['input']>();
+  const notify = vi.fn<ExtensionUIContext['notify']>();
+  const setStatus = vi.fn<ExtensionUIContext['setStatus']>();
+  const isProjectTrusted = vi.fn(() => trusted);
+  const isIdle = vi.fn(() => true);
+  const sessionManager: ExtensionCommandContext['sessionManager'] = manager;
+  const ui: Pick<
+    ExtensionUIContext,
+    'select' | 'confirm' | 'input' | 'notify' | 'setStatus' | 'onTerminalInput'
+  > &
+    Pick<OverlayHost['ui'], 'custom'> = {
+    custom,
+    select,
+    confirm,
+    input,
+    notify,
+    setStatus,
+    onTerminalInput: (callback: TerminalInputHandler) => {
+      listener = callback;
+      return release;
+    },
+  };
+  const ctx = {
+    cwd,
+    mode: 'tui',
+    hasUI: true,
+    sessionManager,
+    isProjectTrusted: () => isProjectTrusted(),
+    isIdle: () => isIdle(),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The doctor reports only available model counts.
+    modelRegistry: {
+      getAvailable: (): ReturnType<
+        ExtensionCommandContext['modelRegistry']['getAvailable']
+      > => [],
+    } as ExtensionCommandContext['modelRegistry'],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Simulate only panel callbacks.
+    ui: ui as ExtensionUIContext,
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Provide only the context members used by the panel.
+  const context = ctx as ExtensionCommandContext;
+  const emit = (key: string) => listeners.get(key)?.({}, context);
+  emit('project_trust');
+  emit('session_start');
+  return {
+    context,
+    manager,
+    appendEntry,
+    emit,
+    select,
+    confirm,
+    input,
+    notify,
+    setStatus,
+    isProjectTrusted,
+    isIdle,
+    exec,
+    shell,
+    release,
+    execute: async (input: object) => {
+      if (!tool) {
+        throw new Error('Missing tasks tool');
+      }
+      return tool.execute(
+        'id',
+        input,
+        undefined,
+        undefined,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The tasks tool only accesses shared context fields.
+        ctx as Parameters<typeof tool.execute>[4],
+      );
+    },
+    run: () => command('', context),
+    cancel: () => listener?.('\u001b'),
+    close: () => view?.handleInput?.('\u001b'),
+    async ready() {
+      await vi.waitFor(() => expect(view).toBeDefined());
+      for (const width of [18, 40, 80]) {
+        expect(problems(view?.render(width) ?? [], width)).toEqual([]);
+      }
+      return plain(view?.render(80) ?? []).join('\n');
+    },
+  };
+}
+
+test.each(glyphSets)(
+  'doctor renders %s diagnostics and masks sensitive resources',
+  async (glyph) => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'doctor-'));
+    vi.stubEnv('PI_GLYPHS', glyph);
+    vi.stubEnv('OTEL_SDK_DISABLED', 'false');
+    vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_ENDPOINT', 'https://PRIVATE.example');
+    vi.stubEnv('OTEL_EXPORTER_OTLP_TRACES_PROTOCOL', 'http/protobuf');
+    vi.stubEnv('OTEL_EXPORTER_OTLP_METRICS_ENDPOINT', 'invalid');
+    await saveMemory(join(dir.path, 'memory.db'), 'PRIVATE');
+    writeFileSync(
+      join(dir.path, 'fixture.md'),
+      '---\nname: panel-fixture\ndescription: Check\n---\n',
+    );
+    const app = harness(dir.path, 'doctor');
+    app.exec.mockImplementation(async (_cmd, _cwd, { onData }) => {
+      onData(Buffer.from('git available'));
+      return { exitCode: 0 };
+    });
+    const done = app.run();
+    const text = await app.ready();
+    expect(text).toContain('Agent diagnostics');
+    expect(text).toContain('git available');
+    expect(text).toContain('panel-fixture');
+    expect(text).toMatch(/Memory\s+ok/u);
+    expect(text).toMatch(/TRACES\s+configured/u);
+    expect(text).toMatch(/METRICS\s+invalid configuration/u);
+    expect(text).not.toContain('PRIVATE');
+    app.close();
+    await done;
+  },
+);
+
+test('doctor reports failed probes and damaged memory without exposing errors', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'doctor-'));
+  writeFileSync(join(dir.path, 'memory.db'), 'bad database');
+  const app = harness(dir.path, 'doctor', false);
+  app.exec.mockRejectedValue(new Error('PRIVATE'));
+  const done = app.run();
+  const text = await app.ready();
+  expect(text).toContain('Probe unavailable');
+  expect(text).toContain('untrusted');
+  expect(text).toMatch(/Memory\s+unavailable/u);
+  expect(text).not.toContain('PRIVATE');
+  app.close();
+  await done;
+});
+
+test('tasks adds and updates through the panel, restores branch state and clears status', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const app = harness(dir.path, 'tasks');
+  app.select.mockResolvedValueOnce('Add task');
+  app.input.mockResolvedValue('Review 🌍');
+  await app.run();
+  const id = app.manager.getLeafId();
+  if (!id) {
+    throw new Error('Missing snapshot');
+  }
+  expect(readTasks(app.context)).toEqual([
+    { id: 1, title: 'Review 🌍', state: 'pending' },
+  ]);
+  app.select
+    .mockResolvedValueOnce('1. [pending] Review 🌍')
+    .mockResolvedValueOnce('completed');
+  await app.run();
+  expect(readTasks(app.context)[0]?.state).toBe('completed');
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', 'Tasks 1/1');
+  app.manager.branch(id);
+  app.emit('session_tree');
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', 'Tasks 0/1');
+  app.emit('session_shutdown');
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', undefined);
+});
+
+function discover(app: ReturnType<typeof harness>) {
+  app.exec
+    .mockImplementationOnce(async (_cmd, _cwd, { onData }) => {
+      onData(Buffer.from('package.json\n'));
+      return { exitCode: 0 };
+    })
+    .mockImplementationOnce(async (_cmd, _cwd, { onData }) => {
+      onData(Buffer.from('{"scripts":{"test":"ignored","build":"ignored"}}'));
+      return { exitCode: 0 };
+    });
+}
+
+test('verify blocks untrusted and busy sessions before discovery', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify', false);
+  await app.run();
+  expect(app.shell).not.toHaveBeenCalled();
+  expect(app.notify).toHaveBeenCalledWith(
+    expect.stringContaining('trusted'),
+    'warning',
+  );
+  using trusted = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const busy = harness(trusted.path, 'verify');
+  busy.isIdle.mockReturnValue(false);
+  await busy.run();
+  expect(busy.shell).not.toHaveBeenCalled();
+});
+
+test('verify rechecks project trust after a user approves execution', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.select.mockResolvedValueOnce('Run all');
+  app.confirm.mockImplementation(async () => {
+    app.isProjectTrusted.mockReturnValue(false);
+    return true;
+  });
+  await app.run();
+  expect(app.exec).toHaveBeenCalledTimes(2);
+  expect(app.appendEntry).not.toHaveBeenCalled();
+});
+
+test('verify runs only approved selections and records masked failures', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.exec.mockImplementationOnce(async (_cmd, _cwd, { onData }) => {
+    onData(Buffer.from('token=PRIVATE'));
+    return { exitCode: 1 };
+  });
+  app.select
+    .mockResolvedValueOnce('Run all')
+    .mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const done = app.run();
+  const text = await app.ready();
+  expect(text).toContain('npm run test');
+  expect(text).toContain('exit 1');
+  expect(text).not.toContain('PRIVATE');
+  expect(app.exec.mock.calls.map(([cmd]) => cmd).slice(2)).toEqual([
+    'npm run test',
+  ]);
+  expect(app.appendEntry).toHaveBeenCalledWith(
+    'agent.verify',
+    expect.objectContaining({
+      code: 1,
+      failure: expect.stringContaining('[REDACTED:'),
+    }),
+  );
+  app.close();
+  await done;
+  expect(app.release).toHaveBeenCalledOnce();
+});
+
+test.each(['escape', 'shutdown'])(
+  'verify cancels on %s and clears status',
+  async (source) => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+    const app = harness(dir.path, 'verify');
+    discover(app);
+    app.exec.mockImplementationOnce(
+      async (_cmd, _cwd, { signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener(
+            'abort',
+            () => reject(new Error('Cancelled')),
+            { once: true },
+          );
+        }),
+    );
+    app.select.mockResolvedValueOnce('Run all');
+    app.confirm.mockResolvedValue(true);
+    const done = app.run();
+    await vi.waitFor(() => expect(app.exec).toHaveBeenCalledTimes(3));
+    if (source === 'escape') {
+      expect(app.cancel()).toEqual({ consume: true });
+    } else {
+      app.emit('session_shutdown');
+    }
+    await done;
+    expect(app.exec).toHaveBeenCalledTimes(3);
+    expect(app.release).toHaveBeenCalledOnce();
+    expect(app.notify).toHaveBeenCalledWith('Verification cancelled.', 'info');
+    expect(app.setStatus).toHaveBeenLastCalledWith('verify', undefined);
+  },
+);
+
+test('task tool lists, masks, updates and validates task states', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const app = harness(dir.path, 'tasks');
+  expect((await app.execute({})).details).toEqual([]);
+  const created = await app.execute({ title: 'Investigate token=PRIVATE' });
+  expect(JSON.stringify(created)).not.toContain('PRIVATE');
+  expect(
+    (await app.execute({ id: 1, title: 'Verify', state: 'running' })).details,
+  ).toEqual([{ id: 1, title: 'Verify', state: 'running' }]);
+  await app.execute({ id: 1, state: 'cancelled' });
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', undefined);
+  await expect(app.execute({ title: ' ' })).rejects.toThrow('nonblank');
+  await expect(app.execute({ state: 'running' })).rejects.toThrow('ID');
+  await expect(app.execute({ id: 99 })).rejects.toThrow('Unknown');
+});

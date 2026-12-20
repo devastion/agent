@@ -1,3 +1,4 @@
+import { entryUsage } from '@devastion/lib';
 import { basename } from 'node:path';
 import {
   breakpoints,
@@ -17,7 +18,6 @@ import {
 import type {
   ExtensionAPI,
   ExtensionContext,
-  SessionEntry,
   Theme,
 } from '@earendil-works/pi-coding-agent';
 import { visibleWidth } from '@earendil-works/pi-tui';
@@ -123,22 +123,6 @@ function usageRow(
         )
       : '';
   return spread(context + bar, right, width);
-}
-
-function entryUsage(entry: SessionEntry) {
-  switch (entry.type) {
-    case 'message':
-      return entry.message.role === 'assistant' ||
-        entry.message.role === 'toolResult'
-        ? entry.message.usage
-        : undefined;
-    case 'usage':
-    case 'compaction':
-    case 'branch_summary':
-      return entry.usage;
-    default:
-      return undefined;
-  }
 }
 
 function readUsage(ctx: ExtensionContext): Usage & { routed: string } {

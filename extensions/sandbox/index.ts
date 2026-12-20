@@ -18,7 +18,11 @@ import type { TSchema } from 'typebox';
 import type { Sandbox } from './runtime.ts';
 import { redactBranchSummary, redactCompaction } from './summaries.ts';
 
-export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
+export function sandboxExtension(
+  sandbox: Sandbox,
+  parent?: ExtensionContext,
+  checkpointMutations = false,
+) {
   return (pi: ExtensionAPI) => {
     const { redactor } = sandbox;
 
@@ -60,6 +64,10 @@ export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
     ) {
       pi.registerTool({
         ...tool,
+        ...(checkpointMutations &&
+        (tool.name === 'edit' || tool.name === 'write')
+          ? { executionMode: 'sequential' as const }
+          : null),
         defaultActive: false,
         execute: (_id, args, signal, _update, context) =>
           sandbox.file<Details>(

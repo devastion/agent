@@ -1,3 +1,6 @@
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { isRecord } from '@devastion/lib';
 import { expect, test } from 'vite-plus/test';
 import {
   childPrompt,
@@ -149,3 +152,54 @@ test('collector failures leave the CLI result intact', async () => {
   expect(failed).toEqual(baseline);
   expect(failed.stdout.trim()).toBe(reply);
 }, 20_000);
+
+test.each([true, false])(
+  'includes child usage exactly once in parent RPC stats (OTLP %s)',
+  async (enabled) => {
+    await using agent = await localAgent();
+    const rpc = agent.rpc(
+      enabled ? { OTEL_EXPORTER_OTLP_ENDPOINT: agent.endpoint } : {},
+    );
+    const done = once(rpc, 'close', { signal: AbortSignal.timeout(14_000) });
+    const lines = createInterface({ input: rpc.stdout });
+    let stats: unknown;
+    lines.on('line', (line) => {
+      const event: unknown = JSON.parse(line);
+      if (!isRecord(event)) {
+        return;
+      }
+      if (event['type'] === 'agent_settled') {
+        rpc.stdin.write('{"type":"get_session_stats"}\n');
+      }
+      if (event['command'] === 'get_session_stats') {
+        stats = event['data'];
+        rpc.stdin.end();
+      }
+    });
+    try {
+      rpc.stdin.write(
+        JSON.stringify({ type: 'prompt', message: prompt }) + '\n',
+      );
+      await done;
+      expect(stats).toMatchObject({
+        tokens: { input: 12, output: 6, total: 18 },
+      });
+      if (enabled) {
+        const metric = agent.exports.find((item) =>
+          item.path.endsWith('/metrics'),
+        );
+        if (!metric) {
+          throw new Error('Missing metrics');
+        }
+        const points = decodeTokenTotals(metric.body);
+        expect(points.reduce((sum, item) => sum + item.value, 0)).toBe(18);
+      } else {
+        expect(agent.exports).toEqual([]);
+      }
+    } finally {
+      lines.close();
+      rpc.kill();
+    }
+  },
+  16_000,
+);

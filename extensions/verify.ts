@@ -1,0 +1,190 @@
+import {
+  isRecord,
+  runCommand,
+  sessionMask,
+  installWorkspaceTrust,
+  isTrustedWorkspace,
+} from '@devastion/lib';
+import { choose, cleanText, openSkillBrowser } from '@devastion/lib/ui';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { matchesKey } from '@earendil-works/pi-tui';
+import type { Sandbox } from './sandbox/runtime.ts';
+
+const files = [
+  'package.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  'bun.lock',
+  'vite.config.ts',
+  'Cargo.toml',
+  'go.mod',
+  'pytest.ini',
+  'pyproject.toml',
+];
+const stages = ['build', 'check', 'lint', 'typecheck', 'test', 'knip'];
+
+export function validationCommands(
+  present: Set<string>,
+  pkg: unknown,
+  config: string,
+) {
+  const scripts =
+    isRecord(pkg) && isRecord(pkg['scripts']) ? pkg['scripts'] : {};
+  const vitePlus = /from\s+['"]vite-plus['"]/u.test(config);
+  // Inspect the tasks block without evaluating project code.
+  const tasks = /^([ \t]*)tasks:\s*\{([\s\S]*?)^\1\}/mu.exec(config)?.[2] ?? '';
+  const runner = vitePlus
+    ? 'vp'
+    : present.has('pnpm-lock.yaml')
+      ? 'pnpm'
+      : present.has('yarn.lock')
+        ? 'yarn'
+        : present.has('bun.lock')
+          ? 'bun'
+          : 'npm';
+  const commands = stages
+    .values()
+    .filter(
+      (stage) =>
+        Object.hasOwn(scripts, stage) ||
+        (vitePlus &&
+          new RegExp(`^\\s*['"]?${stage}['"]?\\s*:`, 'mu').test(tasks)),
+    )
+    .map((stage) => `${runner} run ${stage}`)
+    .toArray();
+  if (present.has('Cargo.toml')) {
+    commands.push('cargo check', 'cargo test');
+  }
+  if (present.has('go.mod')) {
+    commands.push('go test ./...');
+  }
+  if (present.has('pytest.ini') || present.has('pyproject.toml')) {
+    commands.push('python3 -m pytest');
+  }
+  return commands;
+}
+
+export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
+  let active: AbortController | undefined;
+  pi.on('session_shutdown', () => active?.abort());
+  installWorkspaceTrust(pi);
+  pi.registerCommand('verify', {
+    description: 'Review and run project validation commands',
+    async handler(_, ctx) {
+      if (
+        ctx.mode !== 'tui' ||
+        !ctx.hasUI ||
+        !isTrustedWorkspace(ctx) ||
+        !ctx.isIdle() ||
+        active
+      ) {
+        ctx.ui.notify(
+          'Verification requires an idle, trusted project in an interactive terminal.',
+          'warning',
+        );
+        return;
+      }
+      const controller = new AbortController();
+      active = controller;
+      const { signal } = controller;
+      const shell = sandbox?.shell(ctx);
+      const run = (command: string) =>
+        runCommand(command, ctx.cwd, signal, shell);
+      const mask = sessionMask(pi.events).mask;
+      try {
+        const names = await run(
+          `for f in ${files.join(' ')}; do if test -f "$f"; then echo "$f"; fi; done`,
+        );
+        const present = new Set(names.output.split('\n'));
+        const read = async (name: string) =>
+          present.has(name) ? (await run('cat ' + name)).output : '';
+        const manifest = await read('package.json');
+        const commands = validationCommands(
+          present,
+          manifest ? JSON.parse(manifest) : {},
+          await read('vite.config.ts'),
+        );
+        if (!commands.length) {
+          ctx.ui.notify('No supported checks found in this directory.', 'info');
+          return;
+        }
+        while (!signal.aborted) {
+          const index = await choose(
+            ctx,
+            'Verify project',
+            ['Run all', ...commands],
+            signal,
+          );
+          if (index === undefined) {
+            return;
+          }
+          const selected =
+            index === 0 ? commands : commands.slice(index - 1, index);
+          if (
+            !(await ctx.ui.confirm('Run these commands?', selected.join('\n'), {
+              signal,
+            }))
+          ) {
+            continue;
+          }
+          if (!isTrustedWorkspace(ctx) || !ctx.isIdle()) {
+            return;
+          }
+          const results: Array<{
+            command: string;
+            code: number | null;
+            durationMs: number;
+            failure: string;
+          }> = [];
+          const off = ctx.ui.onTerminalInput((data) => {
+            if (matchesKey(data, 'escape')) {
+              controller.abort();
+              return { consume: true };
+            }
+            return undefined;
+          });
+          try {
+            for (const command of selected) {
+              ctx.ui.setStatus('verify', command + ' (Esc to cancel)');
+              const started = performance.now();
+              const result = await run(command);
+              const summary = {
+                command,
+                code: result.code,
+                durationMs: Math.round(performance.now() - started),
+                failure:
+                  result.code === 0
+                    ? ''
+                    : cleanText(mask(result.output)).slice(-3000),
+              };
+              results.push(summary);
+              pi.appendEntry('agent.verify', summary);
+            }
+          } finally {
+            off();
+            ctx.ui.setStatus('verify', undefined);
+          }
+          await openSkillBrowser(ctx, (browser) => ({
+            title: 'Verification results',
+            text: results
+              .map(
+                (r) =>
+                  `${r.command}  ·  exit ${r.code ?? 'unknown'}  ·  ${r.durationMs} ms\n${r.failure}`,
+              )
+              .join('\n'),
+            actions: [{ label: 'Back', run: () => browser.close() }],
+          }));
+        }
+      } catch (error) {
+        ctx.ui.notify(
+          signal.aborted
+            ? 'Verification cancelled.'
+            : cleanText(mask(String(error))),
+          signal.aborted ? 'info' : 'error',
+        );
+      } finally {
+        active = undefined;
+      }
+    },
+  });
+}

@@ -30,7 +30,16 @@ let
     };
     header.enable = cfg.header.enable;
     interviewer.enable = cfg.interviewer.enable;
-    inherit (cfg) memory;
+    inherit (cfg)
+      memory
+      tasks
+      changes
+      verify
+      usage
+      checkpoints
+      doctor
+      prompts
+      ;
     skills.enable = cfg.skills.enable;
     statusline.enable = cfg.statusline.enable;
     subagents = {
@@ -66,6 +75,7 @@ stdenv.mkDerivation (finalAttrs: {
     root = ../.;
     fileset = lib.fileset.unions [
       (lib.fileset.maybeMissing ../.pi)
+      (lib.fileset.maybeMissing ../.agents/skills)
       ../LICENSE
       ../cli.ts
       ../extensions
@@ -90,6 +100,7 @@ stdenv.mkDerivation (finalAttrs: {
   env.pnpm_config_node_linker = "hoisted";
 
   nativeBuildInputs = [
+    git
     nodejs_26
     pnpm
     pnpmConfigHook
@@ -153,6 +164,8 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstallCheck
     HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/agent" --help > help.txt
     grep -F 'agent [options]' help.txt
+    test -s "$out/lib/agent/dist/prompts/plan.md"
+    test -s "$out/lib/agent/dist/roles/planner.md"
     for doc in providers models extensions; do
       test -s "$out/lib/agent/dist/pi/docs/$doc.md"
     done

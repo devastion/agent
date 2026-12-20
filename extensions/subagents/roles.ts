@@ -14,6 +14,8 @@ export type Role = {
   tools: Array<string>;
   prompt: string;
   canWrite: boolean;
+  source?: string;
+  skills?: Array<string>;
 };
 
 function requiredText(value: unknown, field: string): string {
@@ -87,7 +89,21 @@ async function loadDirectory(
           throw new Error('model must use provider/model-id form');
         }
         const tools = roleTools(frontmatter['tools']).filter(permitsTool);
+        if (name === 'test-writer' && tools.includes('bash')) {
+          throw new Error('test-writer cannot use bash');
+        }
+        const requested: unknown = frontmatter['skills'] ?? [];
+        if (!Array.isArray(requested)) {
+          throw new Error('skills must be a YAML list of names');
+        }
+        const skills = [
+          ...new Set(
+            requested.map((item: unknown) => requiredText(item, 'skill')),
+          ),
+        ];
         roles.set(name, {
+          source: path,
+          skills,
           name,
           description,
           model,
@@ -127,7 +143,10 @@ export async function discoverRoles(
     join(agentDir, 'agents'),
   ];
   if (trusted) {
-    directories.push(join(cwd, '.pi', 'agents'));
+    directories.push(
+      join(cwd, '.pi', 'agents'),
+      join(cwd, '.agents', 'agents'),
+    );
   }
   const roles = new Map<string, Role | undefined>();
   const diagnostics: Array<string> = [];

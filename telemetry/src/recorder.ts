@@ -1,7 +1,23 @@
 import { ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Attributes, Context, Meter, Tracer } from '@opentelemetry/api';
 
-type AgentKind = 'main' | 'subagent';
+export type AgentKind = 'main' | 'subagent' | 'memory';
+export type Action =
+  | 'approval'
+  | 'interview'
+  | 'skill_install'
+  | 'skill_update'
+  | 'skill_remove'
+  | 'compaction';
+export type ActionResult =
+  | 'approved'
+  | 'denied'
+  | 'cancelled'
+  | 'submitted'
+  | 'unavailable'
+  | 'success'
+  | 'error'
+  | 'skipped';
 export type Outcome =
   | 'success'
   | 'error'
@@ -10,7 +26,7 @@ export type Outcome =
   | 'deferred';
 
 type OperationDetails =
-  | { kind: 'run'; agent: AgentKind }
+  | { kind: 'run' | 'compaction'; agent: AgentKind }
   | { kind: 'model'; agent: AgentKind; provider: string; model: string }
   | { kind: 'tool'; agent: AgentKind; tool: string };
 
@@ -38,6 +54,33 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
   });
   const tokens = meter.createCounter('agent.model.tokens', { unit: '{token}' });
   const cost = meter.createCounter('agent.model.cost', { unit: 'USD' });
+
+  const firstToken = meter.createHistogram('agent.model.time_to_first_token', {
+    unit: 's',
+  });
+  const queue = meter.createHistogram('agent.subagent.queue.duration', {
+    unit: 's',
+  });
+  const retries = meter.createCounter('agent.model.retries');
+  const actions = meter.createCounter('agent.action.count');
+  function recordAction(action: Action, outcome: ActionResult) {
+    actions.add(1, { 'agent.action': action, 'agent.outcome': outcome });
+  }
+  function recordRetry(agent: AgentKind) {
+    retries.add(1, {
+      'agent.kind': agent,
+      'agent.retry.source':
+        agent === 'main' ? 'restart_after_error' : 'auto_retry',
+    });
+  }
+  function recordLatency(
+    kind: 'first_token' | 'queue',
+    agent: AgentKind,
+    ms: number,
+  ) {
+    const metric = kind === 'first_token' ? firstToken : queue;
+    metric.record(Math.max(0, ms) / 1000, { 'agent.kind': agent });
+  }
 
   function start(
     details: OperationDetails,
@@ -119,7 +162,7 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
     }
   }
 
-  return { start, recordUsage };
+  return { start, recordUsage, recordLatency, recordAction, recordRetry };
 }
 
 export type Recorder = ReturnType<typeof createRecorder>;

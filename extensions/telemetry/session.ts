@@ -1,47 +1,113 @@
-import type { Operation, Outcome, Recorder } from '@devastion/telemetry';
+import { modelOutcome } from '@devastion/lib';
+import type {
+  Action,
+  ActionResult,
+  AgentKind,
+  Operation,
+  Outcome,
+  Recorder,
+} from '@devastion/telemetry';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
-
-type ObservedEvent = Extract<
-  AgentSessionEvent,
-  {
-    type:
-      | 'turn_start'
-      | 'message_end'
-      | 'tool_execution_start'
-      | 'tool_execution_end';
-  }
->;
 
 export class SessionTelemetry {
   private readonly tools = new Map<string, Operation>();
   private run: Operation | undefined;
+  private compact: Operation | undefined;
   private modelStartedAt: number | undefined;
   private lastModelOutcome: Outcome = 'success';
   private readonly recorder: Recorder;
-  private readonly agent: 'main' | 'subagent';
+  private readonly agent: AgentKind;
+  private receivedToken = false;
 
-  constructor(recorder: Recorder, agent: 'main' | 'subagent') {
+  constructor(recorder: Recorder, agent: AgentKind) {
     this.recorder = recorder;
     this.agent = agent;
   }
 
   start(parent?: Operation) {
+    if (
+      this.agent === 'main' &&
+      this.run &&
+      this.lastModelOutcome === 'error'
+    ) {
+      this.recorder.recordRetry('main');
+    }
     this.run ??= this.recorder.start(
       { kind: 'run', agent: this.agent },
       parent,
     );
   }
 
-  child(toolCallId: string) {
-    const child = new SessionTelemetry(this.recorder, 'subagent');
-    child.start(this.tools.get(toolCallId) ?? this.run);
+  action(action: Action, result: ActionResult) {
+    this.recorder.recordAction(action, result);
+  }
+
+  startCompaction() {
+    this.compact?.finish('cancelled');
+    this.compact = this.recorder.start(
+      { kind: 'compaction', agent: this.agent },
+      this.run,
+    );
+  }
+
+  compaction(
+    outcome: 'success' | 'error' | 'cancelled',
+    usage?: Parameters<Recorder['recordUsage']>[3],
+  ) {
+    this.compact?.finish(outcome);
+    this.compact = undefined;
+    this.action('compaction', outcome);
+    if (usage) {
+      this.recorder.recordUsage(this.agent, 'unknown', 'compaction', usage);
+    }
+  }
+
+  child(kind: 'subagent' | 'memory', toolCallId?: string, queuedAt?: number) {
+    const child = new SessionTelemetry(this.recorder, kind);
+    if (queuedAt !== undefined) {
+      this.recorder.recordLatency('queue', kind, performance.now() - queuedAt);
+    }
+    child.start(
+      toolCallId ? (this.tools.get(toolCallId) ?? this.run) : undefined,
+    );
     return child;
   }
 
-  observe(event: ObservedEvent, cancelled = false) {
+  observe(event: AgentSessionEvent, cancelled = false) {
     switch (event.type) {
       case 'turn_start':
         this.modelStartedAt = performance.now();
+        this.receivedToken = false;
+        break;
+      case 'message_update': {
+        const delta = event.assistantMessageEvent;
+        if (
+          !this.receivedToken &&
+          this.modelStartedAt !== undefined &&
+          delta.type === 'text_delta' &&
+          delta.delta
+        ) {
+          this.receivedToken = true;
+          this.recorder.recordLatency(
+            'first_token',
+            this.agent,
+            performance.now() - this.modelStartedAt,
+          );
+        }
+        break;
+      }
+      case 'auto_retry_start':
+        this.recorder.recordRetry(this.agent);
+        break;
+      case 'compaction_start':
+        this.startCompaction();
+        break;
+      case 'compaction_end':
+        if (event.result) {
+          this.compaction('success', event.result.usage);
+        } else {
+          this.compaction(event.aborted ? 'cancelled' : 'error');
+        }
         break;
       case 'message_end': {
         const { message } = event;
@@ -50,6 +116,11 @@ export class SessionTelemetry {
         }
         const { provider, model, stopReason, usage } = message;
         const outcome = modelOutcome(stopReason);
+        const duration = message.durationMs;
+        const startedAt =
+          duration !== undefined && Number.isFinite(duration) && duration >= 0
+            ? performance.now() - duration
+            : this.modelStartedAt;
         this.recorder
           .start(
             {
@@ -59,7 +130,7 @@ export class SessionTelemetry {
               model,
             },
             this.run,
-            this.modelStartedAt,
+            startedAt,
           )
           .finish(outcome);
         this.recorder.recordUsage(this.agent, provider, model, usage);
@@ -95,6 +166,8 @@ export class SessionTelemetry {
         this.tools.delete(event.toolCallId);
         break;
       }
+      default:
+        break;
     }
   }
 
@@ -103,24 +176,12 @@ export class SessionTelemetry {
       tool.finish('cancelled');
     }
     this.tools.clear();
+    if (this.compact) {
+      this.compaction('cancelled');
+    }
     this.run?.finish(outcome);
     this.run = undefined;
     this.modelStartedAt = undefined;
     this.lastModelOutcome = 'success';
-  }
-}
-
-function modelOutcome(reason: string): Outcome {
-  switch (reason) {
-    case 'error':
-      return 'error';
-    case 'aborted':
-      return 'cancelled';
-    case 'length':
-      return 'truncated';
-    case 'deferred':
-      return 'deferred';
-    default:
-      return 'success';
   }
 }

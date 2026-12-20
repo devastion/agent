@@ -2,7 +2,12 @@ import { constants, writeSync } from 'node:fs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
-import { isRecord } from '@devastion/lib';
+import {
+  captureFile,
+  restoreFile,
+  validSnapshot,
+  isRecord,
+} from '@devastion/lib';
 import {
   createEditTool,
   createFindTool,
@@ -33,6 +38,23 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
   }
 
   switch (input['name']) {
+    case 'snapshot': {
+      if (!isRecord(args) || typeof args['path'] !== 'string') {
+        throw new Error('Invalid snapshot path.');
+      }
+      return { content: [], details: await captureFile(cwd, args['path']) };
+    }
+    case 'restore': {
+      if (
+        !isRecord(args) ||
+        !validSnapshot(args['original']) ||
+        typeof args['expected'] !== 'string'
+      ) {
+        throw new Error('Invalid restore request.');
+      }
+      await restoreFile(cwd, args['original'], args['expected'], commit);
+      return { content: [], details: {} };
+    }
     case 'read': {
       const options = input['readOptions'];
       if (options !== undefined && !Check(readOptionsSchema, options)) {
@@ -57,6 +79,20 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
     case 'ls':
       return execute(createLsTool(cwd));
     case 'write':
+      if (isRecord(args) && args['exclusive'] === true) {
+        if (
+          typeof args['path'] !== 'string' ||
+          typeof args['content'] !== 'string'
+        ) {
+          throw new Error('Invalid export.');
+        }
+        await commit();
+        await writeFile(args['path'], args['content'], {
+          flag: 'wx',
+          mode: 0o600,
+        });
+        return { content: [], details: {} };
+      }
       return execute(
         createWriteTool(cwd, {
           operations: {

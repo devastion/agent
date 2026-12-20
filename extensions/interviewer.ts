@@ -1,8 +1,6 @@
-import { displayLabel, openInterview } from '@devastion/lib/ui';
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from '@earendil-works/pi-coding-agent';
+import { recordAction } from './telemetry/index.ts';
+import { displayLabel, askUser } from '@devastion/lib/ui';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
@@ -33,35 +31,6 @@ const parameters = Type.Object({
     { minItems: 1 },
   ),
 });
-
-const dialogs = new WeakMap<ExtensionContext['ui'], Promise<void>>();
-
-export function queueUserDialog<T>(
-  context: ExtensionContext,
-  open: () => Promise<T>,
-): Promise<T> {
-  const ui = context.ui;
-  const result = (dialogs.get(ui) ?? Promise.resolve()).then(open);
-  dialogs.set(
-    ui,
-    result.then(
-      () => undefined,
-      () => undefined,
-    ),
-  );
-  return result;
-}
-
-export function askUser(
-  context: ExtensionContext,
-  questions: Parameters<typeof openInterview>[1],
-  signal: AbortSignal,
-  review?: Parameters<typeof openInterview>[3],
-) {
-  return queueUserDialog(context, () =>
-    openInterview(context, questions, signal, review),
-  );
-}
 
 function addId(ids: Set<string>, id: string, field: string) {
   if (!id.trim() || ids.has(id)) {
@@ -116,6 +85,7 @@ export default function interviewer(pi: ExtensionAPI) {
     async execute(_id, args, callSignal, _update, context) {
       validate(args);
       if (context.mode !== 'tui' || !context.hasUI) {
+        recordAction(context, 'interview', 'unavailable');
         const details = { status: 'unavailable' } as const;
         return {
           content: [{ type: 'text', text: JSON.stringify(details) }],
@@ -129,6 +99,13 @@ export default function interviewer(pi: ExtensionAPI) {
         ),
       ]);
       const details = await askUser(context, args.questions, signal);
+      recordAction(context, 'interview', details.status);
+      if (
+        details.status === 'submitted' &&
+        details.answers.some((answer) => answer.kind === 'skipped')
+      ) {
+        recordAction(context, 'interview', 'skipped');
+      }
       return {
         content: [{ type: 'text', text: JSON.stringify(details) }],
         details,

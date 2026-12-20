@@ -1,13 +1,17 @@
-import { memoryDatabasePath, saveMemory } from '@devastion/lib';
-import { cleanText } from '@devastion/lib/ui';
-import { getAgentDir } from '@earendil-works/pi-coding-agent';
+import {
+  memoryDatabasePath,
+  saveMemory,
+  workspaceRoot,
+  redact,
+} from '@devastion/lib';
+import { askUser, queueUserDialog, cleanText } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { matchesKey } from '@earendil-works/pi-tui';
 
-import { askUser, queueUserDialog } from './interviewer.ts';
+import { memoryBrowser } from './memory-browser.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
 import { runChild } from './subagents/child.ts';
 import type { Role } from './subagents/roles.ts';
@@ -33,6 +37,7 @@ const reviewOptions = [
 const rejectionOptions = ['Rephrase', 'Run original input again', 'Cancel'];
 
 async function draftMemory(
+  pi: ExtensionAPI,
   original: string,
   context: ExtensionContext,
   controller: AbortController,
@@ -53,20 +58,19 @@ async function draftMemory(
     return undefined;
   });
   try {
-    const output = await runChild(
-      writer,
-      JSON.stringify(original),
-      model,
+    const output = await runChild({
+      pi,
       context,
-      getAgentDir(),
-      false,
-      true,
+      role: writer,
+      task: JSON.stringify(original),
       signal,
-      () => undefined,
-      undefined,
       sandbox,
-    );
-    const draft = cleanText(sandbox?.redactor.mask(output) ?? output);
+      kind: 'memory',
+    });
+    if (output.outcome !== 'success') {
+      throw new Error(`Incomplete memory (${output.outcome}).`);
+    }
+    const draft = cleanText(output.text);
     if (!draft.trim()) {
       throw new Error('The subagent returned an empty memory.');
     }
@@ -104,16 +108,54 @@ export default function memory(
   pi: ExtensionAPI,
   configuredPath?: string | null,
   sandbox?: Sandbox,
+  {
+    autoRecall = true,
+    maxRecallTokens = 1500,
+  }: { autoRecall?: boolean; maxRecallTokens?: number } = {},
 ) {
+  const path = memoryDatabasePath(configuredPath);
+  const mask = (text: string) =>
+    cleanText(redact(sandbox?.redactor.mask(text) ?? text));
+  const browser = memoryBrowser(
+    pi,
+    path,
+    mask,
+    autoRecall,
+    maxRecallTokens,
+    sandbox,
+  );
   const shutdown = new AbortController();
   let running = false;
   pi.on('session_shutdown', () => shutdown.abort());
 
   pi.registerCommand('memory', {
-    description: 'Draft and save a memory after your approval',
+    description:
+      'Review a memory or list, search, recall, edit, forget and export memories',
+    getArgumentCompletions(prefix) {
+      return [
+        'list',
+        'search',
+        'recall',
+        'edit',
+        'forget',
+        'export',
+        '--global',
+        '--project',
+        '--session',
+      ].flatMap((value) =>
+        value.startsWith(prefix) ? [{ value, label: value }] : [],
+      );
+    },
     async handler(args, context) {
       const { ui } = context;
-      const original = cleanText(args).trim();
+      const input = cleanText(args).trim();
+      const action =
+        /^(list|search|recall|edit|forget|export)(?:\s+([\s\S]*))?$/u.exec(
+          input,
+        );
+      const scope = /^--(global|session|project)(?:\s+|$)/u.exec(input);
+      const kind = scope?.[1] ?? 'project';
+      const original = mask(input.slice(scope?.[0].length ?? 0)).trim();
       if (!original) {
         ui.notify('Usage: /memory <what-to-remember>', 'warning');
         return;
@@ -136,11 +178,16 @@ export default function memory(
         ...(upstream ? [upstream] : []),
       ]);
       const rewrite = () =>
-        draftMemory(original, context, controller, signal, sandbox);
+        draftMemory(pi, original, context, controller, signal, sandbox);
 
       try {
+        if (action?.[1]) {
+          await browser.manage(context, action[1], action[2] ?? '', signal);
+          return;
+        }
         let draft: string | undefined = await rewrite();
         while (draft !== undefined && !signal.aborted) {
+          draft = mask(draft);
           const review = await askUser(
             context,
             [
@@ -152,7 +199,7 @@ export default function memory(
               },
             ],
             signal,
-            { title: 'Review memory', original },
+            { title: `Review ${kind} memory`, original },
           );
           if (review.status === 'cancelled' || signal.aborted) {
             break;
@@ -164,7 +211,15 @@ export default function memory(
             break;
           }
           if (choice.optionId === 'save') {
-            await saveMemory(memoryDatabasePath(configuredPath), draft);
+            if (kind === 'session') {
+              browser.saveSession(draft);
+            } else {
+              await saveMemory(
+                path,
+                draft,
+                kind === 'project' ? workspaceRoot(context.cwd) : null,
+              );
+            }
             ui.notify('Memory saved.', 'info');
             return;
           }
@@ -196,7 +251,7 @@ export default function memory(
             const message =
               error instanceof Error ? error.message : String(error);
             ui.notify(
-              `Memory could not be saved. ${cleanText(sandbox?.redactor.mask(message) ?? message)}`,
+              `${action ? 'Memory operation failed.' : 'Memory could not be saved.'} ${mask(message)}`,
               'error',
             );
           }

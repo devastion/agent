@@ -1,0 +1,315 @@
+import { isUtf8 } from 'node:buffer';
+import { relative } from 'node:path';
+import {
+  captureFile,
+  changedFiles,
+  installWorkspaceTrust,
+  isTrustedWorkspace,
+  checkpointStore,
+  isSshRouted,
+  pathInput,
+  resolveToolPath,
+  restoreFile,
+  sessionMask,
+  validSnapshot,
+} from '@devastion/lib';
+import type { FileSnapshot } from '@devastion/lib';
+import {
+  choose,
+  cleanText,
+  confirmCommandPreview,
+  displayLabel,
+  openSkillBrowser,
+  queueUserDialog,
+} from '@devastion/lib/ui';
+import {
+  createEditToolDefinition,
+  createWriteToolDefinition,
+  generateUnifiedPatch,
+  getAgentDir,
+} from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from '@earendil-works/pi-coding-agent';
+
+import type { Sandbox } from './sandbox/runtime.ts';
+
+const parents = new WeakMap<ExtensionContext['sessionManager'], ExtensionAPI>();
+
+const describe = (file: FileSnapshot) =>
+  file.bytes === null
+    ? 'absent'
+    : `mode ${file.mode.toString(8)}, ${Buffer.byteLength(file.bytes, 'base64')} bytes`;
+
+export function restorePreview(current: FileSnapshot, original: FileSnapshot) {
+  const header = `${original.path}\n${describe(current)} → ${describe(original)}`;
+  const before = Buffer.from(current.bytes ?? '', 'base64');
+  const after = Buffer.from(original.bytes ?? '', 'base64');
+  if (
+    before.includes(0) ||
+    after.includes(0) ||
+    before.length + after.length > 128 * 1024 ||
+    !isUtf8(before) ||
+    !isUtf8(after)
+  ) {
+    return (
+      header +
+      '\nLarge or binary file. Compare checksums:\n' +
+      current.digest +
+      '\n' +
+      original.digest
+    );
+  }
+  return (
+    header +
+    '\n' +
+    generateUnifiedPatch(original.path, before.toString(), after.toString())
+  );
+}
+
+export default function checkpoints(
+  pi: ExtensionAPI,
+  sandbox?: Sandbox,
+  {
+    automatic = true,
+    retention = 20,
+  }: { automatic?: boolean; retention?: number } = {},
+  parent?: ExtensionContext,
+) {
+  const mask = (value: string) => cleanText(sessionMask(pi.events).mask(value));
+  async function capture(ctx: ExtensionContext, path: string) {
+    if (isSshRouted(pi.events)) {
+      throw new Error('Remote checkpoints are unavailable.');
+    }
+    if (!sandbox) {
+      return captureFile(ctx.cwd, path);
+    }
+    const file = await sandbox.file<unknown>(
+      'snapshot',
+      { path },
+      ctx.cwd,
+      parent ?? ctx,
+      ctx.signal,
+    );
+    if (!validSnapshot(file.details) || file.details.path !== path) {
+      throw new Error('Snapshot unavailable.');
+    }
+    return file.details;
+  }
+  async function save(ctx: ExtensionContext, path: string, auto: boolean) {
+    const original = await capture(ctx, path);
+    const store = await checkpointStore(getAgentDir(), ctx.cwd);
+    const id = await store.save(original, auto, retention);
+    const owner = parent ? parents.get(parent.sessionManager) : pi;
+    owner?.appendEntry('agent:checkpoint', {
+      id,
+      path: mask(path),
+      automatic: auto,
+    });
+  }
+  if (automatic) {
+    // Parallel preflight runs every tool_call before any sibling executes.
+    // The sandbox sets the same mode on its own tool definitions.
+    if (!sandbox) {
+      const cwd = process.cwd();
+      pi.registerTool({
+        ...createEditToolDefinition(cwd),
+        defaultActive: false,
+        executionMode: 'sequential',
+      });
+      pi.registerTool({
+        ...createWriteToolDefinition(cwd),
+        defaultActive: false,
+        executionMode: 'sequential',
+      });
+    }
+    pi.on('tool_call', async (event, ctx) => {
+      if (event.toolName !== 'write' && event.toolName !== 'edit') {
+        return;
+      }
+      const path = pathInput(event.input);
+      if (!path) {
+        return;
+      }
+      try {
+        await save(
+          ctx,
+          relative(ctx.cwd, resolveToolPath(path, ctx.cwd)),
+          true,
+        );
+      } catch (error) {
+        (parent ?? ctx).ui.notify(
+          'Checkpoint skipped. ' + mask(String(error)),
+          'warning',
+        );
+      }
+    });
+  }
+  if (parent) {
+    return;
+  }
+  installWorkspaceTrust(pi);
+  pi.on('session_start', (_event, ctx) => {
+    parents.set(ctx.sessionManager, pi);
+  });
+  pi.on('session_shutdown', (_event, ctx) => {
+    parents.delete(ctx.sessionManager);
+  });
+  async function manual(ctx: ExtensionContext, args: string) {
+    const selection = new Set<string>();
+    if (args.trim()) {
+      selection.add(relative(ctx.cwd, resolveToolPath(args.trim(), ctx.cwd)));
+    } else {
+      const changed = await changedFiles(
+        ctx,
+        ctx.signal ?? new AbortController().signal,
+        sandbox?.shell(ctx),
+      ).catch(() => []);
+      const paths = [...new Set(changed.map((file) => file.path))];
+      if (paths.length) {
+        const confirmed = await openSkillBrowser(ctx, (browser) => ({
+          title: 'Checkpoint files',
+          summary: 'Mark files with Space, then Tab to save.',
+          vim: true,
+          items: paths.map((path) => ({
+            label: displayLabel(mask(path)),
+            checked: () => selection.has(path),
+            run() {
+              if (selection.has(path)) {
+                selection.delete(path);
+              } else {
+                selection.add(path);
+              }
+            },
+          })),
+          actions: [{ label: 'Save selected', run: () => browser.close(true) }],
+        }));
+        if (!confirmed) {
+          return;
+        }
+      } else {
+        const path = await ctx.ui.input('File to checkpoint');
+        if (!path) {
+          return;
+        }
+        selection.add(relative(ctx.cwd, resolveToolPath(path, ctx.cwd)));
+      }
+    }
+    let count = 0;
+    for (const path of selection) {
+      try {
+        await save(ctx, path, false);
+        count++;
+      } catch (error) {
+        ctx.ui.notify(mask(`Skipped ${path}. ${String(error)}`), 'warning');
+      }
+    }
+    ctx.ui.notify(`Saved ${count} file checkpoints.`, 'info');
+  }
+  async function browse(ctx: ExtensionContext, restore: boolean) {
+    const store = await checkpointStore(getAgentDir(), ctx.cwd);
+    const rows: Array<{ id: string; label: string }> = [];
+    for (const id of await store.list()) {
+      try {
+        const file = await store.load(id);
+        const date = new Date(Number(id.split('-')[0])).toISOString();
+        rows.push({
+          id,
+          label: displayLabel(
+            mask(
+              `${date} ${id.includes('-auto-') ? 'auto' : 'manual'} ${file.path}`,
+            ),
+          ),
+        });
+      } catch {
+        ctx.ui.notify('A damaged checkpoint was skipped.', 'warning');
+      }
+    }
+    if (!rows.length) {
+      ctx.ui.notify('No saved checkpoints in this workspace.', 'info');
+      return;
+    }
+    const index = await choose(
+      ctx,
+      restore ? 'Select a file to restore' : 'Preview saved checkpoint',
+      rows.map((row, i) => `${i + 1} ${row.label}`),
+    );
+    const selected = index === undefined ? undefined : rows[index];
+    if (!selected) {
+      return;
+    }
+    const original = await store.load(selected.id);
+    const current = await capture(ctx, original.path);
+    if (current.digest === original.digest) {
+      ctx.ui.notify('File matches this checkpoint.', 'info');
+      return;
+    }
+    const preview = mask(restorePreview(current, original));
+    if (!restore) {
+      await openSkillBrowser(ctx, (browser) => ({
+        title: 'Restore preview',
+        text: preview,
+        vim: true,
+        actions: [{ label: 'Close', run: () => browser.close() }],
+      }));
+      return;
+    }
+    if (
+      !(await confirmCommandPreview(
+        ctx,
+        'Restore this file?',
+        preview,
+        ctx.signal,
+      ))
+    ) {
+      return;
+    }
+    if (sandbox) {
+      await sandbox.file(
+        'restore',
+        { original, expected: current.digest },
+        ctx.cwd,
+        ctx,
+        ctx.signal,
+      );
+    } else {
+      await restoreFile(ctx.cwd, original, current.digest, async () => {
+        ctx.signal?.throwIfAborted();
+      });
+    }
+    ctx.ui.notify('Checkpoint restored.', 'info');
+  }
+  for (const [command, description] of [
+    ['checkpoint', 'Save a private snapshot of a workspace file'],
+    ['checkpoints', 'Browse saved file checkpoints'],
+    ['restore', 'Preview and restore a selected file checkpoint'],
+  ] as const) {
+    pi.registerCommand(command, {
+      description,
+      async handler(args, ctx) {
+        if (
+          ctx.mode !== 'tui' ||
+          !ctx.hasUI ||
+          !ctx.isIdle() ||
+          !isTrustedWorkspace(ctx)
+        ) {
+          ctx.ui.notify(
+            'Use this command in an idle, trusted interactive workspace.',
+            'warning',
+          );
+          return;
+        }
+        try {
+          await queueUserDialog(ctx, () =>
+            command === 'checkpoint'
+              ? manual(ctx, args)
+              : browse(ctx, command === 'restore'),
+          );
+        } catch (error) {
+          ctx.ui.notify(mask(String(error)), 'error');
+        }
+      },
+    });
+  }
+}

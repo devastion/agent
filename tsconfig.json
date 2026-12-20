@@ -22,10 +22,10 @@
   },
   "include": [
     "cli.ts",
-    ".pi/extensions",
+    ".agents/extensions",
     "lib",
     "telemetry",
-    ".pi/tests",
+    ".agents/tests",
     "extensions",
     "tests",
     "vite.config.ts"

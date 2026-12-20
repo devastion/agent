@@ -1,21 +1,27 @@
 import {
   getAgentDir,
+  loadSkills,
   parseArgs,
-  ProjectTrustStore,
   truncateTail,
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentToolResult,
+  InlineExtension,
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { Sandbox } from '../sandbox/runtime.ts';
-import { startSubagentTelemetry } from '../telemetry/index.ts';
-import { resolveModel, runChild } from './child.ts';
+import {
+  resolveModel,
+  installWorkspaceTrust,
+  isTrustedWorkspace,
+} from '@devastion/lib';
+import { runChild } from './child.ts';
 import { discoverRoles } from './roles.ts';
 
 type SubagentOptions = {
+  childExtension?: (context: ExtensionContext) => InlineExtension;
   rolesDir?: string | null;
   taskLimit?: number;
   parallelLimit?: number;
@@ -23,13 +29,69 @@ type SubagentOptions = {
 
 type TaskStatus = {
   agent: string;
-  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  status:
+    | 'queued'
+    | 'running'
+    | 'completed'
+    | 'failed'
+    | 'cancelled'
+    | 'truncated'
+    | 'deferred';
   tool?: string;
   output?: string;
 };
 
-// Pi keeps trust decisions for each workspace across runtime replacements.
-const projectApprovals = new Map<string, boolean>();
+type Review = (
+  ctx: ExtensionContext,
+  prompt: string,
+  signal?: AbortSignal,
+) => Promise<string>;
+const reviews = new WeakMap<ExtensionContext['sessionManager'], Review>();
+export const runReview: Review = async (ctx, prompt, signal) => {
+  const review = reviews.get(ctx.sessionManager);
+  if (!review) {
+    throw new Error('Enable the subagents extension to run a review.');
+  }
+  return review(ctx, prompt, signal);
+};
+
+function roleSkills(
+  pi: ExtensionAPI,
+  context: ExtensionContext,
+  names: Array<string> = [],
+) {
+  if (!names.length) {
+    return [];
+  }
+  const commands = pi.getCommands();
+  const skillPaths = names.map((name) => {
+    const command = commands.find(
+      (c) => c.source === 'skill' && c.name === 'skill:' + name,
+    );
+    if (
+      !command ||
+      (command.sourceInfo.scope === 'project' && !isTrustedWorkspace(context))
+    ) {
+      throw new Error('Unavailable role skill: ' + name);
+    }
+    return command.sourceInfo.path;
+  });
+  const result = loadSkills({
+    cwd: context.cwd,
+    agentDir: getAgentDir(),
+    skillPaths,
+    includeDefaults: false,
+  });
+  return names.map((name) => {
+    const skill = result.skills.find(
+      (item) => item.name === name && !item.disableModelInvocation,
+    );
+    if (!skill) {
+      throw new Error('Unavailable role skill: ' + name);
+    }
+    return skill;
+  });
+}
 
 function bounded(text: string): string {
   const output = truncateTail(text, { maxBytes: 16_384, maxLines: 500 });
@@ -55,7 +117,12 @@ function taskResult(
 export default function subagents(
   pi: ExtensionAPI,
   sandbox?: Sandbox,
-  { rolesDir, taskLimit = 8, parallelLimit = 4 }: SubagentOptions = {},
+  {
+    rolesDir,
+    childExtension,
+    taskLimit = 8,
+    parallelLimit = 4,
+  }: SubagentOptions = {},
 ) {
   const parameters = Type.Object({
     tasks: Type.Optional(
@@ -68,14 +135,8 @@ export default function subagents(
       ),
     ),
   });
-  const {
-    tools,
-    noTools,
-    noBuiltinTools,
-    excludeTools,
-    noContextFiles,
-    projectTrustOverride,
-  } = parseArgs(process.argv.slice(2));
+  const { tools, noTools, noBuiltinTools, excludeTools, noContextFiles } =
+    parseArgs(process.argv.slice(2));
   const deniedTools = (excludeTools ?? []).map(
     (pattern) =>
       new RegExp(
@@ -88,26 +149,64 @@ export default function subagents(
   );
   const mask = (text: string) => sandbox?.redactor.mask(text) ?? text;
   const shutdown = new AbortController();
-  let sawTrustEvent = false;
-  pi.on('project_trust', () => {
-    sawTrustEvent = true;
-    return { trusted: 'undecided' };
-  });
+  installWorkspaceTrust(pi);
   pi.on('session_start', (_event, context: ExtensionContext) => {
-    const { cwd } = context;
-    if (!projectApprovals.has(cwd)) {
-      // Pi can report implicit trust and even save it during a later reload.
-      // Record the decision at the first session start for this workspace.
-      projectApprovals.set(
-        cwd,
-        context.isProjectTrusted() &&
-          (sawTrustEvent ||
-            projectTrustOverride === true ||
-            new ProjectTrustStore(getAgentDir()).get(cwd) === true),
-      );
+    if (context.sessionManager) {
+      reviews.set(context.sessionManager, async (ctx, prompt, upstream) => {
+        const { roles } = await availableRoles(ctx);
+        const role = roles.get('reviewer');
+        if (!role || role.canWrite) {
+          throw new Error('A read-only reviewer role is required.');
+        }
+        const signal = AbortSignal.any([
+          shutdown.signal,
+          ...(upstream ? [upstream] : []),
+          ...(ctx.signal ? [ctx.signal] : []),
+        ]);
+        const result = await runChild({
+          pi,
+          context: ctx,
+          task: prompt,
+          role,
+          kind: 'subagent',
+          signal,
+          sandbox,
+          includeContextFiles: isTrustedWorkspace(ctx) && !noContextFiles,
+          blockImages: pi.getSettings().images?.blockImages ?? false,
+          skills: roleSkills(pi, ctx, role.skills),
+        });
+        if (result.outcome !== 'success') {
+          throw new Error('Review ended with ' + result.outcome);
+        }
+        return mask(result.text);
+      });
     }
   });
-  pi.on('session_shutdown', () => shutdown.abort());
+  pi.on('session_shutdown', (_, context) => {
+    reviews.delete(context.sessionManager);
+    shutdown.abort();
+  });
+
+  function availableRoles(context: ExtensionContext) {
+    const agentDir = getAgentDir();
+    const trusted = isTrustedWorkspace(context);
+    // Pi resolves globs and +/- modifiers. Without a selection, roles
+    // retain their own defaults, including grep, find, and ls.
+    const settings = pi.getSettings();
+    const selected =
+      tools || noTools || noBuiltinTools || settings.defaultTools
+        ? new Set(pi.getActiveTools())
+        : undefined;
+    return discoverRoles(
+      agentDir,
+      context.cwd,
+      trusted,
+      (name) =>
+        (!selected || selected.has(name)) &&
+        !deniedTools.some((pattern) => pattern.test(name)),
+      rolesDir,
+    );
+  }
 
   pi.registerTool({
     name: 'subagent',
@@ -128,26 +227,9 @@ export default function subagents(
         (signal) => signal !== undefined,
       );
       const signal = AbortSignal.any([shutdown.signal, ...upstream]);
-      const agentDir = getAgentDir();
-      const trusted =
-        context.isProjectTrusted() &&
-        projectApprovals.get(context.cwd) === true;
-      // Pi resolves globs and +/- modifiers. Without a selection, roles
-      // retain their own defaults, including grep, find, and ls.
+      const trusted = isTrustedWorkspace(context);
       const settings = pi.getSettings();
-      const selected =
-        tools || noTools || noBuiltinTools || settings.defaultTools
-          ? new Set(pi.getActiveTools())
-          : undefined;
-      const { roles, diagnostics } = await discoverRoles(
-        agentDir,
-        context.cwd,
-        trusted,
-        (name) =>
-          (!selected || selected.has(name)) &&
-          !deniedTools.some((pattern) => pattern.test(name)),
-        rolesDir,
-      );
+      const { roles, diagnostics } = await availableRoles(context);
       const diagnosticsText = diagnostics.length
         ? `\n\n${diagnostics.join('\n')}`
         : '';
@@ -185,7 +267,12 @@ export default function subagents(
         if (!prompt) {
           throw new Error(`Task for "${agent}" must contain text.`);
         }
-        return { role, prompt, model: resolveModel(role, context) };
+        return {
+          role,
+          prompt,
+          model: resolveModel(role, context),
+          skills: roleSkills(pi, context, role.skills),
+        };
       });
 
       const statuses = tasks.map(({ role }): TaskStatus => ({
@@ -198,41 +285,45 @@ export default function subagents(
         return sandbox?.redactor.data(value) ?? value;
       };
       const update = () => onUpdate?.(result(false));
+      const queuedAt = performance.now();
       const queue = tasks.entries();
       const work = async () => {
-        for (const [index, { role, prompt, model }] of queue) {
+        for (const [index, { role, prompt, model, skills }] of queue) {
           if (signal.aborted) {
             statuses[index] = { agent: role.name, status: 'cancelled' };
             continue;
           }
           statuses[index] = { agent: role.name, status: 'running' };
           update();
-          const telemetry = startSubagentTelemetry(context, id);
           try {
-            const output = await runChild(
-              role,
-              prompt,
-              model,
+            const { text, outcome } = await runChild({
+              pi,
               context,
-              agentDir,
-              trusted && !noContextFiles,
+              role,
+              model,
+              task: prompt,
+              kind: 'subagent',
+              toolCallId: id,
+              queuedAt,
+              skills,
+              includeContextFiles: trusted && !noContextFiles,
               blockImages,
               signal,
-              (tool) => {
+              sandbox,
+              childExtension: role.canWrite
+                ? childExtension?.(context)
+                : undefined,
+              onTool(tool) {
                 statuses[index] = { agent: role.name, status: 'running', tool };
                 update();
               },
-              telemetry,
-              sandbox,
-            );
+            });
             statuses[index] = {
               agent: role.name,
-              status: 'completed',
-              output: bounded(mask(output)),
+              status: outcome === 'success' ? 'completed' : outcome,
+              output: bounded(mask(text)),
             };
-            telemetry?.finish();
           } catch (error) {
-            telemetry?.finish(signal.aborted ? 'cancelled' : 'error');
             statuses[index] = signal.aborted
               ? { agent: role.name, status: 'cancelled' }
               : {
@@ -253,7 +344,10 @@ export default function subagents(
       await Promise.all(
         Array.from({ length: Math.min(limit, tasks.length) }, work),
       );
-      return result(true);
+      return {
+        ...result(true),
+        isError: statuses.some((item) => item.status !== 'completed'),
+      };
     },
   });
 }

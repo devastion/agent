@@ -1,3 +1,4 @@
+import { recordAction } from './telemetry/index.ts';
 import {
   changeProjectSkills,
   fetchSkillSource,
@@ -131,10 +132,22 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
       assertWritable(ctx);
       return changeProjectSkills(ctx.cwd, changes);
     }
+    const action =
+      verb === 'Removed'
+        ? 'skill_remove'
+        : verb === 'Updated'
+          ? 'skill_update'
+          : 'skill_install';
     const operation = apply();
     saving = operation;
     void operation
       .then((result) => {
+        for (const _name of result.changed) {
+          recordAction(ctx, action, 'success');
+        }
+        for (const _failure of result.failed) {
+          recordAction(ctx, action, 'error');
+        }
         if (!browser.current(working)) {
           return;
         }
@@ -161,6 +174,7 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
         });
       })
       .catch((error: unknown) => {
+        recordAction(ctx, action, 'error');
         if (browser.current(working)) {
           browser.replace({
             title: 'Could not save project skills',

@@ -4,6 +4,7 @@ import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { SandboxPolicy } from './policy.ts';
 
 export type Approval = {
+  sessionManager?: ExtensionContext['sessionManager'];
   hasUI: boolean;
   mode?: ExtensionContext['mode'];
   ui: Pick<ExtensionContext['ui'], 'confirm'> & Partial<OverlayHost['ui']>;

@@ -9,6 +9,7 @@ import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
+import { recordAction } from '../telemetry/index.ts';
 import { isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
@@ -228,6 +229,16 @@ export async function createSandbox(
         title,
         redactor.mask(description),
         signal,
+      ).then(
+        () => recordAction(approver, 'approval', 'approved'),
+        (error: unknown) => {
+          recordAction(
+            approver,
+            'approval',
+            signal?.aborted ? 'cancelled' : 'denied',
+          );
+          throw error;
+        },
       );
     if (decision !== 'ask' || !approver.hasUI) {
       return prompt();
@@ -309,7 +320,7 @@ export async function createSandbox(
     { result: AgentToolResult<Details> } | { error: string; exists: boolean }
   > {
     signal?.throwIfAborted();
-    const mutation = name === 'edit' || name === 'write';
+    const mutation = name === 'edit' || name === 'write' || name === 'restore';
     const chunks: Array<Buffer> = [];
     const errors: Array<Buffer> = [];
     const limit = new AbortController();
@@ -390,6 +401,22 @@ export async function createSandbox(
   ): Promise<AgentToolResult<Details>> {
     async function run() {
       try {
+        if (name === 'restore') {
+          if (
+            !isRecord(args) ||
+            !isRecord(args['original']) ||
+            typeof args['original']['path'] !== 'string'
+          ) {
+            throw new Error('Invalid restore request.');
+          }
+          await approve(
+            approver,
+            policy.destructiveCommands,
+            'Destructive operation',
+            'Restore ' + args['original']['path'],
+            signal,
+          );
+        }
         let response = await fileCall<Details>(
           name,
           args,
@@ -398,7 +425,12 @@ export async function createSandbox(
           signal,
           readOptions,
         );
-        if ('error' in response && response.exists && name === 'write') {
+        if (
+          'error' in response &&
+          response.exists &&
+          name === 'write' &&
+          !(isRecord(args) && args['exclusive'] === true)
+        ) {
           const path = isRecord(args) ? args['path'] : undefined;
           await approve(
             approver,
@@ -417,7 +449,7 @@ export async function createSandbox(
         throw maskedError(error);
       }
     }
-    if (name !== 'edit' && name !== 'write') {
+    if (name !== 'edit' && name !== 'write' && name !== 'restore') {
       return run();
     }
     const next = mutations.then(run);

@@ -23,7 +23,7 @@ export default defineConfig({
   test: {
     include: [
       'tests/**/*.test.ts',
-      '.pi/tests/**/*.test.ts',
+      '.agents/tests/**/*.test.ts',
       'lib/tests/**/*.test.ts',
       'telemetry/tests/**/*.test.ts',
     ],
@@ -31,7 +31,7 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'extensions/**/*.ts',
-        '.pi/extensions/**/*.ts',
+        '.agents/extensions/**/*.ts',
         'lib/src/**/*.ts',
         'telemetry/src/**/*.ts',
       ],
@@ -49,6 +49,7 @@ export default defineConfig({
       resolveDepSubpath: true,
     },
     copy: [
+      { from: 'extensions/prompts/*.md', to: 'dist/prompts' },
       { from: 'package.json', to: 'dist/pi' },
       {
         from: `${piPackage}/{README.md,docs/**/*,examples/**/*}`,
@@ -87,7 +88,12 @@ export default defineConfig({
     },
   },
   fmt: {
-    ignorePatterns: ['dist/**', 'pnpm-lock.yaml', '.pi/prompts/**'],
+    ignorePatterns: [
+      'dist/**',
+      'pnpm-lock.yaml',
+      '.agents/prompts/**',
+      'extensions/prompts/**',
+    ],
     printWidth: 80,
     semi: true,
     singleQuote: true,

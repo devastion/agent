@@ -1,3 +1,4 @@
+import type { Action, ActionResult } from '@devastion/telemetry';
 import { openTelemetry } from '@devastion/telemetry';
 import type {
   ExtensionAPI,
@@ -10,11 +11,25 @@ const sessions = new WeakMap<
   SessionTelemetry
 >();
 
-export function startSubagentTelemetry(
-  context: ExtensionContext,
-  toolCallId: string,
+export function recordAction(
+  context: Partial<Pick<ExtensionContext, 'sessionManager'>>,
+  action: Action,
+  result: ActionResult,
 ) {
-  return sessions.get(context.sessionManager)?.child(toolCallId);
+  if (context.sessionManager) {
+    sessions.get(context.sessionManager)?.action(action, result);
+  }
+}
+
+export function startChildTelemetry(
+  context: ExtensionContext,
+  kind: 'memory' | 'subagent',
+  toolCallId?: string,
+  queuedAt?: number,
+) {
+  return sessions
+    .get(context.sessionManager)
+    ?.child(kind, toolCallId, queuedAt);
 }
 
 export default function telemetry(pi: ExtensionAPI) {
@@ -31,6 +46,14 @@ export default function telemetry(pi: ExtensionAPI) {
   });
   pi.on('agent_start', () => session?.start());
   pi.on('turn_start', (event) => session?.observe(event));
+  pi.on('message_update', (event) => session?.observe(event));
+  pi.on('session_before_compact', () => session?.startCompaction());
+  pi.on('session_compact', (event) =>
+    session?.compaction('success', event.compactionEntry.usage),
+  );
+  pi.on('session_compact_failed', (event) =>
+    session?.compaction(event.aborted ? 'cancelled' : 'error'),
+  );
   pi.on('message_end', (event) => session?.observe(event));
   pi.on('tool_execution_start', (event) => session?.observe(event));
   pi.on('tool_execution_end', (event, context) =>

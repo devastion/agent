@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { symlink, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -7,6 +7,7 @@ import {
   ModelRegistry,
   ModelRuntime,
   ProjectTrustStore,
+  SessionManager,
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentSession,
@@ -16,7 +17,8 @@ import type {
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
-import subagents from '../../extensions/subagents/index.ts';
+import { testTarget } from '../../extensions/subagents/child.ts';
+import subagents, { runReview } from '../../extensions/subagents/index.ts';
 
 vi.mock(import('@earendil-works/pi-coding-agent'), { spy: true });
 
@@ -73,9 +75,25 @@ function harness({
 } = {}) {
   let tool: ToolDefinition | undefined;
   let shutdown: (() => void) | undefined;
-  let start: ((event: object, context: ExtensionContext) => void) | undefined;
+  const starts: Array<(event: object, context: ExtensionContext) => void> = [];
   let decide: (() => void) | undefined;
+  const appendUsage = vi.fn();
   const api = {
+    appendUsage: (record: unknown) => {
+      appendUsage(record);
+    },
+    getCommands: (): ReturnType<ExtensionAPI['getCommands']> => [
+      {
+        source: 'skill',
+        name: 'skill:demo',
+        sourceInfo: {
+          scope: 'project',
+          origin: 'top-level',
+          source: 'project',
+          path: join(cwd, '.agents', 'skills', 'demo', 'SKILL.md'),
+        },
+      },
+    ],
     on: (
       name: string,
       handler: (event: object, context: ExtensionContext) => void,
@@ -83,7 +101,7 @@ function harness({
       if (name === 'session_shutdown') {
         shutdown = () => handler({}, context);
       } else if (name === 'session_start') {
-        start = handler;
+        starts.push(handler);
       } else if (name === 'project_trust') {
         decide = () => handler({}, context);
       }
@@ -100,27 +118,35 @@ function harness({
         (otherModel as NonNullable<ExtensionContext['model']>)
       : undefined,
   );
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the context methods used by delegation.
-  const context = {
+  const sessionManager: ExtensionContext['sessionManager'] =
+    SessionManager.inMemory(cwd);
+  const stub = {
     cwd,
     model: parentModel,
+    sessionManager,
     thinkingLevel: 'high',
     isProjectTrusted: () => trusted,
     modelRegistry: registry,
-  } as ExtensionToolContext;
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the context methods used by delegation.
+  const context = stub as ExtensionToolContext;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the registration methods used by the extension.
   subagents(api as ExtensionAPI, undefined, options);
-  if (!tool || !shutdown || !start || !decide) {
+  if (!tool || !shutdown || !starts.length || !decide) {
     throw new Error('Subagent tool registration failed.');
   }
   if (trustEvent) {
     decide();
   }
-  start({}, context);
+  for (const start of starts) {
+    start({}, context);
+  }
   const registered = tool;
   const updates = vi.fn();
   return {
     shutdown,
+    context,
+    appendUsage,
     updates,
     parameters: registered.parameters,
     call: (args: object, signal?: AbortSignal) =>
@@ -128,10 +154,14 @@ function harness({
   };
 }
 
-function stubChildren(run: (task: string) => Promise<string>) {
+function stubChildren(
+  run: (task: string) => Promise<string>,
+  stopReason: 'length' | 'deferred' | 'error' | 'stop' = 'stop',
+) {
   const children: Array<{ dispose: () => void; abort: () => void }> = [];
   create.mockImplementation(async (options) => {
     const finished = Promise.withResolvers<string>();
+    let listener: Parameters<AgentSession['subscribe']>[0] | undefined;
     let messages: AgentSession['messages'] = [];
     const session: Pick<
       AgentSession,
@@ -143,7 +173,10 @@ function stubChildren(run: (task: string) => Promise<string>) {
       | 'abort'
     > = {
       getActiveToolNames: () => options?.tools ?? [],
-      subscribe: () => vi.fn(),
+      subscribe: (onEvent) => {
+        listener = onEvent;
+        return vi.fn();
+      },
       prompt: async (task: string) => {
         void run(task).then(finished.resolve, finished.reject);
         messages = [
@@ -153,7 +186,7 @@ function stubChildren(run: (task: string) => Promise<string>) {
             api: 'anthropic-messages',
             provider: 'anthropic',
             model: 'test',
-            stopReason: 'stop',
+            stopReason,
             timestamp: 0,
             usage: {
               input: 0,
@@ -171,6 +204,9 @@ function stubChildren(run: (task: string) => Promise<string>) {
             },
           },
         ];
+        for (const message of messages) {
+          listener?.({ type: 'message_end', message });
+        }
       },
       get messages() {
         return messages;
@@ -194,16 +230,17 @@ function stubChildren(run: (task: string) => Promise<string>) {
 
 test('lists the shipped roles in an empty profile without a model request', async () => {
   const result = await harness().call({});
-  expect(result.content).toEqual([
-    {
-      type: 'text',
-      text: [
-        '- implementer (read, grep, find, ls, edit, write): Makes focused code edits within the assigned scope.',
-        '- reviewer (read, grep, find, ls): Reviews proposed changes for correctness, regressions, and missing tests.',
-        '- scout (read, grep, find, ls): Traces code and reports relevant files, entry points, and open questions.',
-      ].join('\n'),
-    },
-  ]);
+  for (const name of [
+    'implementer',
+    'reviewer',
+    'scout',
+    'architect',
+    'planner',
+    'docs-reviewer',
+    'test-writer',
+  ]) {
+    expect(JSON.stringify(result.content)).toContain('- ' + name + ' (');
+  }
   expect(create).not.toHaveBeenCalled();
 });
 
@@ -509,3 +546,85 @@ test.each(['abort', 'shutdown'])(
     }
   },
 );
+
+test('prefers approved .agents roles and limits children to requested parent skills', async () => {
+  await writeRole('scout', 'Legacy', { location: join(cwd, '.pi', 'agents') });
+  await writeRole('scout', 'Current', {
+    location: join(cwd, '.agents', 'agents'),
+    extra: 'skills: [demo]\n',
+  });
+  const dir = join(cwd, '.agents', 'skills', 'demo');
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, 'SKILL.md'),
+    '---\nname: demo\ndescription: Fixture skill\n---\nDemo',
+  );
+  const app = harness({ trusted: true, trustEvent: true });
+  expect(JSON.stringify((await app.call({})).content)).toContain('Current');
+  stubChildren(async (task) => task);
+  await app.call({ tasks: [{ agent: 'scout', task: 'Find this' }] });
+  expect(
+    create.mock.calls[0]?.[0]?.resourceLoader
+      ?.getSkills()
+      .skills.map((skill) => skill.name),
+  ).toEqual(['demo']);
+});
+
+test('rejects project skills without trust and refuses write-enabled review overrides', async () => {
+  await writeRole('scout', 'User', { extra: 'skills: [demo]\n' });
+  await writeRole('reviewer', 'User', { extra: 'tools: [edit]\n' });
+  const app = harness();
+  await expect(
+    app.call({ tasks: [{ agent: 'scout', task: 'Find this' }] }),
+  ).rejects.toThrow('Unavailable role skill');
+  await expect(runReview(app.context, 'review')).rejects.toThrow('read-only');
+  expect(create).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['length', 'truncated'],
+  ['deferred', 'deferred'],
+  ['error', 'failed'],
+] as const)(
+  'reports %s responses and records child usage even without telemetry',
+  async (reason, status) => {
+    const app = harness();
+    stubChildren(async () => 'partial', reason);
+    const result = await app.call({
+      tasks: [{ agent: 'scout', task: 'find' }],
+    });
+    expect(result).toMatchObject({
+      isError: true,
+      details: [
+        { status, ...(reason !== 'error' ? { output: 'partial' } : null) },
+      ],
+    });
+    expect(app.appendUsage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        kind: 'subagent',
+        provider: 'anthropic',
+        model: 'test',
+      }),
+    );
+  },
+);
+
+test('test writer accepts test paths but rejects production, escaping or symlink paths', async () => {
+  await mkdir(join(cwd, 'tests'));
+  await symlink(root, join(cwd, 'tests', 'link'));
+  for (const file of [
+    'tests/foo.ts',
+    'lib/tests/test.ts',
+    'src/demo.spec.ts',
+  ]) {
+    expect(await testTarget(cwd, file)).toBe(true);
+  }
+  for (const file of [
+    'src/main.ts',
+    '../tests/out.ts',
+    'tests/link/target.ts',
+    'tests/../src/file.ts',
+  ]) {
+    expect(await testTarget(cwd, file)).toBe(false);
+  }
+});

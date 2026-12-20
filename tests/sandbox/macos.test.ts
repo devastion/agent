@@ -445,3 +445,43 @@ native(
   },
   45_000,
 );
+
+native(
+  'checkpoint worker respects denied paths, restore approvals and exclusive exports',
+  async () => {
+    await using fixture = await workspace();
+    const confirm = vi.fn().mockResolvedValue(false);
+    const approver = { hasUI: true, ui: { confirm } };
+    const sandbox = await createSandbox(
+      fixture.policyPath,
+      fixture.cwd,
+      worker,
+      join(fixture.cwd, 'profile'),
+    );
+    const file = (name: string, args: object) =>
+      sandbox.file(name, args, fixture.cwd, approver);
+    await expect(
+      file('snapshot', { path: 'restricted.txt' }),
+    ).rejects.toThrow();
+    const path = 'checked.txt';
+    const original = (await file('snapshot', { path })).details;
+    await file('write', { path, content: 'test', exclusive: true });
+    await expect(
+      file('write', { path, content: 'replace', exclusive: true }),
+    ).rejects.toThrow();
+    expect(confirm).not.toHaveBeenCalled();
+    const current = (await file('snapshot', { path })).details;
+    if (!isRecord(current)) {
+      throw new Error('Missing snapshot');
+    }
+    const args = { original, expected: current['digest'] };
+    await expect(file('restore', args)).rejects.toThrow('declined');
+    expect(await readFile(join(fixture.cwd, path), 'utf8')).toBe('test');
+    confirm.mockResolvedValue(true);
+    await file('restore', args);
+    await expect(readFile(join(fixture.cwd, path))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+  },
+  15_000,
+);

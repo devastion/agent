@@ -83,6 +83,24 @@ If you set a custom `programs.agent.package` and change any extension option fro
 | `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`  | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
 | `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`  | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
 
+The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options.
+
+| Option                   | Default | Behavior                                                    |
+| ------------------------ | ------- | ----------------------------------------------------------- |
+| `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.     |
+| `memory.maxRecallTokens` | `1500`  | Estimated token budget for saved context.                   |
+| `tasks.enable`           | `true`  | Enable the tasks tool and panel.                            |
+| `changes.enable`         | `true`  | Enable Git browsing and review.                             |
+| `verify.enable`          | `true`  | Discover and run project checks.                            |
+| `usage.enable`           | `true`  | Enable local cost and usage reporting.                      |
+| `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                    |
+| `checkpoints.automatic`  | `true`  | Capture files before direct edits and writes.               |
+| `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. |
+| `prompts.enable`         | `true`  | Load bundled prompt templates.                              |
+| `doctor.enable`          | `true`  | Enable interactive diagnostics.                             |
+
+OTLP timeouts default to 2,000 ms and are capped at 5,000 ms. Nix accepts 1–5,000 ms.
+
 The custom header and status line are enabled in interactive sessions. Set `extensions.header.enable` or `extensions.statusline.enable` to `false` in your Nix configuration to restore the corresponding Pi display.
 
 Set an environment variable when you start the agent to override its Nix default. Per-signal variables take precedence over shared variables. Supply authentication headers through the runtime environment to keep them out of the Nix store.
@@ -163,6 +181,30 @@ Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear
 
 Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled factories to pi.
 
+### Working on a change
+
+Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
+
+- Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
+- Use `/changes` to browse staged, unstaged and untracked files. Press `j` or `k` to move, Enter for the diff, Tab for actions and `q` to close. An asterisk marks a file targeted by an edit or write in this session. The file may also contain your own edits. Neovim is available outside sandbox mode.
+- Use `/review [focus]` to mark changes with Space and choose a review action with Tab. Review sends the selected diffs to the read-only reviewer model. Review smaller groups if the selection exceeds the size limit.
+- Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. The sandbox runs checks offline.
+- Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
+
+Git review, verification and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
+
+### File recovery
+
+Agent saves a private snapshot before direct `edit` and `write` calls, including delegated calls. Shell commands and external editors are outside automatic capture. A skipped snapshot produces a warning and the edit can continue.
+
+Use `/checkpoint path` or run `/checkpoint` and select changed files with Space and Tab. Use `/checkpoints` to preview saved versions and `/restore` to select one file. Check the preview before approving. Restoring an absent-file snapshot removes the file. Agent checks for edits since preview and respects sandbox approval policy.
+
+Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Manual snapshots survive automatic pruning. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
+
+### Prompt templates
+
+Use `/plan`, `/review-diff`, `/fix`, `/refactor`, `/test`, `/explain`, `/handoff`, `/commit-message` or `/pr-description` with an optional task or focus. The last two draft text without committing or publishing. Override a template with the same filename in your profile's `prompts/` or a trusted project's `.agents/prompts/`. Use `--no-prompt-templates` to skip discovery.
+
 ### Project skills
 
 Run `/skill` to search skills.sh. Open a result to read its `SKILL.md` and see the files that come with it. You can also use `/skill add owner/repo@skill` or paste a GitHub or skills.sh link into `Add source`.
@@ -179,15 +221,27 @@ Enter `/memory <what-to-remember>` in the terminal. A subagent uses your current
 
 The database is `$XDG_DATA_HOME/agent/memory.db` when `XDG_DATA_HOME` is an absolute path. Otherwise, the default is `~/.local/share/agent/memory.db`. Set `programs.agent.extensions.memory.databasePath` in Home Manager to use a different absolute path.
 
+New memories default to the project containing the current directory. Agent uses the nearest Git root, falling back to the current directory. Prefix the text with `--global`, `--session` or `--project` to choose a scope. Older entries retain their IDs and timestamps and appear as legacy memories.
+
+Use `/memory list`, `/memory search <terms>` or `/memory recall` to browse, select or dismiss entries. Use `/memory edit`, `/memory forget` or `/memory export` to manage one entry. Export writes a new JSON file in the current directory. Session memories use append-only branch history, so editing or forgetting one leaves its previous entries in that history.
+
+In explicitly trusted projects Agent can include matching project memories in model requests. Global and legacy entries require manual selection. Selected entries, session memories and matching project entries share a limit of five items and the configured token budget. Use `memory.autoRecall = false` to disable automatic project matching. Search uses SQLite FTS5 when available and falls back to local word matching.
+
 ### Subagents
 
 Ask the agent to list subagent roles or to delegate work to a named role. For example, ask it to use `scout` to find where the CLI loads its configuration.
 
-Agent includes three subagent roles.
+Agent includes seven subagent roles.
 
 - `scout` traces code and reports relevant files and entry points.
 - `reviewer` looks for bugs, regressions, and missing tests.
 - `implementer` makes scoped edits with `edit` and `write` and reports what it checked. It has no shell access.
+- `planner` maps implementation steps and validation.
+- `test-writer` can edit and write tests under test directories or in `.test.*` and `.spec.*` files. It cannot run shell commands.
+- `docs-reviewer` checks examples and documentation against the code.
+- `architect` reviews dependency direction and package boundaries.
+
+Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. Incomplete child responses are labeled truncated or deferred, with available partial output preserved.
 
 Set `subagents.rolesDir` to use your own set of packaged roles. To add or override one role in your profile, save a Markdown file in the `agents/` subdirectory of your pi configuration directory. If you use `--agent-dir`, put `agents/` inside that directory. For example, save this as `agents/scout.md` to override the shipped `scout`.
 
@@ -202,7 +256,7 @@ Find the files relevant to the task. Summarize your findings with file paths.
 
 By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication.
 
-Put project roles in `.pi/agents/` in the workspace. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
+Put project roles in `.agents/agents/`. These override legacy `.pi/agents/` roles, which override profile and then bundled defaults. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
 
 If you specify `--tools`, a child can use only the selected tools that its role permits. `--exclude-tools` also applies to children.
 
@@ -211,6 +265,8 @@ Each child uses a fresh conversation in the current workspace. The parent waits 
 ### Telemetry
 
 The CLI can send metrics and traces for the main agent and its subagents. A trace shows how model calls, tools, and subagents fit within a run. The data includes model and tool names, outcomes, durations, token counts, and cost in USD. Pi uses the provider's billed cost when available and a catalog estimate otherwise. The export excludes prompts, responses, tool inputs and outputs, file paths, and raw errors.
+
+The local session also records usage for delegated tasks and memory drafts, including retries with reported usage. Exported measurements include time to first text, child queue delays, retry sources, compaction, approval decisions, interview outcomes and skill operations. No memory contents or task titles are included.
 
 Start an OpenTelemetry Collector with its OTLP HTTP receiver on port 4318. Set the destination when you start the agent.
 
@@ -239,7 +295,7 @@ The CLI tests run the built `dist/cli.mjs`, so build before running `vp test` di
 
 ### Repository layout
 
-Register bundled extensions in `extensions/index.ts`. If you add project resources under `.pi/`, review them before you trust the project. The installed Pi documentation is in `node_modules/@earendil-works/pi-coding-agent/docs/`.
+Register bundled extensions in `extensions/index.ts`. Review project resources under `.agents/` and legacy roles under `.pi/agents/` before trusting the project. This repository includes seven local development skills under `.agents/skills/`. The installed Pi documentation is in `node_modules/@earendil-works/pi-coding-agent/docs/`.
 
 For shared non-UI functions, add modules under `lib/src/`, export them from `lib/src/index.ts`, and import them through `@devastion/lib`. The terminal UI uses the workspace package subpath `@devastion/lib/ui`:
 

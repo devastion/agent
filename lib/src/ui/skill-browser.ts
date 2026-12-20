@@ -27,6 +27,7 @@ export interface SkillBrowserItem extends SkillBrowserAction {
 }
 
 export interface SkillBrowserPage {
+  vim?: boolean;
   title: string;
   summary?: string | undefined;
   text?: string;
@@ -355,7 +356,10 @@ export function openSkillBrowser(
           const shortcut = page.shortcuts?.find(({ key }) =>
             matchesKey(data, key),
           );
-          if (keys.matches(data, 'tui.select.cancel')) {
+          if (
+            (page.vim && data === 'q') ||
+            keys.matches(data, 'tui.select.cancel')
+          ) {
             browser.back();
           } else if (shortcut) {
             shortcut.run();
@@ -371,10 +375,14 @@ export function openSkillBrowser(
               (itemCount ? 1 : 0);
           } else if (
             !input &&
-            (keys.matches(data, 'tui.select.up') ||
+            ((page.vim && (data === 'j' || data === 'k')) ||
+              keys.matches(data, 'tui.select.up') ||
               keys.matches(data, 'tui.select.down'))
           ) {
-            const step = keys.matches(data, 'tui.select.up') ? -1 : 1;
+            const step =
+              (page.vim && data === 'k') || keys.matches(data, 'tui.select.up')
+                ? -1
+                : 1;
             if (itemCount) {
               current.index = Math.max(
                 0,

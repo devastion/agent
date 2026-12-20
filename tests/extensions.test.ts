@@ -5,12 +5,19 @@ import skills from '../extensions/skills.ts';
 
 test('registers all bundled extensions by default', () => {
   const extensions = bundledExtensions(readExtensionConfig(undefined));
-  expect(extensions).toHaveLength(8);
+  expect(extensions).toHaveLength(15);
   expect(extensions).toContain(interviewer);
   expect(extensions).toContain(skills);
 });
 
 test.each([
+  'tasks',
+  'changes',
+  'verify',
+  'usage',
+  'checkpoints',
+  'doctor',
+  'prompts',
   'editor',
   'header',
   'interviewer',
@@ -24,7 +31,7 @@ test.each([
     JSON.stringify({ [name]: { enable: false } }),
   );
   const extensions = bundledExtensions(config);
-  expect(extensions).toHaveLength(7);
+  expect(extensions).toHaveLength(14);
   expect(extensions.includes(interviewer)).toBe(name !== 'interviewer');
   expect(extensions.includes(skills)).toBe(name !== 'skills');
 });

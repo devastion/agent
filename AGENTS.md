@@ -46,11 +46,17 @@ If `ask_user` returns `cancelled` or `unavailable` and you still need an answer,
 
 Call `subagent` without `tasks` to list the available roles. Use `scout` to trace code, `reviewer` to look for regressions and missing tests, and `implementer` for scoped edits without shell access. Each child starts a fresh conversation in the workspace, so include the goal, relevant context, constraints, and expected result in its task.
 
-By default, a batch can contain up to eight tasks and run up to four read-only tasks at a time. If any role in the batch can use `edit`, `write`, or `bash`, the batch runs one task at a time. Review project roles in `.pi/agents/` before granting project trust.
+By default, a batch can contain up to eight tasks and run up to four read-only tasks at a time. If any role in the batch can use `edit`, `write`, or `bash`, the batch runs one task at a time. Use `planner` for implementation planning, `architect` for package boundaries, `docs-reviewer` for documentation checks and `test-writer` for scoped test edits. Validate changes in the parent session. Treat truncated and deferred results as incomplete. Review project roles in `.agents/agents/` and legacy `.pi/agents/` before granting trust.
 
 ## Memory
 
 Use `/memory <what-to-remember>` in the interactive terminal to draft a memory for review. The command writes the draft to its local database only when the user selects `Save memory`.
+
+Use `/memory list`, `/memory search` and `/memory recall` to manage saved context. Project memories can be recalled automatically in trusted projects. Global and legacy entries require manual selection.
+
+## Workflow tools
+
+Use `tasks` for branch-specific progress. The interactive commands `/changes`, `/review`, `/verify`, `/usage` and `/doctor` expose project workflows and diagnostics. Automatic checkpoints cover direct edit and write calls. Checkpoint restoration requires a user-reviewed preview and approval.
 
 ## macOS sandbox
 
@@ -62,8 +68,8 @@ See the [macOS sandbox section in the README](README.md#macos-sandbox) for setup
 
 ## Repository development
 
-Review any project-local Pi resources in `.pi/` before trusting them. Register bundled CLI extensions in `extensions/index.ts`. Use Context7 for current Pi documentation when available, then make sure that the APIs match the installed package and types. If Context7 is unavailable, state that and use the installed documentation.
+Review project resources in `.agents/` and any legacy roles in `.pi/agents/` before trusting them. Register bundled CLI extensions in `extensions/index.ts`. Use Context7 for current Pi documentation when available, then make sure that the APIs match the installed package and types. If Context7 is unavailable, state that and use the installed documentation.
 
 Put shared non-UI code in `lib/src/`, export it from `lib/src/index.ts`, and import it from `@devastion/lib`. Put shared terminal UI in `lib/src/ui/`, export it from `lib/src/ui/index.ts`, and import it from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
 
-Use `vite-plus/test` for tests in the matching `tests/`, `.pi/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.
+Use `vite-plus/test` for tests in the matching `tests/`, `.agents/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.

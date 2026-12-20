@@ -21,7 +21,9 @@ interface FixtureCall {
 }
 
 export async function localAgent(
-  scripted?: (messages: Array<unknown>) => FixtureCall | undefined,
+  scripted?: (
+    messages: Array<unknown>,
+  ) => FixtureCall | Array<FixtureCall> | undefined,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), 'agent-cli-test-'));
   const exports: Array<{
@@ -82,19 +84,19 @@ export async function localAgent(
         const delta = call
           ? {
               role: 'assistant',
-              tool_calls: [
-                {
-                  index: 0,
+              tool_calls: (Array.isArray(call) ? call : [call]).map(
+                (item, index) => ({
+                  index,
                   id: scripted
-                    ? `${toolCallId}-${messages.length}`
+                    ? `${toolCallId}-${messages.length}-${index}`
                     : toolCallId,
                   type: 'function',
                   function: {
-                    name: call.name,
-                    arguments: JSON.stringify(call.input),
+                    name: item.name,
+                    arguments: JSON.stringify(item.input),
                   },
-                },
-              ],
+                }),
+              ),
             }
           : { role: 'assistant', content: reply };
         const chunk = {
