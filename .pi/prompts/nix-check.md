@@ -4,7 +4,7 @@ argument-hint: "[system]"
 ---
 Check that the Nix package builds. Do not edit any file.
 
-1. Build with `nix build .#packages.${1:-$(nix eval --impure --raw --expr builtins.currentSystem)}.agent -L`. Use a timeout of at least 15 minutes.
+1. Pick the system: `$1` if given, otherwise the output of `nix eval --impure --raw --expr builtins.currentSystem`. Then run `nix build .#packages.<system>.agent -L`. Use a timeout of at least 15 minutes.
 2. If the build fails with `hash mismatch in fixed-output derivation`, report the `specified:` and `got:` values and name the hash it belongs to: `pnpmDeps.hash` in `nix/package.nix`, or a target hash in `nix/pnpm-13.nix`.
 3. If it fails in `buildPhase` or `checkPhase`, report the failing command and the last relevant lines of output. That is a build or test failure, not a hash problem.
 4. If a source file is missing in the sandbox, name the file and say it must be added to `src` in `nix/package.nix`.

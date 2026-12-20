@@ -18,6 +18,8 @@ Read `docs/prompt-templates.md` in the pi package (`node_modules/@earendil-works
 - Frontmatter: `description` (shown in completion) and an optional `argument-hint`, with `<required>` and `[optional]` arguments.
 - Substitutions: `$1`, `$@` or `$ARGUMENTS`, `${1:-default}`, `${@:-default}`, `${@:N}`, `${@:N:L}`. Arguments use shell-like quoting.
 - Only direct `.md` children of `.pi/prompts/` load. Subdirectories are ignored.
+- Defaults are literal text. `${1:-$(cmd)}` does not run `cmd`; ask the agent to run the command in the body instead.
+- `speckit-hooks` expands only `$ARGUMENTS` when it runs a template as a hook step. A template that a hook can run must use `$ARGUMENTS`, not `$1` or `$@`.
 
 ## Template or something else
 

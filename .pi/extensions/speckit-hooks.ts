@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   ExtensionAPI,
@@ -11,6 +10,7 @@ import type { Static } from 'typebox';
 import { Type } from 'typebox';
 import { Check, Errors } from 'typebox/value';
 import { parse } from 'yaml';
+import { readTextIfExists } from '@devastion/lib';
 
 const COMMAND_SOURCE = '^[a-z0-9][a-z0-9.-]*$';
 
@@ -28,6 +28,13 @@ const HookEntry = Type.Object({
 const HooksFile = Type.Object({
   hooks: Type.Optional(Type.Record(Type.String(), Type.Array(HookEntry))),
 });
+
+export class HookError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'HookError';
+  }
+}
 
 export type Hook = {
   extension: string;
@@ -137,7 +144,7 @@ export function parseHookConfig(text: string): HookConfig {
   const value: unknown = parse(text);
   if (!Check(HooksFile, value)) {
     const [problem] = Errors(HooksFile, value);
-    throw new Error(
+    throw new HookError(
       `${problem?.instancePath || '/'} ${problem?.message ?? 'is invalid'}`,
     );
   }
@@ -335,20 +342,17 @@ async function hookStep(
 ): Promise<Step> {
   const template = await readTemplate(cwd, hook.command);
   if (template === undefined) {
-    throw new Error(`no prompt template for hook /${hook.command}`);
+    throw new HookError(`no prompt template for hook /${hook.command}`);
   }
   return { command: hook.command, hook: event, body: expand(template, args) };
 }
 
 async function loadConfig(ctx: RunnerContext): Promise<HookConfig> {
-  let text: string;
-  try {
-    text = await readFile(join(ctx.cwd, '.specify', 'extensions.yml'), 'utf8');
-  } catch (error) {
-    if (isMissing(error)) {
-      return new Map();
-    }
-    throw error;
+  const text = await readTextIfExists(
+    join(ctx.cwd, '.specify', 'extensions.yml'),
+  );
+  if (text === undefined) {
+    return new Map();
   }
   try {
     return parseHookConfig(text);
@@ -365,16 +369,10 @@ async function readTemplate(
   cwd: string,
   command: string,
 ): Promise<string | undefined> {
-  try {
-    return stripFrontmatter(
-      await readFile(join(cwd, '.pi', 'prompts', `${command}.md`), 'utf8'),
-    );
-  } catch (error) {
-    if (isMissing(error)) {
-      return undefined;
-    }
-    throw error;
-  }
+  const text = await readTextIfExists(
+    join(cwd, '.pi', 'prompts', `${command}.md`),
+  );
+  return text === undefined ? undefined : stripFrontmatter(text);
 }
 
 function expand(body: string, args: string): string {
@@ -393,10 +391,6 @@ function toHook(entry: Static<typeof HookEntry>): Hook {
     description: entry.description,
     condition: condition?.trim() ? condition : undefined,
   };
-}
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 function errorMessage(error: unknown): string {

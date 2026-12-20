@@ -14,6 +14,7 @@ Check each change against:
 - IV. Tests in `vite-plus/test` for every extension and `cli.ts` behavior change, in `tests/` or `.pi/tests/` as appropriate.
 - V. No speculative options or abstractions, and no unused exports or dependencies.
 - VI. Typed results or named error classes, and no silent `catch`.
+- VII. Shared code lives in `lib/` (`@devastion/lib`); UI code is imported from `@devastion/lib/ui`; no new `exports` subpaths in `lib/`.
 - Hand edits to generated files (`dist/`, lockfiles, Spec Kit files), and a stale `pnpmDeps` hash if `package.json` or `pnpm-lock.yaml` changed.
 
 Focus: ${@:-all of the above, plus correctness}.

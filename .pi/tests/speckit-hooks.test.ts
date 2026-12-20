@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   composeSteps,
   createRunner,
+  HookError,
   parseHookConfig,
   selectHooks,
   stripHookSections,
@@ -123,6 +124,9 @@ describe('parseHookConfig', () => {
   it('rejects malformed entries', () => {
     expect(() => parseHookConfig('hooks:\n  after_plan: nope\n')).toThrow(
       'must be array',
+    );
+    expect(() => parseHookConfig('hooks:\n  after_plan: nope\n')).toThrow(
+      HookError,
     );
     expect(() =>
       parseHookConfig(
