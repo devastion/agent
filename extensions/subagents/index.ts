@@ -68,9 +68,14 @@ export default function subagents(
       ),
     ),
   });
-  const { excludeTools, noContextFiles, projectTrustOverride } = parseArgs(
-    process.argv.slice(2),
-  );
+  const {
+    tools,
+    noTools,
+    noBuiltinTools,
+    excludeTools,
+    noContextFiles,
+    projectTrustOverride,
+  } = parseArgs(process.argv.slice(2));
   const deniedTools = (excludeTools ?? []).map(
     (pattern) =>
       new RegExp(
@@ -127,11 +132,20 @@ export default function subagents(
       const trusted =
         context.isProjectTrusted() &&
         projectApprovals.get(context.cwd) === true;
+      // Pi resolves globs and +/- modifiers. Without a selection, roles
+      // retain their own defaults, including grep, find, and ls.
+      const settings = pi.getSettings();
+      const selected =
+        tools || noTools || noBuiltinTools || settings.defaultTools
+          ? new Set(pi.getActiveTools())
+          : undefined;
       const { roles, diagnostics } = await discoverRoles(
         agentDir,
         context.cwd,
         trusted,
-        (name) => !deniedTools.some((pattern) => pattern.test(name)),
+        (name) =>
+          (!selected || selected.has(name)) &&
+          !deniedTools.some((pattern) => pattern.test(name)),
         rolesDir,
       );
       const diagnosticsText = diagnostics.length
@@ -178,7 +192,7 @@ export default function subagents(
         agent: role.name,
         status: 'queued',
       }));
-      const blockImages = pi.getSettings().images?.blockImages ?? false;
+      const blockImages = settings.images?.blockImages ?? false;
       const result = (includeOutput: boolean) => {
         const value = taskResult(statuses, includeOutput);
         return sandbox?.redactor.data(value) ?? value;

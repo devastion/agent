@@ -218,7 +218,7 @@ function locate(block: Block, rows: Array<string>, thinking: Set<number>) {
   return { cells, files };
 }
 
-export function installLiveCells(options: Options) {
+function createLiveCells(options: Options) {
   let active:
     | { component: Component; cell: Cell; row: number; copied?: boolean }
     | undefined;
@@ -423,43 +423,78 @@ export function installLiveCells(options: Options) {
     active = { component, cell, row };
     options.redraw();
   }
-  function wrap(proto: Component) {
-    // oxlint-disable-next-line typescript/unbound-method
-    const original = proto.render;
-    // oxlint-disable-next-line typescript/unbound-method
-    const previous = proto.handleMouse;
-    const own = Object.hasOwn(proto, 'handleMouse');
-    function draw(this: Component, width: number) {
-      return render(this, original.call(this, width), width);
-    }
-    function handle(this: Component, event: TuiMouseEvent) {
-      return mouse(this, event) ?? previous?.call(this, event);
-    }
-    proto.render = draw;
-    proto.handleMouse = handle;
-    return () => {
-      if (proto.render === draw) {
-        proto.render = original;
-      }
-      if (proto.handleMouse === handle) {
-        if (own && previous) {
-          proto.handleMouse = previous;
-        } else {
-          delete proto.handleMouse;
-        }
-      }
-    };
+  return {
+    render,
+    mouse,
+    dispose() {
+      clearTimeout(timer);
+      active = undefined;
+    },
+  };
+}
+
+type LiveCells = ReturnType<typeof createLiveCells>;
+const sessions: Array<LiveCells> = [];
+let restore: Array<() => void> = [];
+
+function wrap(proto: Component) {
+  // oxlint-disable-next-line typescript/unbound-method
+  const original = proto.render;
+  // oxlint-disable-next-line typescript/unbound-method
+  const previous = proto.handleMouse;
+  const renderDescriptor = Object.getOwnPropertyDescriptor(proto, 'render');
+  const mouseDescriptor = Object.getOwnPropertyDescriptor(proto, 'handleMouse');
+  function draw(this: Component, width: number) {
+    const lines = original.call(this, width);
+    return sessions.at(-1)?.render(this, lines, width) ?? lines;
   }
-  const restore = [
-    AssistantMessageComponent,
-    UserMessageComponent,
-    ToolExecutionComponent,
-  ].map((type) => wrap(type.prototype));
+  function handle(this: Component, event: TuiMouseEvent) {
+    return sessions.at(-1)?.mouse(this, event) ?? previous?.call(this, event);
+  }
+  proto.render = draw;
+  proto.handleMouse = handle;
   return () => {
-    clearTimeout(timer);
-    active = undefined;
-    for (const undo of restore) {
-      undo();
+    if (proto.render === draw) {
+      if (renderDescriptor) {
+        Object.defineProperty(proto, 'render', renderDescriptor);
+      } else {
+        Reflect.deleteProperty(proto, 'render');
+      }
+    }
+    if (proto.handleMouse === handle) {
+      if (mouseDescriptor) {
+        Object.defineProperty(proto, 'handleMouse', mouseDescriptor);
+      } else {
+        delete proto.handleMouse;
+      }
+    }
+  };
+}
+
+export function installLiveCells(options: Options) {
+  // Pi constructs message components itself. Share one set of hooks and
+  // let only the current editor handle events while sessions overlap.
+  const session = createLiveCells(options);
+  if (!sessions.length) {
+    restore = [
+      AssistantMessageComponent,
+      UserMessageComponent,
+      ToolExecutionComponent,
+    ].map((type) => wrap(type.prototype));
+  }
+  sessions.push(session);
+  return () => {
+    const index = sessions.indexOf(session);
+    if (index === -1) {
+      return;
+    }
+    sessions.splice(index, 1);
+    session.dispose();
+    if (!sessions.length) {
+      for (const undo of restore) {
+        undo();
+      }
+      restore = [];
     }
   };
 }

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
@@ -61,9 +62,51 @@ test('the delegated model request honors the parent CLI restrictions', async () 
   expect(baseline.stdout.trim()).toBe(reply);
   expect(restricted.stdout).toBe(baseline.stdout);
   expect(agent.childRequests).toHaveLength(2);
+  expect(agent.childRequests.every((request) => request.authenticated)).toBe(
+    true,
+  );
   const [unrestrictedChild, restrictedChild] = agent.childRequests;
   expect(unrestrictedChild?.toolNames).toEqual(['read', 'bash']);
   expect(restrictedChild?.toolNames).toEqual(['read']);
   expect(unrestrictedChild?.messages).toContain(contextMarker);
   expect(restrictedChild?.messages).not.toContain(contextMarker);
 }, 20_000);
+
+test('the built CLI lists its shipped roles in a clean profile', async () => {
+  const requests: Array<string> = [];
+  await using agent = await localAgent((messages) => {
+    requests.push(JSON.stringify(messages));
+    if (requests.length === 1) {
+      return { name: 'subagent', input: {} };
+    }
+    return undefined;
+  });
+  await unlink(join(agent.cwd, 'profile', 'agents', 'scout.md'));
+
+  const result = await agent.run([], {
+    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({ subagents: { rolesDir: null } }),
+  });
+  expect(result.stdout.trim()).toBe(reply);
+  expect(requests[1]).toContain('- scout (read, grep, find, ls)');
+  expect(requests[1]).toContain('- reviewer (read, grep, find, ls)');
+  expect(requests[1]).toContain(
+    '- implementer (read, grep, find, ls, edit, write)',
+  );
+}, 20_000);
+
+test.each([
+  ['read,subagent', ['read']],
+  ['r*,subagent', ['read']],
+  ['subagent', []],
+  ['-bash', ['read']],
+] as const)(
+  'limits delegated tools with --tools %s',
+  async (selection, expected) => {
+    await using agent = await localAgent();
+    await agent.run(['--tools', selection]);
+    expect(agent.childRequests.map(({ toolNames }) => toolNames)).toEqual([
+      expected,
+    ]);
+  },
+  20_000,
+);

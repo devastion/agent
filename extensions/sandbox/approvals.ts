@@ -1,11 +1,31 @@
+import { confirmCommandPreview } from '@devastion/lib/ui';
+import type { OverlayHost } from '@devastion/lib/ui';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { stripTerminalSequences } from '@earendil-works/pi-tui';
 import type { SandboxPolicy } from './policy.ts';
 
 export type Approval = {
   hasUI: boolean;
-  ui: Pick<ExtensionContext['ui'], 'confirm'>;
+  mode?: ExtensionContext['mode'];
+  ui: Pick<ExtensionContext['ui'], 'confirm'> & Partial<OverlayHost['ui']>;
 };
+
+function confirmCommand(
+  approver: Approval,
+  title: string,
+  preview: string,
+  signal: AbortSignal | undefined,
+) {
+  const { confirm, custom, notify } = approver.ui;
+  if (approver.mode !== 'tui' || !custom || !notify) {
+    return confirm(title, preview, { ...(signal && { signal }) });
+  }
+  return confirmCommandPreview(
+    { mode: approver.mode, ui: { custom, notify } },
+    title,
+    preview,
+    signal,
+  );
+}
 
 export function isDestructive(command: string) {
   const commands = command.split(/[\n;&|]/u);
@@ -40,10 +60,16 @@ export async function requireApproval(
   if (!approver.hasUI) {
     throw new Error(`${title} requires an interactive approver.`);
   }
-  const preview = stripTerminalSequences(description).slice(0, 2048);
-  const approved = await approver.ui.confirm(title, preview, {
-    ...(signal && { signal }),
-  });
+  const preview = description.replaceAll(
+    /[^\P{Cc}\n]|\p{Cf}|\p{Zl}|\p{Zp}/gu,
+    (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
+  );
+  if (preview.length > 2048) {
+    throw new Error(
+      `${title} requires a command preview of at most 2,048 characters.`,
+    );
+  }
+  const approved = await confirmCommand(approver, title, preview, signal);
   signal?.throwIfAborted();
   if (!approved) {
     throw new Error(`${title} declined.`);

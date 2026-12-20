@@ -10,3 +10,4 @@ result
 !.env.example
 
 .cache
+coverage/

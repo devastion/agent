@@ -33,11 +33,17 @@ in
   };
 
   header.enable = enabled "Whether to show the custom startup header.";
+  interviewer.enable = enabled "Whether to register the ask_user tool for interactive terminal sessions.";
+  memory = {
+    enable = enabled "Whether to register the /memory command.";
+    databasePath = optional (types.strMatching "/.*") "Absolute runtime path to the memory database. Defaults to agent/memory.db under XDG_DATA_HOME or ~/.local/share.";
+  };
+  skills.enable = enabled "Whether to register the /skill installer.";
   statusline.enable = enabled "Whether to show the custom status line.";
 
   subagents = {
     enable = enabled "Whether to register the subagent tool.";
-    rolesDir = optional types.path "Directory of Markdown roles shipped with the package.";
+    rolesDir = optional types.path "Directory of Markdown roles to use in place of the shipped roles.";
     taskLimit = mkOption {
       type = positiveSafeInteger;
       default = 8;

@@ -1,19 +1,46 @@
 import { expect, test } from 'vite-plus/test';
 import { bundledExtensions, readExtensionConfig } from '../extensions/index.ts';
+import interviewer from '../extensions/interviewer.ts';
+import skills from '../extensions/skills.ts';
 
 test('registers all bundled extensions by default', () => {
-  expect(bundledExtensions(readExtensionConfig(undefined))).toHaveLength(5);
+  const extensions = bundledExtensions(readExtensionConfig(undefined));
+  expect(extensions).toHaveLength(8);
+  expect(extensions).toContain(interviewer);
+  expect(extensions).toContain(skills);
 });
 
-test.each(['editor', 'header', 'statusline', 'subagents', 'telemetry'])(
-  'can disable the %s extension independently',
-  (name) => {
-    const config = readExtensionConfig(
-      JSON.stringify({ [name]: { enable: false } }),
-    );
-    expect(bundledExtensions(config)).toHaveLength(4);
-  },
-);
+test.each([
+  'editor',
+  'header',
+  'interviewer',
+  'memory',
+  'skills',
+  'statusline',
+  'subagents',
+  'telemetry',
+])('can disable the %s extension independently', (name) => {
+  const config = readExtensionConfig(
+    JSON.stringify({ [name]: { enable: false } }),
+  );
+  const extensions = bundledExtensions(config);
+  expect(extensions).toHaveLength(7);
+  expect(extensions.includes(interviewer)).toBe(name !== 'interviewer');
+  expect(extensions.includes(skills)).toBe(name !== 'skills');
+});
+
+test('accepts an absolute memory database path and rejects a relative path', () => {
+  const databasePath = '/tmp/agent/memory.db';
+  expect(
+    readExtensionConfig(JSON.stringify({ memory: { databasePath } })).memory
+      ?.databasePath,
+  ).toBe(databasePath);
+  expect(() =>
+    readExtensionConfig(
+      JSON.stringify({ memory: { databasePath: 'memory.db' } }),
+    ),
+  ).toThrow('Memory database path must be absolute.');
+});
 
 test.each(['taskLimit', 'parallelLimit'])(
   'requires a positive safe %s',

@@ -16,6 +16,7 @@ import type {
 import { Type } from 'typebox';
 import type { TSchema } from 'typebox';
 import type { Sandbox } from './runtime.ts';
+import { redactBranchSummary, redactCompaction } from './summaries.ts';
 
 export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
   return (pi: ExtensionAPI) => {
@@ -34,12 +35,12 @@ export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
       messages: redactor.data(messages),
     }));
     pi.on('before_provider_request', ({ payload }) => redactor.data(payload));
-    pi.on('session_before_compact', ({ preparation }) => {
-      Object.assign(preparation, redactor.data(preparation));
-    });
-    pi.on('session_before_tree', ({ preparation }) => {
-      Object.assign(preparation, redactor.data(preparation));
-    });
+    pi.on('session_before_compact', (event) =>
+      redactCompaction(redactor, event),
+    );
+    pi.on('session_before_tree', (event) =>
+      redactBranchSummary(redactor, event),
+    );
     pi.on('tool_call', ({ toolName }) => {
       if (toolName === 'powershell') {
         return {
@@ -67,6 +68,12 @@ export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
             context.cwd,
             parent ?? context,
             signal,
+            tool.name === 'read'
+              ? {
+                  autoResizeImages: pi.getSettings().images?.autoResize ?? true,
+                  resizeOptions: context.model?.inputLimits?.images?.resize,
+                }
+              : undefined,
           ),
       });
     }

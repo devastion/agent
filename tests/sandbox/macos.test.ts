@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import {
   mkdir,
@@ -11,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
 import { isRecord } from '@devastion/lib';
 import { expect, test, vi } from 'vite-plus/test';
 import { runSeatbelt } from '../../extensions/sandbox/process.ts';
@@ -201,6 +203,78 @@ native('an invalid Seatbelt policy starts no command', async () => {
   expect(status).not.toBe(0);
   await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' });
 });
+
+native(
+  'the write worker rejects non-regular files before requesting commit',
+  async () => {
+    const child = spawn(process.execPath, [worker, '--prepare-mutation'], {
+      stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+      signal: AbortSignal.timeout(10_000),
+    });
+    const closed = once(child, 'close');
+    const output = text(child.stdout);
+    const requestCommit = vi.fn();
+    child.stdio[3]?.on('data', requestCommit);
+    child.stdin.end(
+      JSON.stringify({
+        name: 'write',
+        args: { path: '/dev/null', content: 'fixture' },
+        overwrite: true,
+      }) + '\n',
+    );
+    await expect(closed).resolves.toEqual([0, null]);
+    expect(JSON.parse(await output)).toMatchObject({
+      error: 'Sandbox writes require a regular file.',
+    });
+    expect(requestCommit).not.toHaveBeenCalled();
+  },
+  15_000,
+);
+
+native(
+  'sandboxed image reads honor resize settings and model limits',
+  async () => {
+    await using fixture = await workspace();
+    const sandbox = await createSandbox(
+      fixture.policyPath,
+      fixture.cwd,
+      worker,
+      join(fixture.cwd, 'profile'),
+    );
+    try {
+      const data =
+        'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGP4z8AARwzEcQCukw/x0F8jngAAAABJRU5ErkJggg==';
+      await writeFile(
+        join(fixture.cwd, 'sample.png'),
+        Buffer.from(data, 'base64'),
+      );
+      const approver = { hasUI: false, ui: { confirm: vi.fn() } };
+      const read = (autoResizeImages: boolean) =>
+        sandbox.file(
+          'read',
+          { path: 'sample.png' },
+          fixture.cwd,
+          approver,
+          undefined,
+          { autoResizeImages, resizeOptions: { maxWidth: 2, maxHeight: 2 } },
+        );
+      const original = await read(false);
+      expect(original.content).toContainEqual({
+        type: 'image',
+        data,
+        mimeType: 'image/png',
+      });
+      const resized = await read(true);
+      expect(resized.content).toContainEqual({
+        type: 'text',
+        text: expect.stringContaining('displayed at 2x2'),
+      });
+    } finally {
+      await rm(sandbox.temporary, { recursive: true, force: true });
+    }
+  },
+  30_000,
+);
 
 native(
   'Pi RPC sandboxes main and subagent tools and routes approvals through the parent',

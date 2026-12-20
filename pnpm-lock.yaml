@@ -201,6 +201,7 @@ snapshots:
 				"@earendil-works/pi-coding-agent": "1.10.0",
 				"@earendil-works/pi-schema": "1.10.0",
 				"@earendil-works/pi-tui": "1.10.0",
+				"skills": "1.11.0",
 				"typebox": {
 					"specifier": "^1.4.10",
 					"version": "1.4.10",
@@ -219,8 +220,8 @@ snapshots:
 				},
 				"@vitest/coverage-v8": "5.1.2",
 				"knip": {
-					"specifier": "^6.56.2",
-					"version": "6.56.2",
+					"specifier": "^6.57.0",
+					"version": "6.57.0",
 				},
 				"typescript": {
 					"specifier": "^7.1.2",
@@ -2891,7 +2892,7 @@ snapshots:
 				"fd-package-json": "2.0.0",
 				"package-manager-detector": "1.10.0",
 				"parse-standard-args": "0.3.0",
-				"tinyexec": "1.5.1",
+				"tinyexec": "1.6.0",
 				"zod": "4.6.7",
 			},
 		},
@@ -2943,8 +2944,8 @@ snapshots:
 			},
 		},
 
-		"globster@1.0.1": {
-			"integrity": "sha512-vQKXkjX2W/gG5tm4ONpQTQe/7kDnij4Zb7M+QD7px80jVo9xZLwep2jz3UuYvY18WrsJkzKPGafp1nvwshe/0w==",
+		"globster@1.0.2": {
+			"integrity": "sha512-v8H9jN8c5LfRsefPOHfLctPjjH1+HpsdF+p0GrhuCC7Nnk/Ha51m1+xto9oB172tWyVyQB/1AzucWwVXW7FTwA==",
 			"engines": {"node": "^20.19.0 || >=22.12.0"},
 			"dependencies": {
 				"picomatch": "4.0.7",
@@ -2981,7 +2982,7 @@ snapshots:
 			"integrity": "sha512-Hc+ghLoSt6QaYZUv0WBiIvmMDZuZZ7oaDvdH8MbfOO4lOsxdXLEvuC6ePoGs9H1X9oCLyq6+NVN0MKqD+ydxyg==",
 			"engines": {"node": "^20.17.0 || >=22.9.0"},
 			"dependencies": {
-				"lru-cache": "11.6.2",
+				"lru-cache": "11.6.3",
 			},
 		},
 
@@ -3069,14 +3070,14 @@ snapshots:
 			},
 		},
 
-		"knip@6.56.2": {
-			"integrity": "sha512-N20BDG8LLMj8x6KdNuEmzvXvYyJO/iEeCjNwcbt4SZ4Elx3ziWPrwqwtVpoXCssAi5sqdoM+8GD3FRZyPqLjJw==",
+		"knip@6.57.0": {
+			"integrity": "sha512-F/cqjUy10RKqdWN241Qx4CGNmifNr+Evk7NKp9fO8dLfTOjVqjfkpzZdzMdvkObHD+wtc1kvjP/HXCT6WLzXog==",
 			"engines": {"node": "^20.19.0 || >=22.12.0"},
 			"hasBin": true,
 			"dependencies": {
 				"formatly": "0.12.3",
 				"get-tsconfig": "4.14.7",
-				"globster": "1.0.1",
+				"globster": "1.0.2",
 				"jiti": "2.7.0",
 				"oxc-parser": "0.162.0",
 				"oxc-resolver": "11.25.0",
@@ -3210,8 +3211,8 @@ snapshots:
 			"engines": {"node": ">=18"},
 		},
 
-		"lru-cache@11.6.2": {
-			"integrity": "sha512-dc+TJW5SVJQK/tHLKO5WjtqdXQi0VJkBrBHAqC14pcPGlVO1XT5XXv7YhXJfJD+vz6ZLtALz4DHgoj7CfSkLBw==",
+		"lru-cache@11.6.3": {
+			"integrity": "sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==",
 			"engines": {"node": "20 || >=22"},
 		},
 
@@ -3302,6 +3303,10 @@ snapshots:
 				"fetch-blob": "3.2.0",
 				"formdata-polyfill": "4.0.10",
 			},
+		},
+
+		"nostics@1.4.0": {
+			"integrity": "sha512-WjXHOuNuzY3MPKOoCT2zL1Sa3cS2mOUe4o8F94JvBOH2cGfyNItbQmCb2pNHIxoodd5O+vtmmHq7PoSZVGgCHA==",
 		},
 
 		"obug@3.0.0": {
@@ -3714,6 +3719,17 @@ snapshots:
 			},
 		},
 
+		"skills@1.11.0": {
+			"integrity": "sha512-vR7f/MGsM35UERuDF+puDh/7I4YtJEouYMnw1VplAeyvPLu9+sec4Cph6xsZbP0kUpQUEzczb1J5k1SUMFrfrw==",
+			"engines": {"node": ">=22.20.0"},
+			"hasBin": true,
+			"dependencies": {
+				"nostics": "1.4.0",
+				"tar": "8.1.10",
+				"yaml": "2.9.1",
+			},
+		},
+
 		"smol-toml@1.9.1": {
 			"integrity": "sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==",
 			"engines": {"node": ">= 18"},
@@ -3737,13 +3753,18 @@ snapshots:
 			"engines": {"node": ">=14.16"},
 		},
 
+		"tar@8.1.10": {
+			"integrity": "sha512-2IlAw0dLp0+kNuJYBrd8mqvIWu7TBJUY3+C0iJW2FvjIKGlzxwVVGN37xrdjvMzCmwxBgDSSYUjJa5LvAvw5Cg==",
+			"engines": {"node": ">=22"},
+		},
+
 		"tinybench@6.2.5": {
 			"integrity": "sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==",
 			"engines": {"node": ">=20.0.0"},
 		},
 
-		"tinyexec@1.5.1": {
-			"integrity": "sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw==",
+		"tinyexec@1.6.0": {
+			"integrity": "sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw==",
 			"engines": {"node": ">=18"},
 		},
 
@@ -4042,7 +4063,7 @@ snapshots:
 				"picomatch": "4.0.7",
 				"std-env": "4.3.0",
 				"tinybench": "6.2.5",
-				"tinyexec": "1.5.1",
+				"tinyexec": "1.6.0",
 				"tinyglobby": "0.2.17",
 				"why-is-node-running": "3.2.1",
 			},

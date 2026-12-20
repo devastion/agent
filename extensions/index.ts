@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import type { InlineExtension } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
@@ -5,8 +6,11 @@ import { Check } from 'typebox/value';
 
 import editor from './editor/index.ts';
 import header from './header.ts';
+import interviewer from './interviewer.ts';
+import memory from './memory.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
+import skills from './skills.ts';
 import statusline from './statusline.ts';
 import subagents from './subagents/index.ts';
 import telemetry from './telemetry/index.ts';
@@ -28,6 +32,14 @@ const extensionConfig = Type.Object({
     }),
   ),
   header: optionalToggle,
+  interviewer: optionalToggle,
+  memory: Type.Optional(
+    Type.Object({
+      enable: Type.Optional(Type.Boolean()),
+      databasePath: optionalPath,
+    }),
+  ),
+  skills: optionalToggle,
   statusline: optionalToggle,
   subagents: Type.Optional(
     Type.Object({
@@ -49,6 +61,10 @@ export function readExtensionConfig(
       'Invalid AGENT_BUNDLED_EXTENSIONS configuration. Subagent limits must be positive safe integers.',
     );
   }
+  const databasePath = value.memory?.databasePath;
+  if (databasePath && !isAbsolute(databasePath)) {
+    throw new Error('Memory database path must be absolute.');
+  }
   return value;
 }
 
@@ -67,6 +83,15 @@ export function bundledExtensions(
   }
   if (config.header?.enable !== false) {
     extensions.push(header);
+  }
+  if (config.interviewer?.enable !== false) {
+    extensions.push(interviewer);
+  }
+  if (config.memory?.enable !== false) {
+    extensions.push((pi) => memory(pi, config.memory?.databasePath, sandbox));
+  }
+  if (config.skills?.enable !== false) {
+    extensions.push(skills);
   }
   if (config.statusline?.enable !== false) {
     extensions.push(statusline);

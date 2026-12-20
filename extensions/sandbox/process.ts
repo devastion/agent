@@ -3,6 +3,7 @@ import { addAbortListener } from 'node:events';
 import { constants } from 'node:os';
 
 const seatbelt = '/usr/bin/sandbox-exec';
+const pipeDrainMs = 250;
 
 interface Invocation {
   profile: string;
@@ -42,17 +43,22 @@ export function runSeatbelt(
     onStderr: (chunk: Buffer) => void;
     signal?: AbortSignal | undefined;
     timeout?: number | undefined;
+    waitForCommit?: boolean;
   },
 ): Promise<number> {
-  const { signal, timeout } = options;
+  const { signal, timeout, waitForCommit } = options;
   signal?.throwIfAborted();
   const child = spawn(seatbelt, launchArguments(invocation), {
     cwd: invocation.cwd,
     env: invocation.env,
     detached: true,
-    stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    stdio: [
+      options.input === undefined ? 'ignore' : 'pipe',
+      'pipe',
+      'pipe',
+      ...(waitForCommit ? ['pipe' as const] : []),
+    ],
   });
-  let timedOut = false;
   function killGroup() {
     if (child.pid === undefined) {
       return;
@@ -69,27 +75,55 @@ export function runSeatbelt(
       }
     }
   }
-  const abort = signal && addAbortListener(signal, killGroup);
-  const timer =
-    timeout === undefined
-      ? undefined
-      : setTimeout(() => {
-          timedOut = true;
-          killGroup();
-        }, timeout * 1000);
-
   child.stdout?.on('data', options.onStdout);
   child.stderr?.on('data', options.onStderr);
   child.stdin?.on('error', () => undefined);
-  child.stdin?.end(options.input);
   child.once('exit', killGroup);
+  let abort: ReturnType<typeof addAbortListener> | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  let drainTimer: NodeJS.Timeout | undefined;
   return new Promise<number>((resolve, reject) => {
-    child.once('error', reject);
+    let interruption: Error | undefined;
+    function interrupt(message: string) {
+      if (interruption) {
+        return;
+      }
+      const error = new Error(message);
+      interruption = error;
+      drainTimer = setTimeout(() => {
+        child.stdin?.destroy();
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        child.stdio[3]?.destroy();
+        child.unref();
+        reject(error);
+      }, pipeDrainMs);
+      killGroup();
+    }
+
+    abort = signal && addAbortListener(signal, () => interrupt('aborted'));
+    if (timeout !== undefined) {
+      timer = setTimeout(() => interrupt(`timeout:${timeout}`), timeout * 1000);
+    }
+    if (waitForCommit) {
+      // The worker keeps the destination intact until the parent permits the write.
+      child.stdio[3]?.once('data', () => {
+        if (interruption || signal?.aborted) {
+          interrupt('aborted');
+          return;
+        }
+        abort?.[Symbol.dispose]();
+        clearTimeout(timer);
+        child.stdin?.end('commit\n');
+      });
+      child.stdin?.write(`${options.input}\n`);
+    } else {
+      child.stdin?.end(options.input);
+    }
+    child.once('error', (error) => reject(interruption ?? error));
     child.once('close', (status, exitSignal) => {
-      if (timedOut) {
-        reject(new Error(`timeout:${timeout}`));
-      } else if (signal?.aborted) {
-        reject(new Error('aborted'));
+      if (interruption) {
+        reject(interruption);
       } else {
         resolve(
           status ?? (exitSignal ? 128 + constants.signals[exitSignal] : 1),
@@ -99,5 +133,6 @@ export function runSeatbelt(
   }).finally(() => {
     abort?.[Symbol.dispose]();
     clearTimeout(timer);
+    clearTimeout(drainTimer);
   });
 }

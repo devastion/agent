@@ -15,7 +15,7 @@ import { actionsFor, cellTitle } from './actions.ts';
 import type { Action, Actions } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
-import { modalKey, printable } from './prompt.ts';
+import { modalKey, printable } from './keys.ts';
 import { Text } from './text.ts';
 import type { Block } from './transcript.ts';
 

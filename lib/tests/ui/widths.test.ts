@@ -46,7 +46,7 @@ describe('rendering', () => {
   });
 
   test.for(interactive)('$name stays within its rows', ({ sample }) => {
-    for (const rows of [8, 12, 24, 40]) {
+    for (const rows of [1, 8, 12, 24, 40]) {
       for (const width of [20, 80, 160]) {
         const { length } = build(sample, rows).component.render(width);
         expect(length, `${rows} rows, ${width} columns`).toBeLessThanOrEqual(

@@ -13,6 +13,7 @@ import { isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
+import type { ReadOptions } from './read-options.ts';
 
 function removeEmptyTemporaryDirectory(path: string) {
   try {
@@ -30,6 +31,7 @@ function runtimeDirectory(file: string) {
 }
 
 const workerBufferLimit = 64 * 1024 * 1024;
+const mutationPreparationTimeout = 30;
 
 function isWorkerResult(value: unknown): value is AgentToolResult<unknown> {
   return (
@@ -302,9 +304,12 @@ export async function createSandbox(
     cwd: string,
     overwrite: boolean,
     signal?: AbortSignal,
+    readOptions?: ReadOptions,
   ): Promise<
     { result: AgentToolResult<Details> } | { error: string; exists: boolean }
   > {
+    signal?.throwIfAborted();
+    const mutation = name === 'edit' || name === 'write';
     const chunks: Array<Buffer> = [];
     const errors: Array<Buffer> = [];
     const limit = new AbortController();
@@ -324,15 +329,17 @@ export async function createSandbox(
       {
         profile: profiles.offline,
         program: process.execPath,
-        args: [workerPath],
+        args: mutation ? [workerPath, '--prepare-mutation'] : [workerPath],
         cwd: workingDirectory(cwd),
         env,
       },
       {
-        input: JSON.stringify({ name, args, overwrite }),
+        input: JSON.stringify({ name, args, overwrite, readOptions }),
         onStdout: (chunk) => collect(chunks, chunk),
         onStderr: (chunk) => collect(errors, chunk),
         signal: combined,
+        timeout: mutation ? mutationPreparationTimeout : undefined,
+        waitForCommit: mutation,
       },
     ).catch((error: unknown) => {
       if (limit.signal.aborted) {
@@ -340,6 +347,9 @@ export async function createSandbox(
       }
       throw error;
     });
+    if (limit.signal.aborted) {
+      throw new Error('Sandbox tool output exceeded the worker limit.');
+    }
     if (status !== 0) {
       const stderr = Buffer.concat(errors).toString('utf8').trim();
       throw new Error(
@@ -376,10 +386,18 @@ export async function createSandbox(
     cwd: string,
     approver: Approval,
     signal?: AbortSignal,
+    readOptions?: ReadOptions,
   ): Promise<AgentToolResult<Details>> {
     async function run() {
       try {
-        let response = await fileCall<Details>(name, args, cwd, false, signal);
+        let response = await fileCall<Details>(
+          name,
+          args,
+          cwd,
+          false,
+          signal,
+          readOptions,
+        );
         if ('error' in response && response.exists && name === 'write') {
           const path = isRecord(args) ? args['path'] : undefined;
           await approve(

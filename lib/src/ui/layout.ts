@@ -1,4 +1,5 @@
 import {
+  wrapTextWithAnsi,
   sliceByColumn,
   truncateToWidth,
   visibleWidth,
@@ -184,4 +185,8 @@ export function columns(
       .map(({ lines, width }) => pad(lines[row] ?? '', width))
       .join(separator),
   );
+}
+
+export function wrapLines(text: string, width: number) {
+  return wrapTextWithAnsi(text, width).flatMap((line) => hardWrap(line, width));
 }

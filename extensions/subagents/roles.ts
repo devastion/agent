@@ -122,10 +122,10 @@ export async function discoverRoles(
   permitsTool: (name: string) => boolean,
   rolesDir?: string | null,
 ) {
-  const directories = [join(agentDir, 'agents')];
-  if (typeof rolesDir === 'string') {
-    directories.unshift(rolesDir);
-  }
+  const directories = [
+    rolesDir ?? join(import.meta.dirname, 'roles'),
+    join(agentDir, 'agents'),
+  ];
   if (trusted) {
     directories.push(join(cwd, '.pi', 'agents'));
   }

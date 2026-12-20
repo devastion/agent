@@ -1,5 +1,5 @@
 import { addAbortListener } from 'node:events';
-import { isRecord } from '@devastion/lib';
+import { join } from 'node:path';
 import {
   createAgentSession,
   createExtensionRuntime,
@@ -20,6 +20,13 @@ import type { SessionTelemetry } from '../telemetry/session.ts';
 import type { Role } from './roles.ts';
 
 type Model = NonNullable<ExtensionContext['model']>;
+type RegistryModel = Parameters<
+  ExtensionContext['modelRegistry']['streamSimple']
+>[0];
+
+function isRegistryModel(model: Model): model is RegistryModel {
+  return typeof model.api === 'string' && model.api.length > 0;
+}
 
 export function resolveModel(role: Role, context: ExtensionContext): Model {
   if (!role.model) {
@@ -82,15 +89,32 @@ export async function runChild(
   sandbox?: Sandbox,
 ): Promise<string> {
   signal.throwIfAborted();
-  const { cwd } = context;
-  // Pi exposes the registry to extensions but keeps its runtime private in
-  // the types. Use the same instance so credentials and routers stay intact.
-  const registry: unknown = context.modelRegistry;
-  const modelRuntime = isRecord(registry) ? registry['runtime'] : undefined;
-  // oxlint-disable-next-line @nkzw/no-instanceof -- Check that this is Pi's actual runtime instance.
-  if (!(modelRuntime instanceof ModelRuntime)) {
-    throw new Error('Pi did not expose the parent model runtime.');
+  if (!isRegistryModel(model)) {
+    throw new Error('The selected model has no provider API.');
   }
+  const { cwd } = context;
+  const modelRuntime = await ModelRuntime.create({
+    authPath: join(agentDir, 'auth.json'),
+    modelsPath: null,
+    refreshOnCreate: false,
+    signal,
+  });
+  // The child session owns its tools and messages. The parent registry
+  // resolves credentials and routes each request, including virtual models.
+  const transport = 'agent-parent';
+  modelRuntime.registerProvider(transport, {
+    api: transport,
+    apiKey: 'local',
+    streamSimple(_model, transcript, options) {
+      const {
+        apiKey: _key,
+        headers: _headers,
+        env: _env,
+        ...request
+      } = options ?? {};
+      return context.modelRegistry.streamSimple(model, transcript, request);
+    },
+  });
   const settingsManager = SettingsManager.inMemory({ images: { blockImages } });
   const resourceLoader = childResources(
     cwd,
@@ -120,7 +144,7 @@ export async function runChild(
   const options: CreateAgentSessionOptions = {
     cwd,
     agentDir,
-    model,
+    model: { ...model, provider: transport, api: transport },
     modelRuntime,
     tools: role.tools,
     resourceLoader,

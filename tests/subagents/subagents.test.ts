@@ -24,8 +24,8 @@ let root: string;
 let profile: string;
 let cwd: string;
 let runtime: ModelRuntime;
-const parentModel = { provider: 'test', id: 'parent' };
-const otherModel = { provider: 'test', id: 'other' };
+const parentModel = { provider: 'test', id: 'parent', api: 'test' };
+const otherModel = { provider: 'test', id: 'other', api: 'test' };
 const create = vi.mocked(createAgentSession);
 
 beforeEach(async () => {
@@ -192,6 +192,21 @@ function stubChildren(run: (task: string) => Promise<string>) {
   return children;
 }
 
+test('lists the shipped roles in an empty profile without a model request', async () => {
+  const result = await harness().call({});
+  expect(result.content).toEqual([
+    {
+      type: 'text',
+      text: [
+        '- implementer (read, grep, find, ls, edit, write): Makes focused code edits within the assigned scope.',
+        '- reviewer (read, grep, find, ls): Reviews proposed changes for correctness, regressions, and missing tests.',
+        '- scout (read, grep, find, ls): Traces code and reports relevant files, entry points, and open questions.',
+      ].join('\n'),
+    },
+  ]);
+  expect(create).not.toHaveBeenCalled();
+});
+
 test('lists roles without a model request and reports invalid or duplicate definitions', async () => {
   await writeRole('scout', 'Find relevant files');
   await writeRole('invalid', 'Bad tool', { extra: 'tools: [publish]\n' });
@@ -208,6 +223,9 @@ test('lists roles without a model request and reports invalid or duplicate defin
   ]);
   expect(JSON.stringify(result.content)).toContain('tools may contain only');
   expect(JSON.stringify(result.content)).toContain('duplicate role name');
+  expect(JSON.stringify(result.content)).not.toContain(
+    'Traces code and reports',
+  );
   expect(create).not.toHaveBeenCalled();
 });
 
@@ -225,6 +243,24 @@ test('keeps project roles disabled when files appear after implicit trust', asyn
     'User scout',
   );
 });
+
+test.each([true, false])(
+  'allows a workspace role to replace a shipped role only with project approval (%s)',
+  async (trusted) => {
+    await writeRole('scout', 'Workspace scout', {
+      location: join(cwd, '.pi', 'agents'),
+    });
+    const { call } = harness({ trusted, trustEvent: trusted });
+    const listing = JSON.stringify((await call({})).content);
+    expect(listing).toContain(
+      trusted ? 'Workspace scout' : 'Traces code and reports',
+    );
+    expect(listing).not.toContain(
+      trusted ? 'Traces code and reports' : 'Workspace scout',
+    );
+    expect(listing).toContain('- reviewer');
+  },
+);
 
 test.each(['saved', 'session', 'denied'])(
   'applies %s project trust to role overrides',
@@ -252,6 +288,8 @@ test.each(['saved', 'session', 'denied'])(
     );
     expect(listing).toContain('Packaged fallback');
     expect(listing).not.toContain('Packaged scout');
+    expect(listing).not.toContain('- reviewer');
+    expect(listing).not.toContain('- implementer');
   },
 );
 
@@ -310,18 +348,18 @@ test('isolates child resources and uses the role model or parent defaults', asyn
   expect(first).toMatchObject({
     cwd,
     agentDir: profile,
-    model: parentModel,
+    model: { id: parentModel.id },
     thinkingLevel: 'high',
     tools: ['read', 'grep', 'find', 'ls'],
   });
   expect(second).toMatchObject({
     cwd,
-    model: otherModel,
+    model: { id: otherModel.id },
     tools: ['read', 'edit'],
   });
   expect(second).not.toHaveProperty('thinkingLevel');
-  expect(first?.modelRuntime).toBe(runtime);
-  expect(second?.modelRuntime).toBe(runtime);
+  expect(first?.modelRuntime).toBeDefined();
+  expect(first?.modelRuntime).not.toBe(second?.modelRuntime);
   expect(first?.settingsManager?.getBlockImages()).toBe(true);
   expect(second?.settingsManager?.getBlockImages()).toBe(true);
   expect(first?.sessionManager?.getSessionFile()).toBeUndefined();
@@ -346,9 +384,9 @@ test.each(['--exclude-tools', '-xt'])(
     try {
       process.argv = [...argv.slice(0, 2), flag, 'bash,*it*'];
       const { call } = harness();
-      expect((await call({})).content).toEqual([
-        { type: 'text', text: '- writer (read): Make an edit' },
-      ]);
+      const listing = JSON.stringify((await call({})).content);
+      expect(listing).toContain('- writer (read): Make an edit');
+      expect(listing).toContain('- implementer (read, grep, find, ls):');
       await call({ tasks: [{ agent: 'writer', task: 'Read this' }] });
       expect(create.mock.calls[0]?.[0]?.tools).toEqual(['read']);
     } finally {

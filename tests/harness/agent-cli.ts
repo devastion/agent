@@ -30,8 +30,11 @@ export async function localAgent(
     contentType: string | undefined;
     body: Buffer;
   }> = [];
-  const childRequests: Array<{ toolNames: Array<string>; messages: string }> =
-    [];
+  const childRequests: Array<{
+    toolNames: Array<string>;
+    messages: string;
+    authenticated: boolean;
+  }> = [];
   const server = createServer((request, response) => {
     const path = request.url ?? '';
     const chunks: Array<Buffer> = [];
@@ -60,7 +63,12 @@ export async function localAgent(
               ? [fn['name']]
               : [];
           });
-          childRequests.push({ toolNames, messages: JSON.stringify(messages) });
+          childRequests.push({
+            toolNames,
+            messages: JSON.stringify(messages),
+            authenticated:
+              request.headers.authorization === `Bearer ${providerKey}`,
+          });
         }
         const delegate = isRecord(last) && last['role'] === 'user' && !child;
         const call = scripted

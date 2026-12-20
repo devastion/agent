@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/ci.yml'
       - '.pi/**'
+      - 'LICENSE'
       - 'cli.ts'
       - 'extensions/**'
       - 'flake.lock'
@@ -36,6 +37,18 @@ jobs:
       - run: vp run check
       - run: vp run knip
       - run: vp run test
+  sandbox-macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version: '26'
+          cache: true
+      - run: brew install ripgrep fd
+      - run: vp run build
+      - run: vp test run tests/sandbox
   nix-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30

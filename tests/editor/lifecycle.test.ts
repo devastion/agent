@@ -451,3 +451,26 @@ test('prompt and reader jumps find tool results inside a folded group', async ()
     await emit('session_shutdown');
   }
 });
+
+test.each([true, false])(
+  'restores shared live hooks when the first session closes first (%s)',
+  async (firstClosesFirst) => {
+    const proto = UserMessageComponent.prototype;
+    const before = Object.getOwnPropertyDescriptors(proto);
+    const a = session('one');
+    const installed = proto.render;
+    const b = session('two');
+    const [first, second] = firstClosesFirst ? [a, b] : [b, a];
+    try {
+      expect(installed).not.toBe(before.render.value);
+      expect(proto.render).toBe(installed);
+      await first.emit('session_shutdown');
+      await first.emit('session_shutdown');
+      expect(proto.render).toBe(installed);
+    } finally {
+      await second.emit('session_shutdown');
+      await first.emit('session_shutdown');
+    }
+    expect(Object.getOwnPropertyDescriptors(proto)).toEqual(before);
+  },
+);

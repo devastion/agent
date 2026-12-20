@@ -12,7 +12,7 @@ import { joinFitting } from '@devastion/lib/ui';
 import { styles } from '@devastion/lib/ui';
 import { glyphs } from '@devastion/lib/ui';
 import { modeBadge } from './chrome.ts';
-import { modalKey } from './prompt.ts';
+import { modalKey } from './keys.ts';
 import { groupTools, TranscriptDocument } from './transcript.ts';
 import type { Anchor, Block, Row } from './transcript.ts';
 

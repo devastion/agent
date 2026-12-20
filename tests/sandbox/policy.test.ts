@@ -178,6 +178,20 @@ test('approval requires an interactive decision when policy asks', async () => {
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
+test('approval presents complete command text or rejects an oversized preview', async () => {
+  const confirm = vi.fn().mockResolvedValue(true);
+  const approver = { hasUI: true, ui: { confirm } };
+  const command = 'a'.repeat(2044) + '\nend';
+  await expect(
+    requireApproval('ask', approver, 'Network access', command),
+  ).resolves.toBeUndefined();
+  expect(confirm).toHaveBeenCalledWith('Network access', command, {});
+  await expect(
+    requireApproval('ask', approver, 'Network access', command + ' tail'),
+  ).rejects.toThrow('2,048 characters');
+  expect(confirm).toHaveBeenCalledOnce();
+});
+
 test('exact redaction preserves structure and holds split secrets before emitting', () => {
   const redactor = exactRedactor(['é🌱 secret', 'secret-long', 'secret']);
   const chunks: Array<string> = [];

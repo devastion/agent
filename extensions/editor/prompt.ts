@@ -1,13 +1,9 @@
-import {
-  decodePrintableKey,
-  matchesKey,
-  parseKey,
-} from '@earendil-works/pi-tui';
+import { matchesKey } from '@earendil-works/pi-tui';
 
 import type { PromptEditor } from './adapter.ts';
 import type { Clipboard } from './clipboard.ts';
 import { startsShellCommand } from './operations.ts';
-import { Keys } from './keys.ts';
+import { Keys, modalKey, printable } from './keys.ts';
 import type { Command, Register, Registers } from './keys.ts';
 import {
   registerValue,
@@ -18,7 +14,8 @@ import {
   putLimit,
 } from './operations.ts';
 import type { Snapshot } from './operations.ts';
-import { search, Text } from './text.ts';
+import { promptSearch } from './prompt-search.ts';
+import { Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
 type Repeat = (text: Text, offset: number) => void | boolean | Promise<boolean>;
 const visuals: Partial<Record<PromptEditor['mode'], Shape>> = {
@@ -33,21 +30,6 @@ const visualKeys = new Map<string, PromptEditor['mode']>([
 ]);
 const arithmetic = (length: number, position: number) =>
   Math.min(length, Math.max(0, position));
-
-export function printable(data: string) {
-  return (
-    decodePrintableKey(data) ??
-    (/[^\p{Cc}]/u.test(data) && !/\p{Cc}/u.test(data) ? data : undefined)
-  );
-}
-
-export function modalKey(data: string) {
-  const key = printable(data) ?? parseKey(data) ?? '';
-  if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
-    return { left: 'h', right: 'l', up: 'k', down: 'j' }[key];
-  }
-  return key;
-}
 
 export type ReaderShortcut =
   | 'gr'
@@ -96,8 +78,6 @@ export function connectPrompt(
     | undefined;
   let repeat: Repeat | undefined;
   let lastFind: Command | undefined;
-  let query: { value: string; from: number; direction: 1 | -1 } | undefined;
-  let previousSearch: { value: string; direction: 1 | -1 } | undefined;
   let replacing: Snapshot | undefined;
   let leaderPending = false;
   let lastVisual: { anchor: number; offset: number; shape: Shape } | undefined;
@@ -110,6 +90,8 @@ export function connectPrompt(
     offset === prompt.offset;
   const cursor = (text: Text, at: number) =>
     prompt.cursor(text, text.normal(arithmetic(text.value.length, at)));
+
+  const search = promptSearch(prompt, cursor);
 
   function remember(before: Snapshot, after: string) {
     if (before.value !== after) {
@@ -180,9 +162,8 @@ export function connectPrompt(
     repeat = undefined;
     lastVisual = undefined;
     lastFind = undefined;
-    previousSearch = undefined;
+    search.reset();
     lastInsertOffset = 0;
-    query = undefined;
     replacing = undefined;
     leaderPending = false;
     keys.reset();
@@ -417,43 +398,6 @@ export function connectPrompt(
   };
   prompt.pendingShortcut = () => keys.shortcut || leaderPending;
   prompt.pendingLeader = () => leaderPending;
-  prompt.query = () =>
-    query ? (query.direction === 1 ? '/' : '?') + query.value : undefined;
-
-  function handleSearch(data: string, text: Text) {
-    if (!query) {
-      return false;
-    }
-    if (matchesKey(data, 'escape')) {
-      cursor(text, query.from);
-      query = undefined;
-    } else if (matchesKey(data, 'enter')) {
-      if (query.value) {
-        previousSearch = { value: query.value, direction: query.direction };
-      }
-      query = undefined;
-    } else {
-      const typed = printable(data);
-      if (matchesKey(data, 'backspace')) {
-        query.value = query.value.slice(
-          0,
-          new Text(query.value).step(query.value.length, -1),
-        );
-      } else if (typed) {
-        query.value += typed;
-      }
-      cursor(
-        text,
-        search(text, query.value, query.from, query.direction) ?? query.from,
-      );
-    }
-    if (!query) {
-      prompt.mode = 'NORMAL';
-    }
-    prompt.redraw();
-    return true;
-  }
-
   function enter(text: Text, at: number, key: string, repeated?: string) {
     const line = text.line(at);
     const bounds = text.bounds(line);
@@ -489,7 +433,7 @@ export function connectPrompt(
     const at = prompt.offset;
     const visual = shape();
     const key = modalKey(data);
-    if (handleSearch(data, text)) {
+    if (search.handleSearch(data, text)) {
       return true;
     }
     if (replacing) {
@@ -809,12 +753,7 @@ export function connectPrompt(
         }
       }
     } else if ((action === '*' || action === '#') && !visual) {
-      const word = text.object(at, 'w', false, 1);
-      const value = word ? text.value.slice(word.start, word.end) : '';
-      if (value) {
-        previousSearch = { value, direction: action === '*' ? 1 : -1 };
-        cursor(text, search(text, value, at, previousSearch.direction) ?? at);
-      }
+      search.word(text, at, action);
     } else if (action === '~' && !visual) {
       const end = text.step(at, command.count);
       const selected = text.value.slice(at, end);
@@ -888,16 +827,9 @@ export function connectPrompt(
       };
       void replay(0);
     } else if (!visual && (action === '/' || action === '?')) {
-      query = { value: '', from: at, direction: action === '/' ? 1 : -1 };
-      prompt.mode = 'SEARCH';
-      prompt.redraw();
-    } else if (previousSearch && (action === 'n' || action === 'N')) {
-      const reverse = previousSearch.direction === 1 ? -1 : 1;
-      const direction = action === 'n' ? previousSearch.direction : reverse;
-      cursor(
-        text,
-        search(text, previousSearch.value, at, direction, command.count) ?? at,
-      );
+      search.start(at, action);
+    } else if (action === 'n' || action === 'N') {
+      search.repeat(text, at, action, command.count);
     } else {
       const find = action === ';' || action === ',' ? lastFind : undefined;
       let motionKey = find?.key ?? action;

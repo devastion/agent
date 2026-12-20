@@ -1,3 +1,4 @@
+import { decodePrintableKey, parseKey } from '@earendil-works/pi-tui';
 import type { Shape } from './text.ts';
 
 export type Operator = 'd' | 'c' | 'y' | 'gu' | 'gU' | '>' | '<' | '=';
@@ -166,4 +167,19 @@ export class Registers {
     this.#values.set(key, next);
     this.#values.set('"', next);
   }
+}
+
+export function printable(data: string) {
+  return (
+    decodePrintableKey(data) ??
+    (/[^\p{Cc}]/u.test(data) && !/\p{Cc}/u.test(data) ? data : undefined)
+  );
+}
+
+export function modalKey(data: string) {
+  const key = printable(data) ?? parseKey(data) ?? '';
+  if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
+    return { left: 'h', right: 'l', up: 'k', down: 'j' }[key];
+  }
+  return key;
 }

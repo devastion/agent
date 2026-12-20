@@ -1,7 +1,9 @@
+import { relative } from 'node:path';
 import cloudflare from '@cloudflare/oxlint-config/vite-plus';
 import { defineConfig } from 'vite-plus';
 
-const pi = 'node_modules/@earendil-works/pi-coding-agent/dist';
+const piPackage = 'node_modules/@earendil-works/pi-coding-agent';
+const pi = `${piPackage}/dist`;
 
 export default defineConfig({
   staged: {
@@ -30,7 +32,7 @@ export default defineConfig({
       include: [
         'extensions/**/*.ts',
         '.pi/extensions/**/*.ts',
-        'lib/**/*.ts',
+        'lib/src/**/*.ts',
         'telemetry/src/**/*.ts',
       ],
       reporter: ['text'],
@@ -42,24 +44,36 @@ export default defineConfig({
       'sandbox-worker': 'extensions/sandbox/worker.ts',
     },
     deps: {
+      // The private telemetry workspace ships inside the CLI.
+      onlyBundle: [/^@opentelemetry\//u],
       resolveDepSubpath: true,
     },
     copy: [
+      { from: 'package.json', to: 'dist/pi' },
+      {
+        from: `${piPackage}/{README.md,docs/**/*,examples/**/*}`,
+        rename: (_name, _extension, path) => relative(piPackage, path),
+        to: 'dist/pi',
+      },
+      {
+        from: 'extensions/subagents/roles/*.md',
+        to: 'dist/roles',
+      },
       {
         from: `${pi}/modes/interactive/theme/*.json`,
-        to: 'dist/modes/interactive/theme',
+        to: 'dist/pi/dist/modes/interactive/theme',
       },
       {
         from: `${pi}/modes/interactive/assets/*.png`,
-        to: 'dist/modes/interactive/assets',
+        to: 'dist/pi/dist/modes/interactive/assets',
       },
       {
         from: [`${pi}/core/export-html/template.{html,css,js}`],
-        to: 'dist/core/export-html',
+        to: 'dist/pi/dist/core/export-html',
       },
       {
         from: `${pi}/core/export-html/vendor/*.js`,
-        to: 'dist/core/export-html/vendor',
+        to: 'dist/pi/dist/core/export-html/vendor',
       },
     ],
   },

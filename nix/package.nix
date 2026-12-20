@@ -7,11 +7,13 @@
   fetchPnpmDeps,
   makeWrapper,
   ripgrep,
+  git,
   fd,
   extensions ? { },
 }:
 let
   pkg = lib.importJSON ../package.json;
+  inherit (stdenv.hostPlatform) node;
   cfg =
     (lib.evalModules {
       modules = [
@@ -27,6 +29,9 @@ let
         if cfg.editor.neovimPackage == null then null else lib.getExe' cfg.editor.neovimPackage "nvim";
     };
     header.enable = cfg.header.enable;
+    interviewer.enable = cfg.interviewer.enable;
+    inherit (cfg) memory;
+    skills.enable = cfg.skills.enable;
     statusline.enable = cfg.statusline.enable;
     subagents = {
       inherit (cfg.subagents) enable taskLimit parallelLimit;
@@ -61,6 +66,7 @@ stdenv.mkDerivation (finalAttrs: {
     root = ../.;
     fileset = lib.fileset.unions [
       (lib.fileset.maybeMissing ../.pi)
+      ../LICENSE
       ../cli.ts
       ../extensions
       ../lib
@@ -78,7 +84,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-eMeCTG4Sc3mTOxfTj1LKablMHnf1FcTy+vQ2RipwNXE=";
+    hash = "sha256-wxgxPmrz5tOpN5oBNHf+xXUCfW2rXhJ7gJgMFmGccm4=";
   };
 
   env.pnpm_config_node_linker = "hoisted";
@@ -96,6 +102,9 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postBuild
   '';
 
+  # The distribution contains scripts and prebuilt dependencies.
+  dontStrip = true;
+
   doCheck = true;
   checkPhase = ''
     runHook preCheck
@@ -108,13 +117,22 @@ stdenv.mkDerivation (finalAttrs: {
 
     pnpm prune --prod --ignore-scripts
     rm -f node_modules/@devastion/lib node_modules/@devastion/telemetry
+    # Pi includes native helpers for all platforms. Keep only the host build.
+    find node_modules/@earendil-works/pi-tui/native -type f -name '*.node' \
+      ! -path '*/prebuilds/${node.platform}-${node.arch}/*' -delete
     mkdir -p $out/lib/agent
-    cp -a dist node_modules package.json $out/lib/agent/
+    for cache in node_modules/.vitest-cache node_modules/.vite node_modules/.vite-temp; do
+      if [ -d "$cache" ]; then
+        rm -r -- "$cache"
+      fi
+    done
+    cp -a dist node_modules package.json LICENSE $out/lib/agent/
     makeWrapper ${lib.getExe nodejs_26} $out/bin/agent \
       --add-flags $out/lib/agent/dist/cli.mjs \
       --prefix PATH : ${
         lib.makeBinPath [
           ripgrep
+          git
           fd
         ]
       } \
@@ -128,6 +146,17 @@ stdenv.mkDerivation (finalAttrs: {
       )}
 
     runHook postInstall
+  '';
+
+  doInstallCheck = true;
+  installCheckPhase = ''
+    runHook preInstallCheck
+    HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/agent" --help > help.txt
+    grep -F 'agent [options]' help.txt
+    for doc in providers models extensions; do
+      test -s "$out/lib/agent/dist/pi/docs/$doc.md"
+    done
+    runHook postInstallCheck
   '';
 
   meta = {

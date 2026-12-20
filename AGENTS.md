@@ -34,4 +34,36 @@ release. Add a tool name to select part of the graph. For example, run
 
 <!--VITE PLUS END-->
 
-Project-local pi resources live in `.pi/`; bundled CLI extensions live in `extensions/`. Review project resources before trusting them. Use Context7 for current pi documentation when available, then verify APIs against the installed package and types. If unavailable, state that and use installed docs. Shared non-UI code belongs in `lib/src/` and is imported from `@devastion/lib`; shared terminal UI belongs in `lib/src/ui/`, is re-exported from `lib/src/ui/index.ts`, and is imported from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output or lockfiles. Follow `.pi/skills/pi-extension-authoring/SKILL.md`, `.pi/skills/shared-lib-authoring/SKILL.md`, and `.pi/skills/pi-tui-authoring/SKILL.md`. Add tests with `vite-plus/test` in the matching `.pi/tests/`, `tests/`, or `lib/tests/` directory. Run focused tests, then `vp run build`, `vp run check`, `vp run test`, and `vp run knip`.
+## Questions and approvals
+
+Read the relevant code, tests, and documentation before asking the user. Ask when you need missing information, a choice that affects the result, or approval. Group related questions in one `ask_user` call when the tool is available in the interactive terminal.
+
+Use `text` for free text, `single` for one choice, and `multiple` for one or more choices. Give each question a unique ID and a clear prompt. Give each choice an ID and label. Use `optional` for questions the user can skip and `allowCustom` when an answer outside the choices is valid. Use `recommendedOptionId` to suggest a choice. Only a submitted answer records the user's selection.
+
+If `ask_user` returns `cancelled` or `unavailable` and you still need an answer, ask in chat. Wait for explicit approval before taking any action that requires it.
+
+## Subagents
+
+Call `subagent` without `tasks` to list the available roles. Use `scout` to trace code, `reviewer` to look for regressions and missing tests, and `implementer` for scoped edits without shell access. Each child starts a fresh conversation in the workspace, so include the goal, relevant context, constraints, and expected result in its task.
+
+By default, a batch can contain up to eight tasks and run up to four read-only tasks at a time. If any role in the batch can use `edit`, `write`, or `bash`, the batch runs one task at a time. Review project roles in `.pi/agents/` before granting project trust.
+
+## Memory
+
+Use `/memory <what-to-remember>` in the interactive terminal to draft a memory for review. The command writes the draft to its local database only when the user selects `Save memory`.
+
+## macOS sandbox
+
+When enabled, the Agent sandbox applies to the parent session and its subagents. Start the CLI from the workspace that tools need to modify. The workspace and a private temporary directory are writable, subject to the configured path restrictions.
+
+Set `network: true` only on a Bash tool call that needs network access. The request applies to that invocation and its descendants. Follow the configured policy for network requests, recognized destructive commands, and overwrites through the `write` tool. If the policy denies the operation or requires an approver who is unavailable, report the blocker. Keep known secret values masked in approval previews and tool output.
+
+See the [macOS sandbox section in the README](README.md#macos-sandbox) for setup and policy options.
+
+## Repository development
+
+Review any project-local Pi resources in `.pi/` before trusting them. Register bundled CLI extensions in `extensions/index.ts`. Use Context7 for current Pi documentation when available, then make sure that the APIs match the installed package and types. If Context7 is unavailable, state that and use the installed documentation.
+
+Put shared non-UI code in `lib/src/`, export it from `lib/src/index.ts`, and import it from `@devastion/lib`. Put shared terminal UI in `lib/src/ui/`, export it from `lib/src/ui/index.ts`, and import it from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
+
+Use `vite-plus/test` for tests in the matching `tests/`, `.pi/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.

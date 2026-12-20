@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { join } from 'node:path';
 
-process.env['PI_PACKAGE_DIR'] = join(import.meta.dirname, '..');
+process.env['PI_PACKAGE_DIR'] = join(import.meta.dirname, 'pi');
 process.env['PI_SKIP_VERSION_CHECK'] ??= '1';
 
 const { getAgentDir, main } = await import('@earendil-works/pi-coding-agent');
