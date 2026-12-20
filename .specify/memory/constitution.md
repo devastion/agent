@@ -1,17 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: 1.4.0 → 1.7.0 since the last commit (three MINOR amendments, uncommitted):
-  1.5.0 added VII. Shared Code in `lib/`; 1.6.0 required path helpers in `lib/src/path.ts`;
-  1.7.0 requires TUI components in `lib/src/ui/` built on `@earendil-works/pi-tui`
-- Modified principles: none renamed; VII expanded twice (path rule, TUI rule)
-- Added sections: none (VII rule and Notes entry expanded)
-- Removed sections: none
-- Templates: plan-template.md, spec-template.md and tasks-template.md read the
-  constitution at runtime; no template edits required
-- Follow-up TODOs: specs/001-shared-lib-workspace/plan.md Constitution Check lists
-  principles I-VI; add a row for VII, including the path and TUI rules, when the plan
-  is next updated
--->
 # Agent Constitution
 
 ## Core Principles
@@ -53,9 +39,10 @@ casts.
 
 ### IV. Tested Behavior
 
-Every extension and every change to `cli.ts` behavior MUST have tests under `tests/` using
-`vite-plus/test`, and `vp run test` (build, then tests with coverage) MUST pass before the
-change is merged.
+Every extension, every shared module and every change to `cli.ts` behavior MUST have tests
+using `vite-plus/test`, placed by consumer: `tests/` for `extensions/` and `cli.ts`,
+`.pi/tests/` for project-local `.pi/` resources and `lib/tests/` for `@devastion/lib`. `vp run
+test` (build, then tests with coverage) MUST pass before the change is merged.
 
 ### V. Simplicity
 
@@ -128,7 +115,8 @@ Notes explain the rationale for each principle. They add no requirements of thei
 
 ## Technology Constraints
 
-- Runtime and tooling: Node.js 26 and pnpm 12, provided by `nix develop` or direnv.
+- Runtime and tooling: Node.js 26 and pnpm 13 (the version pinned by
+  `devEngines.packageManager` in `package.json`), provided by `nix develop` or direnv.
 - Toolchain: Vite+ (`vp`) for build, test, lint and format. Tests import from
   `vite-plus/test`.
 - Dependencies MUST be managed through `vp`: `vp install`, `vp add` (`-D` for dev
@@ -164,4 +152,4 @@ Notes explain the rationale for each principle. They add no requirements of thei
 - Every plan's Constitution Check and every review MUST verify compliance with all principles.
   Any exception MUST be justified in the plan's Complexity Tracking table.
 
-**Version**: 1.7.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-20
+**Version**: 1.7.1 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-20

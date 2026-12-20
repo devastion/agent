@@ -4,7 +4,7 @@
 
 ## Summary
 
-Create a private pnpm workspace package `@devastion/lib` at `lib/`, used by `@devastion/agent` as a dev dependency. Move the path helpers from `.pi/lib/project-path.ts` into it as the `project-path` subpath, switch the three project extensions to import it, delete `.pi/lib/`, and wire the package into the workspace, TypeScript, tests, coverage, knip and the Nix build. The shipped CLI stays self-contained because `vp pack` inlines dev-dependency code (verified in [research.md R1](./research.md)).
+Create a private pnpm workspace package `@devastion/lib` at `lib/`, used by `@devastion/agent` as a dev dependency. Move the path helpers from `.pi/lib/project-path.ts` and the file-read helper from `speckit-hooks`, `nix-hash-reminder` and `speckit-status` into it, re-exported from the root barrel `@devastion/lib`; switch the three project extensions to import it, delete `.pi/lib/`, and wire the package into the workspace, TypeScript, tests, coverage, knip and the Nix build. The shipped CLI stays self-contained because `vp pack` inlines dev-dependency code (verified in [research.md R1](./research.md)).
 
 ## Technical Context
 
@@ -16,20 +16,21 @@ Create a private pnpm workspace package `@devastion/lib` at `lib/`, used by `@de
 **Project Type**: CLI package with pi extensions (bundled `extensions/` and project-local `.pi/extensions/`)
 **Performance Goals**: N/A. The helpers are pure path functions called per tool call.
 **Constraints**: no comments in project code (constitution I); the published `dist/cli.mjs` must not import the package by name (FR-007); `pnpm-lock.yaml` changes only through `vp`; Nix `pnpmDeps.hash` updated if the build reports a mismatch
-**Scale/Scope**: 1 shared module, 3 importers, 0 bundled consumers today
+**Scale/Scope**: 2 shared modules (`path`, `fs`), 3 importers each, 0 bundled consumers today
 
 ## Constitution Check
 
 _GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-| Principle                | Check                                                                                                                                                                                           | Result |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| I. No Code Comments      | New `lib/` files and moved code carry no comments. The helpers are moved, not rewritten.                                                                                                        | Pass   |
-| II. Thin Wrapper Over pi | No pi patches. `cli.ts` and `extensions/index.ts` are unchanged. The package is shared helper code, not new CLI behavior.                                                                       | Pass   |
-| III. Strict TypeScript   | `lib` is added to `tsconfig.json` `include`, so it gets the same strict options. Imports use `node:` and `.ts` extensions.                                                                      | Pass   |
-| IV. Tested Behavior      | `lib/tests/path.test.ts` covers the module directly. `vp run test` includes it, and the extension tests in `.pi/tests/` keep covering the callers.                                              | Pass   |
-| V. Simplicity            | No speculative modules. Only `project-path` ships, and it has three real importers. knip per-workspace config reports unused exports (R4). The dev dependency is required by FR-001 and FR-002. | Pass   |
-| VI. Explicit Errors      | The helpers return `undefined` for an expected non-match and throw nothing. No `catch` blocks are added.                                                                                        | Pass   |
+| Principle                  | Check                                                                                                                                                                                                                      | Result |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| I. No Code Comments        | New `lib/` files and moved code carry no comments. The helpers are moved, not rewritten.                                                                                                                                   | Pass   |
+| II. Thin Wrapper Over pi   | No pi patches. `cli.ts` and `extensions/index.ts` are unchanged. The package is shared helper code, not new CLI behavior.                                                                                                  | Pass   |
+| III. Strict TypeScript     | `lib` is added to `tsconfig.json` `include`, so it gets the same strict options. Imports use `node:` and `.ts` extensions.                                                                                                 | Pass   |
+| IV. Tested Behavior        | `lib/tests/path.test.ts` covers the module directly. `vp run test` includes it, and the extension tests in `.pi/tests/` keep covering the callers.                                                                         | Pass   |
+| V. Simplicity              | No speculative modules. `project-path` and `fs` ship, and each has three or more real importers. knip per-workspace config reports unused exports (R4). The dev dependency is required by FR-001 and FR-002.               | Pass   |
+| VI. Explicit Errors        | Path helpers return `undefined` for an expected non-match and throw nothing. `readTextIfExists` returns `undefined` for ENOENT and rethrows every other read error, so its one `catch` block only filters, never swallows. | Pass   |
+| VII. Shared Code in `lib/` | Path helpers live in `src/path.ts`. The file-read helper used by three `.pi/extensions` lives in `src/fs.ts`. `lib` stays private, is a `workspace:*` dev dependency, and has tests in `lib/tests/`. No TUI components.    | Pass   |
 
 **Gate result**: pass. No violations, so Complexity Tracking stays empty.
 
@@ -57,14 +58,18 @@ specs/001-shared-lib-workspace/
 lib/                                  # NEW: private workspace package
 ├── package.json                      # @devastion/lib, exports "."
 ├── src/index.ts                      # root export
-│   ├── path.ts                       # moved from .pi/lib/project-path.ts, unchanged
+├── src/fs.ts                         # readTextIfExists, shared by three .pi/extensions
+├── src/path.ts                       # moved from .pi/lib/project-path.ts, unchanged
 └── tests/
+    ├── fs.test.ts                    # NEW: direct tests for readTextIfExists
     └── path.test.ts                  # NEW: direct tests for the helpers
 
 .pi/lib/                              # DELETED once nothing imports it (FR-005)
 .pi/extensions/generated-guard.ts     # import from @devastion/lib
 .pi/extensions/no-comments.ts         # same
 .pi/extensions/speckit-status.ts      # same
+.pi/extensions/speckit-hooks.ts       # readTextIfExists from @devastion/lib
+.pi/extensions/nix-hash-reminder.ts   # readTextIfExists from @devastion/lib
 
 package.json                          # devDependencies: "@devastion/lib": "workspace:*"
 pnpm-workspace.yaml                   # add packages: ['lib']
@@ -76,7 +81,7 @@ README.md                             # line 54: shared helpers live in lib/ (FR
 .pi/skills/pi-extension-authoring/SKILL.md   # line 14: point to lib/ (FR-011)
 ```
 
-**Structure Decision**: one workspace package at `lib/`, with one subpath per shared module and no barrel file. The package is consumed only through its `exports` map. Tests live beside the package in `lib/tests/`, which the root test glob includes.
+**Structure Decision**: one workspace package at `lib/`, with one root `exports` entry (`.` → `src/index.ts`) that re-exports every shared module. No other subpaths until a second entry point is needed. Tests live beside the package in `lib/tests/`, which the root test glob includes.
 
 ## Implementation order
 

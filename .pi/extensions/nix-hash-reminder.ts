@@ -1,19 +1,19 @@
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { readTextIfExists } from '@devastion/lib';
 
 export const DEPENDENCY_FILES = ['package.json', 'pnpm-lock.yaml'];
 
 export const REMINDER =
-  'nix-hash-reminder: package.json or pnpm-lock.yaml changed. Update the pnpmDeps hash in nix/package.nix: run `nix build .#agent`, then copy the "got:" hash from the error into `hash`.';
+  'nix-hash-reminder: package.json or pnpm-lock.yaml changed. Update the pnpmDeps hash in nix/package.nix: run `.pi/skills/nix-package-hash/scripts/pnpm-deps-hash.sh`, or run `nix build .#agent` and copy the "got:" hash from the error into `hash`.';
 
 export async function dependencyFingerprint(cwd: string): Promise<string> {
   const hash = createHash('sha256');
   for (const file of DEPENDENCY_FILES) {
     hash.update(file);
     hash.update('\0');
-    hash.update(await readOrEmpty(join(cwd, file)));
+    hash.update((await readTextIfExists(join(cwd, file))) ?? '');
     hash.update('\0');
   }
   return hash.digest('hex');
@@ -47,15 +47,4 @@ export default function nixHashReminder(pi: ExtensionAPI): void {
       ctx.ui.notify(message, 'warning');
     }
   });
-}
-
-async function readOrEmpty(path: string): Promise<string> {
-  try {
-    return await readFile(path, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return '';
-    }
-    throw error;
-  }
 }

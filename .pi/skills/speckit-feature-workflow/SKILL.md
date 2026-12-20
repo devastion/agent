@@ -23,7 +23,7 @@ The footer from `speckit-status` shows the current feature, whether spec and pla
 
 ## Hooks
 
-`.pi/extensions/speckit-hooks.ts` reads `.specify/extensions.yml`. It runs mandatory `before_*` hooks as steps ahead of the command and runs non-optional `after_*` hooks after it. It asks about optional `after_*` hooks once the run settles. Hooks with a `condition` are skipped with a notice. If a step fails, later steps do not run.
+`.pi/extensions/speckit-hooks.ts` reads `.specify/extensions.yml`. It runs mandatory `before_*` hooks as steps ahead of the command and runs non-optional `after_*` hooks after it. It asks about optional `before_*` hooks before the command runs, and about optional `after_*` hooks once the run settles. Hooks with a `condition` are skipped with a notice. If a step fails, later steps do not run.
 
 The optional hooks here are `/speckit.agent-context.update`, which refreshes the `SPECKIT` block in `AGENTS.md`, and `/speckit.git.commit`.
 

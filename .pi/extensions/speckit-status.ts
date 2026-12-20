@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { projectPath } from '@devastion/lib';
+import { projectPath, readTextIfExists } from '@devastion/lib';
 
 export class FeatureFileError extends Error {
   constructor(options?: ErrorOptions) {
@@ -109,7 +108,7 @@ async function readFeatureReporting(
 }
 
 async function featureDirectory(cwd: string): Promise<string | undefined> {
-  const text = await readOrUndefined(join(cwd, '.specify', 'feature.json'));
+  const text = await readTextIfExists(join(cwd, '.specify', 'feature.json'));
   const directory = text === undefined ? undefined : featureField(text);
   return directory === undefined ? undefined : projectPath(cwd, directory);
 }
@@ -135,23 +134,12 @@ function featureField(text: string): string | undefined {
 async function readTasks(
   path: string,
 ): Promise<{ done: number; total: number } | undefined> {
-  const text = await readOrUndefined(path);
+  const text = await readTextIfExists(path);
   return text === undefined ? undefined : taskCounts(text);
 }
 
 async function exists(path: string): Promise<boolean> {
-  return (await readOrUndefined(path)) !== undefined;
-}
-
-async function readOrUndefined(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return undefined;
-    }
-    throw error;
-  }
+  return (await readTextIfExists(path)) !== undefined;
 }
 
 function mark(present: boolean): string {

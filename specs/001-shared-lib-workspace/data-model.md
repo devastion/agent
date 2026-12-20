@@ -24,17 +24,17 @@ The private workspace package at `lib/`.
 
 ## Shared module
 
-A `.ts` file in `lib/` exposed through the root `exports` entry (`src/index.ts`). First and only module in this feature: `project-path` helpers in `src/path.ts` (see [contracts/agent-lib.md](./contracts/agent-lib.md)).
+A `.ts` file in `lib/src/` re-exported from the root barrel (`src/index.ts`). Two modules in this feature: `project-path` helpers in `src/path.ts` and `readTextIfExists` in `src/fs.ts` (see [contracts/agent-lib.md](./contracts/agent-lib.md)).
 
 ## Consumer
 
 Code that imports from the shared package.
 
-| Consumer                | Location              | Ships in `dist/`?              | Current imports                                                     |
-| ----------------------- | --------------------- | ------------------------------ | ------------------------------------------------------------------- |
-| Project-local extension | `.pi/extensions/*.ts` | No                             | `generated-guard`, `no-comments`, `speckit-status` → `project-path` |
-| Bundled extension       | `extensions/*.ts`     | Yes, inlined by `vp pack` (R1) | none yet                                                            |
-| CLI entry               | `cli.ts`              | Yes, inlined                   | none                                                                |
+| Consumer                | Location              | Ships in `dist/`?              | Current imports                                                                                                                                  |
+| ----------------------- | --------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Project-local extension | `.pi/extensions/*.ts` | No                             | `generated-guard`, `no-comments`, `speckit-status` → `project-path`; `speckit-status`, `speckit-hooks`, `nix-hash-reminder` → `readTextIfExists` |
+| Bundled extension       | `extensions/*.ts`     | Yes, inlined by `vp pack` (R1) | none yet                                                                                                                                         |
+| CLI entry               | `cli.ts`              | Yes, inlined                   | none                                                                                                                                             |
 
 **Relationship**: `@devastion/agent` (root) → `devDependencies` → `@devastion/lib` (`workspace:*`). Consumers import by package subpath, never by relative path into `lib/`.
 

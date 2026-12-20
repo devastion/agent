@@ -18,12 +18,13 @@ Read the pi docs at `node_modules/@earendil-works/pi-coding-agent/docs/extension
 - No comments in project-owned code, including `//`, `/* */` and JSDoc. The only exception is the hashbang line. Put intent in names, types and tests.
 - Strict TypeScript with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and `noPropertyAccessFromIndexSignature`. Narrow `unknown` with type guards. Do not use unchecked casts.
 - ESM, `node:` imports, `.ts` import extensions, `import type` for type-only imports, single quotes.
-- Every extension needs a test that imports from `vite-plus/test` and the extension module. Test the exported pure helpers. Keep the default export a thin wiring function. Put tests for `.pi/` resources in `.pi/tests/`, which the Nix package excludes; tests for `extensions/` and `cli.ts` stay in `tests/`.
+- Every extension needs a test that imports from `vite-plus/test` and the extension module. Test the exported pure helpers. Keep the default export a thin wiring function. Put tests for `.pi/` resources in `.pi/tests/`; tests for `extensions/` and `cli.ts` stay in `tests/`.
 - Do not add an extension option or hook for a hypothetical future need.
 
 ## Event patterns in use
 
-- `tool_call`: return `{ block: true, reason }` to stop a call. Use `isToolCallEventType` to narrow `edit` and `write` inputs. See `.pi/extensions/generated-guard.ts`.
+- `tool_call`: return `{ block: true, reason }` to stop a call. Narrow `edit` and `write` inputs with `pathInput` and `projectPath` from `@devastion/lib`. See `.pi/extensions/generated-guard.ts`.
+- Guards on `edit` and `write` (`generated-guard`, `no-comments`) do not see `bash`. A `sed -i`, redirect or script can still change a protected file, so treat them as a check on the agent's normal edits, not a barrier.
 - `tool_result`: return a partial patch. Keep `structuredContent` only when `content` is unchanged. See `.pi/extensions/no-comments.ts`.
 - `session_start` and `agent_settled`: notification-only. Use `ctx.ui.setStatus` or `ctx.ui.notify`. `agent_settled` is the final boundary for a run. `agent_end` is not.
 - `before_agent_start`: mutate `event.systemPromptOptions.sections[key]` in place. This avoids replacing the whole system prompt and the cache miss that comes with it. See `.pi/extensions/speckit-status.ts`.

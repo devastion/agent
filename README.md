@@ -27,7 +27,7 @@ Add extensions to the `extensions` array in `extensions/index.ts`. They are pass
 
 ## Development
 
-Requires Node.js 26 and pnpm 12. `nix develop` (or direnv via `.envrc`) provides both.
+Requires Node.js 26 and pnpm 13 (pinned by `devEngines.packageManager`). `nix develop` (or direnv via `.envrc`) provides both.
 
 ```bash
 vp install        # install dependencies (runs `vp config` via prepare)
@@ -50,7 +50,9 @@ Pi loads these from `.pi/` when the project is trusted. They change how the agen
 - `.pi/extensions/speckit-status.ts` shows the current Spec Kit feature in the footer and in the system prompt.
 - `.pi/extensions/speckit-hooks.ts` runs Spec Kit hooks around `/speckit.*` commands.
 - `.pi/skills/pi-extension-authoring/SKILL.md` describes the conventions for changing these files.
+- `.pi/prompts/comments-audit.md` (`/comments-audit`), `/nix-check`, `/pi-upgrade-check`, `/release-prep` and `/review-diff` are project prompt templates for checks and reviews.
+- `.pi/skills/` also holds `agent-cli-release`, `nix-package-hash`, `pi-prompt-template-authoring` and `speckit-feature-workflow`, which the agent loads on demand.
 
-Shared code lives in the private workspace package `lib/` (`@devastion/lib`). Modules live in `lib/src/`. `lib/src/index.ts` re-exports them, and consumers import from `@devastion/lib`. The one exception is UI code in `lib/src/ui/`: it has its own `lib/src/ui/index.ts`, is not re-exported from the root, and is imported from `@devastion/lib/ui`. Their tests live in `lib/tests/`. The package is a dev dependency, so `vp pack` inlines the code it uses into `dist/` and the published package does not depend on it. `vp run test` runs all tests. The Nix package includes `lib/`, `.pi/` and `tests/`.
+Shared code lives in the private workspace package `lib/` (`@devastion/lib`). Modules live in `lib/src/`. `lib/src/index.ts` re-exports them, and consumers import from `@devastion/lib`. There are no UI components yet. Constitution VII says any future TUI component goes in `lib/src/ui/` and is imported from `@devastion/lib/ui`. Tests live in `lib/tests/`. The package is a dev dependency, so `vp pack` inlines the code it uses into `dist/` and the published package does not depend on it. `vp run test` runs all tests. The Nix package includes `lib/`, `.pi/` and `tests/`.
 
 After changing dependencies, update the `hash` in `nix/package.nix`.

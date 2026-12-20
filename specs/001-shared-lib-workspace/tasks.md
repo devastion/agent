@@ -27,7 +27,7 @@ Repository root holds `package.json`, `cli.ts`, `extensions/`, `.pi/` and the ne
 
 **Purpose**: Create the package and register it with the workspace and tooling.
 
-- [x] T001 Create `lib/package.json` with exactly the manifest in contracts/agent-lib.md: name per data-model.md `Shared package.name`, `private: true` per `Shared package.private`, `type: "module"` per `Shared package.type`, an `exports` map with only `"./project-path": "./project-path.ts"` per `Shared package.exports`, and no `dependencies` key per `Shared package.dependencies`
+- [x] T001 Create `lib/package.json` with exactly the manifest in contracts/agent-lib.md: name per data-model.md `Shared package.name`, `private: true` per `Shared package.private`, `type: "module"` per `Shared package.type`, an `exports` map with only `".": "./src/index.ts"` per `Shared package.exports`, and no `dependencies` key per `Shared package.dependencies`
 - [x] T002 [P] Add `packages:` with the single entry `lib` to `pnpm-workspace.yaml`, keeping the existing `allowBuilds`, `catalog`, `overrides` and `permissions` keys unchanged
 - [x] T003 [P] Add `"lib"` to the `include` array in `tsconfig.json`
 - [x] T004 [P] In `vite.config.ts`, add `'lib/tests/**/*.test.ts'` to `test.include` and `'lib/**/*.ts'` to `test.coverage.include` (research.md R5)
@@ -69,6 +69,9 @@ Repository root holds `package.json`, `cli.ts`, `extensions/`, `.pi/` and the ne
 - [x] T013 [US1] Run `vp run check`, `vp run knip`, `vp run test` and `vp test run .pi/tests/extension-wiring.test.ts`. All must pass with no new findings (FR-009, SC-003; quickstart.md scenarios 1 and 3). Depends on T003, T004, T006, T012
 - [x] T014 [US1] Probe knip against data-model.md `Shared package` validation rule 1: temporarily append `export const unused = 1;` to `lib/src/path.ts`, run `vp run knip` and confirm it reports `unused`, then remove the line and rerun `vp run knip` clean (FR-012; quickstart.md scenario 4). If knip does not report it, adjust the `lib` workspace entry in `knip.config.ts` until it does. Depends on T013
 
+- [x] T023 [US1] Add `lib/src/fs.ts` (`readTextIfExists`, ENOENT → `undefined`, other errors rethrown) and `lib/tests/fs.test.ts`. Re-export it from `lib/src/index.ts` (plan.md Project Structure; SC-001). Added after the original task list
+- [x] T024 [US1] Switch `speckit-status.ts`, `speckit-hooks.ts` and `nix-hash-reminder.ts` to import `readTextIfExists` from `@devastion/lib` in place of their local reads. Depends on T023
+
 **Checkpoint**: User Story 1 is complete and verifiable on its own.
 
 ---
@@ -83,7 +86,7 @@ Repository root holds `package.json`, `cli.ts`, `extensions/`, `.pi/` and the ne
 
 - [x] T015 [US2] Run `vp run build`, then `rg -n "@devastion/lib" dist/`. Confirm there are no matches (FR-007; research.md R1). Do not edit `dist/` by hand
 - [x] T016 [US2] Pack the npm tarball into a temporary directory, install it in a fresh empty temporary directory and run `agent --help`, following quickstart.md scenario 5. Confirm there is no `ERR_MODULE_NOT_FOUND` (SC-004). Delete the temporary directories and tarball afterwards. Depends on T015
-- [x] T017 [P] [US2] Add `../lib` to the `lib.fileset.unions` list in `nix/package.nix` (research.md R6)
+- [x] T017 [P] [US2] Add `../lib` to the `lib.fileset.unions` list in `nix/package.nix` (research.md R6). Keep the `rm node_modules/@devastion/lib` step in `installPhase` (nix/package.nix:69) after `pnpm prune --prod`
 - [x] T018 [US2] Run `nix build .#agent -L`. Only if it reports `hash mismatch in fixed-output derivation`, copy the `got:` value into `pnpmDeps.hash` in `nix/package.nix` and rebuild until it succeeds, following `.pi/skills/nix-package-hash/SKILL.md` (FR-010, SC-005). Run `nix fmt` on `nix/package.nix` if it changed. Do not activate anything or install the result. Depends on T005, T017
 
 **Checkpoint**: User Stories 1 and 2 both work on their own.

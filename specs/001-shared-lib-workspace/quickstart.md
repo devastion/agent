@@ -26,7 +26,7 @@ test ! -e .pi/lib && echo ok
 rg -n "lib/project-path" .pi extensions cli.ts tests lib
 ```
 
-Expected: `ok`. The search lists only imports of `@devastion/lib`, with no relative `../lib/` imports.
+Expected: `ok`, and the `rg` search prints nothing because no file imports `lib/project-path`. Then `rg -n "from '@devastion/lib'" .pi` lists the imports (positive check).
 
 ### 3. pi loads the project extensions (US1 scenario 2, R3)
 
@@ -61,4 +61,4 @@ Expected: build and test phase succeed. On `hash mismatch`, update `pnpmDeps.has
 
 ### 7. Shared package resolves for both consumer kinds (US3)
 
-`vp run check` type-checks `extensions/` and `.pi/extensions/` under the same `tsconfig.json`, which includes `lib`. No bundled extension imports the package yet, so this scenario is covered by the root type check resolving `@devastion/lib/*`. A bundled import is exercised when the first shipped consumer arrives.
+`vp run check` type-checks `extensions/` and `.pi/extensions/` under the same `tsconfig.json`, which includes `lib`. No bundled extension imports the package yet, so this scenario is covered by the root type check resolving `@devastion/lib`. A bundled import is exercised when the first shipped consumer arrives.

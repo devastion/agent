@@ -11,6 +11,7 @@ export default defineConfig({
     },
     lib: {
       includeEntryExports: true,
+      includeSubpathExports: true,
     },
   },
 });

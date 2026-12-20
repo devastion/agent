@@ -19,13 +19,14 @@ Interface that the workspace package offers to consumers in this repository. It 
 
 The root `package.json` must declare it under `devDependencies` as `"@devastion/lib": "workspace:*"` (see [research.md R1](../research.md)). It must never appear under `dependencies`.
 
-## Subpath `@devastion/lib`
+## Root export `@devastion/lib`
 
-Moved unchanged from `.pi/lib/project-path.ts`. Signatures and behavior must stay identical (FR-003).
+Re-exports `src/path.ts` and `src/fs.ts`. The path helpers were moved unchanged from `.pi/lib/project-path.ts`; signatures and behavior must stay identical (FR-003).
 
 ```ts
 export function projectPath(cwd: string, path: string): string | undefined;
 export function pathInput(input: unknown): string | undefined;
+export function readTextIfExists(path: string): Promise<string | undefined>;
 ```
 
 ### `projectPath(cwd, path)`
@@ -51,8 +52,14 @@ Returns `input.path` when `input` is a non-null object with a string `path` prop
 | `{ path: 1 }`          | `undefined` |
 | `{}`, `null`, `'a.ts'` | `undefined` |
 
+### `readTextIfExists(path)`
+
+Returns the file's UTF-8 text, or `undefined` when the file does not exist (ENOENT). Every other read error is rethrown.
+
 ## Consumers bound by this contract
 
 - `.pi/extensions/generated-guard.ts`: `pathInput`, `projectPath`
 - `.pi/extensions/no-comments.ts`: `pathInput`, `projectPath`
-- `.pi/extensions/speckit-status.ts`: `projectPath`
+- `.pi/extensions/speckit-status.ts`: `projectPath`, `readTextIfExists`
+- `.pi/extensions/speckit-hooks.ts`: `readTextIfExists`
+- `.pi/extensions/nix-hash-reminder.ts`: `readTextIfExists`

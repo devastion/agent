@@ -85,14 +85,14 @@ When the maintainer later writes a shipped extension that needs a shared helper,
 
 ### Key Entities
 
-- **Shared package**: the private workspace package at `lib/`. It holds modules that more than one extension imports. Its first module is the path helpers.
+- **Shared package**: the private workspace package at `lib/`. It holds modules that more than one extension imports. Its modules are the path helpers and the file-read helper `readTextIfExists`.
 - **Consumer**: a shipped extension, a project-local extension or the CLI entry point that imports from the shared package.
 
 ## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 
-- **SC-001**: 1 shared module with at least 3 importers exists in the shared package (baseline: 0 shared workspace modules).
+- **SC-001**: 2 shared modules, each with at least 3 importers, exist in the shared package (baseline: 0 shared workspace modules).
 - **SC-002**: 0 files import from `.pi/lib/` after the change (baseline: 3).
 - **SC-003**: The check, unused-code and test commands all pass on the first run after the change, with 0 new findings.
 - **SC-004**: The packed CLI installs and starts in a clean directory with 0 missing-module errors.
