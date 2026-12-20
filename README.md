@@ -21,6 +21,128 @@ Home Manager:
 
 The flake also exports `packages.<system>.agent` and `overlays.default`. The Nix package puts `ripgrep` and `fd` on the agent's `PATH`.
 
+### Configure bundled extensions in Nix
+
+Use `override` on the flake package or on `pkgs.agent` if you use the overlay.
+
+```nix
+inputs.agent.packages.${pkgs.stdenv.hostPlatform.system}.agent.override {
+  extensions = {
+    editor.neovimPackage = pkgs.neovim;
+    subagents = {
+      rolesDir = ./roles;
+      taskLimit = 6;
+      parallelLimit = 2;
+    };
+    telemetry = {
+      serviceName = "my-agent";
+      otlp = {
+        endpoint = "http://localhost:4318";
+        protocol = "http/protobuf";
+        timeoutMs = 1000;
+        traces.endpoint = "http://localhost:4318/v1/traces";
+      };
+    };
+  };
+}
+```
+
+In Home Manager, use the same options under `programs.agent.extensions`.
+
+```nix
+{ pkgs, ... }:
+{
+  imports = [ inputs.agent.homeManagerModules.default ];
+  programs.agent = {
+    enable = true;
+    extensions = {
+      editor.neovimPackage = pkgs.neovim;
+      subagents.rolesDir = ./roles;
+      telemetry.enable = false;
+    };
+  };
+}
+```
+
+If you set a custom `programs.agent.package` and change any extension option from its default, the package must accept `override { extensions = …; }`.
+
+| Option under `extensions`                                       | Default | Behavior                                                                                                                                                           |
+| --------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `editor.enable`                                                 | `true`  | Load the Vim prompt and transcript editor.                                                                                                                         |
+| `editor.neovimPackage`                                          | `null`  | Use `nvim` from `PATH`, or use `bin/nvim` from the selected package.                                                                                               |
+| `subagents.enable`                                              | `true`  | Register the `subagent` tool.                                                                                                                                      |
+| `subagents.rolesDir`                                            | `null`  | Load Markdown roles from this Nix path. For matching names, trusted workspace roles take precedence over profile roles, which take precedence over packaged roles. |
+| `subagents.taskLimit`                                           | `8`     | Limit the number of tasks per batch.                                                                                                                               |
+| `subagents.parallelLimit`                                       | `4`     | Limit how many read-only tasks run at once. If any role can write, the batch runs one task at a time.                                                              |
+| `telemetry.enable`                                              | `true`  | Load the telemetry extension. Export requires an endpoint.                                                                                                         |
+| `telemetry.serviceName`                                         | `null`  | Set a default for `OTEL_SERVICE_NAME`.                                                                                                                             |
+| `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`  | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                                                                       |
+| `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`  | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables.                                         |
+
+The custom header and status line are enabled in interactive sessions. Set `extensions.header.enable` or `extensions.statusline.enable` to `false` in your Nix configuration to restore the corresponding Pi display.
+
+Set an environment variable when you start the agent to override its Nix default. Per-signal variables take precedence over shared variables. Supply authentication headers through the runtime environment to keep them out of the Nix store.
+
+### macOS sandbox
+
+In your `nix-config` Home Manager configuration, enable the sandbox for your
+macOS host. The module leaves it disabled by default and rejects enablement on
+Linux.
+
+```nix
+{
+  imports = [ inputs.agent.homeManagerModules.default ];
+  programs.agent = {
+    enable = true;
+    sandbox = {
+      enable = true;
+      deniedPaths = [ "/Users/me/projects/example/private" ];
+      redactEnvironmentVariables = [ "INTERNAL_SERVICE_VALUE" ];
+      redactionFile = "/Users/me/.config/agent/redact.json";
+    };
+  };
+}
+```
+
+The example paths are optional. If you set `redactionFile`, create a private
+JSON file that contains an array of strings to mask. Use absolute paths for
+`redactionFile`, `extraReadPaths`, and `deniedPaths`. The Nix store contains
+the policy, variable names, and the path to the redaction file. Agent reads
+the secret values at startup.
+
+| Option under `programs.agent.sandbox` | Default | Behavior                                                                                                                                            |
+| ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `enable`                              | `false` | Enable Seatbelt for the main session and its subagents on macOS.                                                                                    |
+| `network`                             | `"ask"` | Require approval when a Bash tool call sets `network: true`. Use `"deny"` to reject these calls or `"allow"` to grant the request without a prompt. |
+| `destructiveCommands`                 | `"ask"` | Require approval for recognized destructive commands and overwrites through `write`. Also accepts `"deny"` or `"allow"`.                            |
+| `extraReadPaths`                      | `[]`    | Add read-only paths for tools and their dependencies.                                                                                               |
+| `deniedPaths`                         | `[]`    | Add paths to the built-in rules that protect credential files.                                                                                      |
+| `allowedEnvironmentVariables`         | `[]`    | Add variables to the environment passed to tools. Credential exclusions take precedence.                                                            |
+| `redactEnvironmentVariables`          | `[]`    | Mask these variables’ values and exclude them from tool environments.                                                                               |
+| `redactionFile`                       | `null`  | Read extra strings to mask from a private file at startup.                                                                                          |
+
+Start Agent from the directory that tools need to modify. The workspace and a
+private temporary directory are writable. System tools and packaged
+dependencies are readable, as are the paths listed in `extraReadPaths`.
+The sandbox also applies to interactive `!` and `!!` commands.
+
+Network access applies only to the Bash tool invocation that requests it and
+its descendants. Interactive shell shortcuts have no network request flag.
+A recursive search can report a permission error when it reaches a protected path.
+If there is no interactive approver, Agent denies operations that require
+approval. Command matching covers common forms such as recursive `rm`,
+forced `git clean`, and `git reset --hard`. Seatbelt enforces filesystem and
+network access directly.
+
+Agent disables external extensions, MCP, and automatic package downloads in
+sandbox mode. Pi still connects to the configured model provider. Agent masks
+known secret strings in tool results, full output files, and text sent to the
+model. Masking matches exact strings. If the policy cannot load or Seatbelt
+cannot start, Agent exits before running tools. macOS deprecates
+[`sandbox-exec`](https://keith.github.io/xcode-man-pages/sandbox-exec.1.html).
+Run the native integration tests outside the Nix builder with
+`vp test run tests/sandbox/macos.test.ts` after building the CLI.
+
 ## Extensions
 
 Press `Esc` in the prompt to enter Vim NORMAL mode. Press `i` to return to INSERT, or press `Space Space` to choose a command.
@@ -29,7 +151,7 @@ Open the transcript with `/vim` or `gr`. Use `/` to search and `ga` to see the a
 
 Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear or stash a draft before inserting content from a transcript action.
 
-Add extensions to the `extensions` array in `extensions/index.ts`. They are passed to pi as inline extension factories.
+Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled factories to pi.
 
 ### Subagents
 
@@ -50,7 +172,7 @@ By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a
 
 Put project roles in `.pi/agents/` in the workspace. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
 
-Each child uses a fresh conversation in the current workspace. The parent waits for the batch, which can run up to four read-only tasks at a time. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Tool access does not provide filesystem isolation.
+Each child uses a fresh conversation in the current workspace. The parent waits for the batch, which can run up to four read-only tasks at a time by default. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Enable the macOS sandbox to isolate the filesystem access of child tools.
 
 ### Telemetry
 

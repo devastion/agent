@@ -1,0 +1,111 @@
+import { redact } from '@devastion/lib';
+import {
+  createBashToolDefinition,
+  createEditToolDefinition,
+  createFindToolDefinition,
+  createGrepToolDefinition,
+  createLsToolDefinition,
+  createReadToolDefinition,
+  createWriteToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolDefinition,
+} from '@earendil-works/pi-coding-agent';
+import { Type } from 'typebox';
+import type { TSchema } from 'typebox';
+import type { Sandbox } from './runtime.ts';
+
+export function sandboxExtension(sandbox: Sandbox, parent?: ExtensionContext) {
+  return (pi: ExtensionAPI) => {
+    const { redactor } = sandbox;
+
+    pi.events.on('secretify:mask', (callback) => {
+      if (typeof callback === 'function') {
+        // oxlint-disable-next-line quality/no-reflect-apply -- Pi's event bus does not type callback payloads.
+        Reflect.apply(callback, undefined, [
+          (text: string) => redact(redactor.mask(text)),
+          true,
+        ]);
+      }
+    });
+    pi.on('context_with_system', ({ messages }) => ({
+      messages: redactor.data(messages),
+    }));
+    pi.on('before_provider_request', ({ payload }) => redactor.data(payload));
+    pi.on('session_before_compact', ({ preparation }) => {
+      Object.assign(preparation, redactor.data(preparation));
+    });
+    pi.on('session_before_tree', ({ preparation }) => {
+      Object.assign(preparation, redactor.data(preparation));
+    });
+    pi.on('tool_call', ({ toolName }) => {
+      if (toolName === 'powershell') {
+        return {
+          block: true,
+          reason: 'PowerShell is unavailable in the Agent sandbox.',
+        };
+      }
+      return undefined;
+    });
+    pi.on('user_bash', (_event, context) => ({
+      operations: sandbox.shell(parent ?? context),
+    }));
+
+    const cwd = process.cwd();
+    function registerFile<Params extends TSchema, Details, State>(
+      tool: ToolDefinition<Params, Details, State>,
+    ) {
+      pi.registerTool({
+        ...tool,
+        defaultActive: false,
+        execute: (_id, args, signal, _update, context) =>
+          sandbox.file<Details>(
+            tool.name,
+            args,
+            context.cwd,
+            parent ?? context,
+            signal,
+          ),
+      });
+    }
+    registerFile(createReadToolDefinition(cwd));
+    registerFile(createEditToolDefinition(cwd));
+    registerFile(createWriteToolDefinition(cwd));
+    registerFile(createGrepToolDefinition(cwd));
+    registerFile(createFindToolDefinition(cwd));
+    registerFile(createLsToolDefinition(cwd));
+
+    const bash = createBashToolDefinition(cwd, {
+      exposeSessionEnvironment: false,
+    });
+    pi.registerTool({
+      ...bash,
+      defaultActive: false,
+      description: `${bash.description} Set network to true to request network access for this command.`,
+      parameters: Type.Object({
+        ...bash.parameters.properties,
+        network: Type.Optional(
+          Type.Boolean({
+            description: 'Request network access for this invocation only.',
+          }),
+        ),
+      }),
+      async execute(id, args, signal, update, context) {
+        const tool = createBashToolDefinition(cwd, {
+          exposeSessionEnvironment: false,
+          operations: sandbox.shell(parent ?? context, args.network === true),
+        });
+        const result = await tool.execute(
+          id,
+          args,
+          signal,
+          (partial) => update?.(redactor.data(partial)),
+          context,
+        );
+        return redactor.data(result);
+      },
+    });
+  };
+}

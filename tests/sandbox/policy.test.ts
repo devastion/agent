@@ -1,0 +1,204 @@
+import {
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { exactRedactor } from '@devastion/lib';
+import { expect, test, vi } from 'vite-plus/test';
+import {
+  isDestructive,
+  requireApproval,
+} from '../../extensions/sandbox/approvals.ts';
+import {
+  parsePolicy,
+  seatbeltProfile,
+  toolCredentials,
+} from '../../extensions/sandbox/policy.ts';
+import { sandboxArguments } from '../../extensions/sandbox/runtime.ts';
+
+import { policyFixture } from './fixture.ts';
+
+test('policy validates decisions, absolute paths and environment names', () => {
+  expect(parsePolicy(policyFixture)).toEqual(policyFixture);
+  expect(() => parsePolicy({ ...policyFixture, network: true })).toThrow(
+    'network',
+  );
+  expect(() =>
+    parsePolicy({ ...policyFixture, deniedPaths: ['relative'] }),
+  ).toThrow('deniedPaths');
+  expect(() =>
+    parsePolicy({ ...policyFixture, redactionFile: '/path\nextra' }),
+  ).toThrow('redactionFile');
+  expect(() =>
+    parsePolicy({
+      ...policyFixture,
+      allowedEnvironmentVariables: ['name=value'],
+    }),
+  ).toThrow('allowedEnvironmentVariables');
+});
+
+test('profile quotes paths, denies physical secret paths, and grants IP only on request', () => {
+  const parent = realpathSync(
+    mkdtempSync(join(tmpdir(), 'agent-policy-test-')),
+  );
+  try {
+    const secret = join(parent, 'secret"file');
+    const alias = join(parent, 'alias');
+    writeFileSync(secret, 'fixture');
+    symlinkSync(secret, alias);
+    const policy = parsePolicy({ ...policyFixture, deniedPaths: [alias] });
+    const deny = seatbeltProfile(
+      policy,
+      parent,
+      join(parent, 'tmp'),
+      [],
+      [],
+      false,
+    );
+    const allow = seatbeltProfile(
+      policy,
+      parent,
+      join(parent, 'tmp'),
+      [],
+      [],
+      true,
+    );
+    expect(deny).toContain('(deny default)');
+    expect(deny).toContain(
+      `(allow file-write* (subpath "${parent}") (subpath "${parent}/tmp"))`,
+    );
+    expect(deny.split('\n').at(-1)).toContain(JSON.stringify(secret));
+    expect(deny).not.toContain('allow network-outbound');
+    expect(allow).toContain('(allow network-outbound (remote ip))');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('tool environment excludes credentials and duplicate secret values', () => {
+  const policy = parsePolicy({
+    ...policyFixture,
+    allowedEnvironmentVariables: [
+      'GH_TOKEN',
+      'CUSTOM_VARIABLE',
+      'DUPLICATE',
+      'PROJECT_MODE',
+    ],
+    redactEnvironmentVariables: ['CUSTOM_VARIABLE'],
+  });
+  const result = toolCredentials(
+    policy,
+    {
+      PATH: '/bin',
+      GH_TOKEN: 'fixture-token',
+      CUSTOM_VARIABLE: 'custom-secret',
+      DUPLICATE: 'contains-custom-secret',
+      PROJECT_MODE: 'test',
+      UNLISTED: 'ignored',
+    },
+    '/private/tmp/sandbox',
+  );
+  expect(result.credentials).toEqual(['fixture-token', 'custom-secret']);
+  expect(result.env).toEqual({
+    HOME: homedir(),
+    PATH: '/bin',
+    PROJECT_MODE: 'test',
+    PI_OFFLINE: '1',
+    TMPDIR: '/private/tmp/sandbox',
+    TMP: '/private/tmp/sandbox',
+    TEMP: '/private/tmp/sandbox',
+  });
+});
+
+test('sandbox flags take effect before the positional argument separator', () => {
+  expect(
+    sandboxArguments(
+      ['--agent-dir', 'profile', '--', '-e'],
+      '/work',
+      '/default',
+    ),
+  ).toEqual({
+    agentDir: '/work/profile',
+    args: ['--no-extensions', '--no-mcp', '--agent-dir', 'profile', '--', '-e'],
+  });
+  expect(() =>
+    sandboxArguments(['-e', 'extension.ts'], '/work', '/default'),
+  ).toThrow('External extensions');
+  expect(() =>
+    sandboxArguments(['--agent-dir', 'profile', 'mcp'], '/work', '/default'),
+  ).toThrow('mcp');
+});
+
+test.each([
+  'rm -rf folder',
+  '/bin/rm -f -R -- folder',
+  'command rm --recursive folder',
+  'git -C repo clean -ffd',
+  'git reset --hard HEAD',
+])('recognizes destructive commands in %s', (command) => {
+  expect(isDestructive(command)).toBe(true);
+});
+
+test.each([
+  'rm file',
+  'git clean -n',
+  'git reset --soft HEAD',
+  'grep -r pattern .',
+])('leaves ordinary commands alone in %s', (command) =>
+  expect(isDestructive(command)).toBe(false),
+);
+
+test('approval requires an interactive decision when policy asks', async () => {
+  const confirm = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  const title = 'Network access';
+  const details = 'example';
+  const ui = { confirm };
+  await expect(
+    requireApproval('ask', { hasUI: false, ui }, title, details),
+  ).rejects.toThrow('interactive approver');
+  await expect(
+    requireApproval('deny', { hasUI: true, ui }, title, details),
+  ).rejects.toThrow('denied');
+  await expect(
+    requireApproval('allow', { hasUI: false, ui }, title, details),
+  ).resolves.toBeUndefined();
+  await expect(
+    requireApproval('ask', { hasUI: true, ui }, title, details),
+  ).rejects.toThrow('declined');
+  await expect(
+    requireApproval('ask', { hasUI: true, ui }, title, details),
+  ).resolves.toBeUndefined();
+  expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+test('exact redaction preserves structure and holds split secrets before emitting', () => {
+  const redactor = exactRedactor(['é🌱 secret', 'secret-long', 'secret']);
+  const chunks: Array<string> = [];
+  const stream = redactor.stream((chunk) => chunks.push(chunk));
+  for (const piece of [
+    'before é',
+    '🌱 se',
+    'cret and sec',
+    'ret-lo',
+    'ng after',
+  ]) {
+    stream.push(piece);
+  }
+  stream.finish();
+  expect(chunks.join('')).toBe(
+    'before [REDACTED:EXACT] and [REDACTED:EXACT] after',
+  );
+  expect(
+    redactor.data({ content: [{ text: 'a secret' }], details: { count: 2 } }),
+  ).toEqual({
+    content: [{ text: 'a [REDACTED:EXACT]' }],
+    details: { count: 2 },
+  });
+});

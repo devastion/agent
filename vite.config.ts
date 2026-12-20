@@ -37,7 +37,10 @@ export default defineConfig({
     },
   },
   pack: {
-    entry: ['cli.ts'],
+    entry: {
+      cli: 'cli.ts',
+      'sandbox-worker': 'extensions/sandbox/worker.ts',
+    },
     deps: {
       resolveDepSubpath: true,
     },

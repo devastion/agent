@@ -64,6 +64,12 @@ function harness({
   trusted = false,
   trustEvent = false,
   blockImages = false,
+  options,
+}: {
+  trusted?: boolean;
+  trustEvent?: boolean;
+  blockImages?: boolean;
+  options?: Parameters<typeof subagents>[2];
 } = {}) {
   let tool: ToolDefinition | undefined;
   let shutdown: (() => void) | undefined;
@@ -103,7 +109,7 @@ function harness({
     modelRegistry: registry,
   } as ExtensionToolContext;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the registration methods used by the extension.
-  subagents(api as ExtensionAPI);
+  subagents(api as ExtensionAPI, undefined, options);
   if (!tool || !shutdown || !start || !decide) {
     throw new Error('Subagent tool registration failed.');
   }
@@ -116,6 +122,7 @@ function harness({
   return {
     shutdown,
     updates,
+    parameters: registered.parameters,
     call: (args: object, signal?: AbortSignal) =>
       registered.execute('test', args, signal, updates, context),
   };
@@ -222,6 +229,11 @@ test('keeps project roles disabled when files appear after implicit trust', asyn
 test.each(['saved', 'session', 'denied'])(
   'applies %s project trust to role overrides',
   async (approval) => {
+    const rolesDir = join(root, 'packaged');
+    await writeRole('scout', 'Packaged scout', { location: rolesDir });
+    await writeRole('packaged-only', 'Packaged fallback', {
+      location: rolesDir,
+    });
     await writeRole('scout', 'User scout');
     await writeRole('scout', 'Project scout', {
       location: join(cwd, '.pi', 'agents'),
@@ -232,10 +244,14 @@ test.each(['saved', 'session', 'denied'])(
     const { call } = harness({
       trusted: approval !== 'denied',
       trustEvent: approval === 'session',
+      options: { rolesDir },
     });
-    expect(JSON.stringify((await call({})).content)).toContain(
+    const listing = JSON.stringify((await call({})).content);
+    expect(listing).toContain(
       approval === 'denied' ? 'User scout' : 'Project scout',
     );
+    expect(listing).toContain('Packaged fallback');
+    expect(listing).not.toContain('Packaged scout');
   },
 );
 
@@ -256,6 +272,22 @@ test('validates every task and model before starting any child', async () => {
     call({ tasks: [good, { ...good, agent: 'bad-model' }] }),
   ).rejects.toThrow('Unknown model');
   expect(create).not.toHaveBeenCalled();
+});
+
+test('applies the configured batch size to the tool schema and execution', async () => {
+  await writeRole('scout', 'Read files');
+  const { call, parameters } = harness({ options: { taskLimit: 2 } });
+  expect(parameters).toMatchObject({
+    properties: { tasks: { minItems: 1, maxItems: 2 } },
+  });
+  const task = { agent: 'scout', task: 'Read this' };
+  await expect(call({ tasks: [task, task, task] })).rejects.toThrow(
+    'between 1 and 2',
+  );
+  await expect(call({ tasks: [] })).rejects.toThrow('between 1 and 2');
+  expect(create).not.toHaveBeenCalled();
+  stubChildren(async (text) => text);
+  expect((await call({ tasks: [task, task] })).details).toHaveLength(2);
 });
 
 test('isolates child resources and uses the role model or parent defaults', async () => {
@@ -355,12 +387,19 @@ test.each([[], ['--no-context-files'], ['-nc']])(
 );
 
 test.each([
-  { role: 'scout', limit: 4, extra: '' },
-  { role: 'writer', limit: 1, extra: 'tools: [write]\n' },
+  { role: 'scout', limit: 4, extra: '', options: {} },
+  { role: 'scout', limit: 2, extra: '', options: { parallelLimit: 2 } },
+  {
+    role: 'writer',
+    limit: 1,
+    extra: 'tools: [write]\n',
+    options: { parallelLimit: 2 },
+  },
 ])(
   'limits $role batch to $limit and preserves order after a failure',
-  async ({ role, limit, extra }) => {
+  async ({ role, limit, extra, options }) => {
     await writeRole(role, 'Work on the task', { extra });
+    await writeRole('reader', 'Read files');
     let running = 0;
     let peak = 0;
     const gates = Array.from({ length: 6 }, () =>
@@ -375,9 +414,10 @@ test.each([
         running--;
       }
     });
-    const { call, updates } = harness();
+    const { call, updates } = harness({ options });
+    const roles = gates.map((_, index) => (index === 0 ? role : 'reader'));
     const batch = call({
-      tasks: gates.map((_, index) => ({ agent: role, task: String(index) })),
+      tasks: roles.map((agent, index) => ({ agent, task: String(index) })),
     });
     await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(limit));
     for (const [index, gate] of gates.entries()) {
@@ -393,8 +433,8 @@ test.each([
     expect(peak).toBe(limit);
     expect(updates).toHaveBeenCalled();
     expect((await batch).details).toEqual(
-      gates.map((_, index) => ({
-        agent: role,
+      roles.map((agent, index) => ({
+        agent,
         status: index === 0 ? 'failed' : 'completed',
         output: index === 0 ? 'first task failed' : `task ${index}`,
       })),

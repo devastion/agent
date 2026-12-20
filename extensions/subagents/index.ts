@@ -10,23 +10,16 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
+import type { Sandbox } from '../sandbox/runtime.ts';
 import { startSubagentTelemetry } from '../telemetry/index.ts';
 import { resolveModel, runChild } from './child.ts';
 import { discoverRoles } from './roles.ts';
 
-const taskLimit = 8;
-const parallelLimit = 4;
-const parameters = Type.Object({
-  tasks: Type.Optional(
-    Type.Array(
-      Type.Object({
-        agent: Type.String({ minLength: 1 }),
-        task: Type.String({ minLength: 1 }),
-      }),
-      { minItems: 1, maxItems: taskLimit },
-    ),
-  ),
-});
+type SubagentOptions = {
+  rolesDir?: string | null;
+  taskLimit?: number;
+  parallelLimit?: number;
+};
 
 type TaskStatus = {
   agent: string;
@@ -59,7 +52,22 @@ function taskResult(
   };
 }
 
-export default function subagents(pi: ExtensionAPI) {
+export default function subagents(
+  pi: ExtensionAPI,
+  sandbox?: Sandbox,
+  { rolesDir, taskLimit = 8, parallelLimit = 4 }: SubagentOptions = {},
+) {
+  const parameters = Type.Object({
+    tasks: Type.Optional(
+      Type.Array(
+        Type.Object({
+          agent: Type.String({ minLength: 1 }),
+          task: Type.String({ minLength: 1 }),
+        }),
+        { minItems: 1, maxItems: taskLimit },
+      ),
+    ),
+  });
   const { excludeTools, noContextFiles, projectTrustOverride } = parseArgs(
     process.argv.slice(2),
   );
@@ -73,6 +81,7 @@ export default function subagents(pi: ExtensionAPI) {
         'u',
       ),
   );
+  const mask = (text: string) => sandbox?.redactor.mask(text) ?? text;
   const shutdown = new AbortController();
   let sawTrustEvent = false;
   pi.on('project_trust', () => {
@@ -98,11 +107,18 @@ export default function subagents(pi: ExtensionAPI) {
   pi.registerTool({
     name: 'subagent',
     label: 'Subagent',
-    description:
-      'Delegate tasks to named local pi roles with fresh conversations. Omit tasks to list roles. Supply one task or a batch of up to eight, and include all context each child needs in its task.',
+    description: `Delegate tasks to named local pi roles with fresh conversations. Omit tasks to list roles. Supply up to ${taskLimit} tasks, and include all context each child needs in its task.`,
     parameters,
     executionMode: 'sequential',
     async execute(id, args, parentSignal, onUpdate, context) {
+      if (
+        args.tasks !== undefined &&
+        (args.tasks.length < 1 || args.tasks.length > taskLimit)
+      ) {
+        throw new Error(
+          `A subagent batch must contain between 1 and ${taskLimit} tasks.`,
+        );
+      }
       const upstream = [parentSignal, context.signal].filter(
         (signal) => signal !== undefined,
       );
@@ -116,6 +132,7 @@ export default function subagents(pi: ExtensionAPI) {
         context.cwd,
         trusted,
         (name) => !deniedTools.some((pattern) => pattern.test(name)),
+        rolesDir,
       );
       const diagnosticsText = diagnostics.length
         ? `\n\n${diagnostics.join('\n')}`
@@ -132,7 +149,9 @@ export default function subagents(pi: ExtensionAPI) {
           ? available.join('\n')
           : 'No roles found. Add a Markdown role to the agents directory in your pi configuration.';
         return {
-          content: [{ type: 'text', text: bounded(listing + diagnosticsText) }],
+          content: [
+            { type: 'text', text: bounded(mask(listing + diagnosticsText)) },
+          ],
           details: [],
         };
       }
@@ -142,7 +161,9 @@ export default function subagents(pi: ExtensionAPI) {
         if (!role) {
           throw new Error(
             bounded(
-              `Role "${agent}" is unavailable. Call subagent without tasks to list roles.${diagnosticsText}`,
+              mask(
+                `Role "${agent}" is unavailable. Call subagent without tasks to list roles.${diagnosticsText}`,
+              ),
             ),
           );
         }
@@ -158,7 +179,11 @@ export default function subagents(pi: ExtensionAPI) {
         status: 'queued',
       }));
       const blockImages = pi.getSettings().images?.blockImages ?? false;
-      const update = () => onUpdate?.(taskResult(statuses, false));
+      const result = (includeOutput: boolean) => {
+        const value = taskResult(statuses, includeOutput);
+        return sandbox?.redactor.data(value) ?? value;
+      };
+      const update = () => onUpdate?.(result(false));
       const queue = tasks.entries();
       const work = async () => {
         for (const [index, { role, prompt, model }] of queue) {
@@ -184,11 +209,12 @@ export default function subagents(pi: ExtensionAPI) {
                 update();
               },
               telemetry,
+              sandbox,
             );
             statuses[index] = {
               agent: role.name,
               status: 'completed',
-              output: bounded(output),
+              output: bounded(mask(output)),
             };
             telemetry?.finish();
           } catch (error) {
@@ -199,7 +225,9 @@ export default function subagents(pi: ExtensionAPI) {
                   agent: role.name,
                   status: 'failed',
                   output: bounded(
-                    error instanceof Error ? error.message : String(error),
+                    mask(
+                      error instanceof Error ? error.message : String(error),
+                    ),
                   ),
                 };
           }
@@ -211,7 +239,7 @@ export default function subagents(pi: ExtensionAPI) {
       await Promise.all(
         Array.from({ length: Math.min(limit, tasks.length) }, work),
       );
-      return taskResult(statuses, true);
+      return result(true);
     },
   });
 }

@@ -3,6 +3,7 @@ import { isRecord } from '@devastion/lib';
 import {
   createAgentSession,
   createExtensionRuntime,
+  DefaultResourceLoader,
   loadProjectContextFiles,
   ModelRuntime,
   SessionManager,
@@ -13,6 +14,8 @@ import type {
   ExtensionContext,
   ResourceLoader,
 } from '@earendil-works/pi-coding-agent';
+import { sandboxExtension } from '../sandbox/index.ts';
+import type { Sandbox } from '../sandbox/runtime.ts';
 import type { SessionTelemetry } from '../telemetry/session.ts';
 import type { Role } from './roles.ts';
 
@@ -76,6 +79,7 @@ export async function runChild(
   signal: AbortSignal,
   onTool: (name: string) => void,
   telemetry?: SessionTelemetry,
+  sandbox?: Sandbox,
 ): Promise<string> {
   signal.throwIfAborted();
   const { cwd } = context;
@@ -87,15 +91,41 @@ export async function runChild(
   if (!(modelRuntime instanceof ModelRuntime)) {
     throw new Error('Pi did not expose the parent model runtime.');
   }
+  const settingsManager = SettingsManager.inMemory({ images: { blockImages } });
+  const resourceLoader = childResources(
+    cwd,
+    agentDir,
+    includeContextFiles,
+    role,
+  );
+  if (sandbox) {
+    const loader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+      extensionFactories: [sandboxExtension(sandbox, context)],
+    });
+    await loader.reload();
+    const extensions = loader.getExtensions();
+    if (extensions.errors.length > 0 || extensions.extensions.length !== 1) {
+      throw new Error('Pi could not load the subagent sandbox.');
+    }
+    resourceLoader.getExtensions = () => extensions;
+  }
   const options: CreateAgentSessionOptions = {
     cwd,
     agentDir,
     model,
     modelRuntime,
     tools: role.tools,
-    resourceLoader: childResources(cwd, agentDir, includeContextFiles, role),
+    resourceLoader,
     sessionManager: SessionManager.inMemory(cwd),
-    settingsManager: SettingsManager.inMemory({ images: { blockImages } }),
+    settingsManager,
   };
   if (!role.model && context.thinkingLevel !== undefined) {
     options.thinkingLevel = context.thinkingLevel;

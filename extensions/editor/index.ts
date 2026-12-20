@@ -71,7 +71,7 @@ type Transfer = {
   prepare?: true;
 };
 
-export default function editor(pi: ExtensionAPI) {
+export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
   const histories = new Map<string | null, ReaderHistory>();
   let history = new ReaderHistory();
   const registers = new Registers();
@@ -138,7 +138,14 @@ export default function editor(pi: ExtensionAPI) {
     const { signal } = session;
     const safeTarget =
       'code' in target ? { ...target, code: mask(target.code) } : target;
-    neovim = openNeovim(tui, ctx.cwd, safeTarget, () => !signal.aborted, signal)
+    neovim = openNeovim(
+      tui,
+      ctx.cwd,
+      safeTarget,
+      () => !signal.aborted,
+      signal,
+      neovimExecutable,
+    )
       .catch(() => {
         if (!signal.aborted) {
           ctx.ui.notify(

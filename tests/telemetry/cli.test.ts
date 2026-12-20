@@ -125,6 +125,17 @@ test('exports related spans and token totals on CLI shutdown', async () => {
   });
 }, 10_000);
 
+test('skips telemetry export when the bundled extension is disabled', async () => {
+  await using agent = await localAgent();
+  const result = await agent.run([], {
+    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({ telemetry: { enable: false } }),
+    OTEL_EXPORTER_OTLP_ENDPOINT: agent.endpoint,
+  });
+  expect(result.stdout.trim()).toBe(reply);
+  expect(agent.childRequests).toHaveLength(1);
+  expect(agent.exports).toEqual([]);
+}, 10_000);
+
 test('collector failures leave the CLI result intact', async () => {
   await using agent = await localAgent();
   const baseline = await agent.run();

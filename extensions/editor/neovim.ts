@@ -21,6 +21,7 @@ export async function openNeovim(
   target: EditorTarget,
   active: () => boolean,
   signal?: AbortSignal,
+  executable = 'nvim',
 ) {
   const args = ['--clean', '-n', '-i', 'NONE', '--cmd', 'set nomodeline'];
   let directory: string | undefined;
@@ -64,7 +65,7 @@ export async function openNeovim(
     tui.stop();
     try {
       await new Promise<void>((resolve, reject) => {
-        const child = spawn('nvim', args, { stdio: 'inherit', cwd });
+        const child = spawn(executable, args, { stdio: 'inherit', cwd });
         let error: Error | undefined;
         const stop = () => {
           child.kill('SIGKILL');

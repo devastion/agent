@@ -120,14 +120,23 @@ export async function discoverRoles(
   cwd: string,
   trusted: boolean,
   permitsTool: (name: string) => boolean,
+  rolesDir?: string | null,
 ) {
-  const user = await loadDirectory(join(agentDir, 'agents'), permitsTool);
-  if (!trusted) {
-    return user;
+  const directories = [join(agentDir, 'agents')];
+  if (typeof rolesDir === 'string') {
+    directories.unshift(rolesDir);
   }
-  const project = await loadDirectory(join(cwd, '.pi', 'agents'), permitsTool);
-  return {
-    roles: new Map([...user.roles, ...project.roles]),
-    diagnostics: [...user.diagnostics, ...project.diagnostics],
-  };
+  if (trusted) {
+    directories.push(join(cwd, '.pi', 'agents'));
+  }
+  const roles = new Map<string, Role | undefined>();
+  const diagnostics: Array<string> = [];
+  for (const directory of directories) {
+    const loaded = await loadDirectory(directory, permitsTool);
+    for (const [name, role] of loaded.roles) {
+      roles.set(name, role);
+    }
+    diagnostics.push(...loaded.diagnostics);
+  }
+  return { roles, diagnostics };
 }

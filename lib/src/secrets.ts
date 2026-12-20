@@ -145,3 +145,75 @@ export function sessionMask(events: EventBus) {
   });
   return result;
 }
+
+export function exactRedactor(values: ReadonlyArray<string>) {
+  const unique = [...new Set(values.filter(Boolean))].sort(
+    (left, right) => right.length - left.length,
+  );
+  const pattern = unique.length
+    ? new RegExp(unique.map((value) => RegExp.escape(value)).join('|'), 'gu')
+    : undefined;
+  const marker = '[REDACTED:EXACT]';
+  const mask = (text: string) =>
+    pattern ? text.replaceAll(pattern, marker) : text;
+
+  function data<T>(value: T): T {
+    if (!pattern) {
+      return value;
+    }
+    const root = { value: structuredClone(value) };
+    const seen = new WeakSet<object>();
+    function visit(item: unknown) {
+      if ((!isRecord(item) && !Array.isArray(item)) || seen.has(item)) {
+        return;
+      }
+      seen.add(item);
+      for (const [key, child] of Object.entries(item)) {
+        if (typeof child === 'string') {
+          const masked = mask(child);
+          if (masked !== child) {
+            Object.defineProperty(item, key, { value: masked });
+          }
+        } else {
+          visit(child);
+        }
+      }
+    }
+    visit(root);
+    return root.value;
+  }
+
+  function stream(emit: (text: string) => void) {
+    let pending = '';
+    function consume(chunk: string, retain: number) {
+      pending += chunk;
+      let end = Math.max(0, pending.length - retain);
+      if (end > 0 && /[\uD800-\uDBFF]/u.test(pending.charAt(end - 1))) {
+        end--;
+      }
+      let output = '';
+      let offset = 0;
+      if (pattern) {
+        for (const match of pending.matchAll(pattern)) {
+          if (match.index >= end) {
+            break;
+          }
+          output += pending.slice(offset, match.index) + marker;
+          offset = match.index + match[0].length;
+        }
+      }
+      end = Math.max(end, offset);
+      output += pending.slice(offset, end);
+      pending = pending.slice(end);
+      if (output) {
+        emit(output);
+      }
+    }
+    return {
+      push: (chunk: string) =>
+        consume(chunk, Math.max(0, (unique[0]?.length ?? 0) - 1)),
+      finish: () => consume('', 0),
+    };
+  }
+  return { mask, data, stream };
+}

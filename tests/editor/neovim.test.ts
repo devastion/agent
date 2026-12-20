@@ -68,9 +68,12 @@ function mockChild() {
   return child as ChildProcess;
 }
 
-test.for([0, 1])(
-  'uses a private temporary snippet and removes it after exit %s',
-  async (status) => {
+test.for([
+  { status: 0, executable: '/nix/store/custom-neovim/bin/nvim' },
+  { status: 1, executable: undefined },
+])(
+  'uses a private temporary snippet and removes it after exit $status',
+  async ({ status, executable }) => {
     const child = mockChild();
     const tui = screen();
     const { promise: path, resolve: spawned } = Promise.withResolvers<string>();
@@ -83,6 +86,8 @@ test.for([0, 1])(
       process.cwd(),
       { code: 'example\n', language: 'ts' },
       () => true,
+      undefined,
+      executable,
     );
     try {
       const file = await path;
@@ -90,7 +95,7 @@ test.for([0, 1])(
       expect((await stat(file)).mode & 0o777).toBe(0o600);
       expect(await readFile(file, 'utf8')).toBe('example\n');
       expect(spawn).toHaveBeenLastCalledWith(
-        'nvim',
+        executable ?? 'nvim',
         [
           '--clean',
           '-n',

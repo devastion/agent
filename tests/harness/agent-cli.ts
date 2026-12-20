@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -15,7 +15,14 @@ export const toolCallId = 'private-tool-call-id';
 export const providerKey = 'private-provider-key';
 export const contextMarker = 'workspace-context-fixture';
 
-export async function localAgent() {
+interface FixtureCall {
+  name: string;
+  input: object;
+}
+
+export async function localAgent(
+  scripted?: (messages: Array<unknown>) => FixtureCall | undefined,
+) {
   const cwd = await mkdtemp(join(tmpdir(), 'agent-cli-test-'));
   const exports: Array<{
     path: string;
@@ -56,19 +63,27 @@ export async function localAgent() {
           childRequests.push({ toolNames, messages: JSON.stringify(messages) });
         }
         const delegate = isRecord(last) && last['role'] === 'user' && !child;
-        const delta = delegate
+        const call = scripted
+          ? scripted(messages)
+          : delegate
+            ? {
+                name: 'subagent',
+                input: { tasks: [{ agent: 'scout', task: childPrompt }] },
+              }
+            : undefined;
+        const delta = call
           ? {
               role: 'assistant',
               tool_calls: [
                 {
                   index: 0,
-                  id: toolCallId,
+                  id: scripted
+                    ? `${toolCallId}-${messages.length}`
+                    : toolCallId,
                   type: 'function',
                   function: {
-                    name: 'subagent',
-                    arguments: JSON.stringify({
-                      tasks: [{ agent: 'scout', task: childPrompt }],
-                    }),
+                    name: call.name,
+                    arguments: JSON.stringify(call.input),
                   },
                 },
               ],
@@ -79,7 +94,7 @@ export async function localAgent() {
             {
               index: 0,
               delta,
-              finish_reason: delegate ? 'tool_calls' : 'stop',
+              finish_reason: call ? 'tool_calls' : 'stop',
             },
           ],
           usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
@@ -144,6 +159,17 @@ export async function localAgent() {
       ),
       PI_OFFLINE: '1',
     };
+    const bin = join(import.meta.dirname, '../../dist/cli.mjs');
+    const baseArgs = [
+      '--agent-dir',
+      profile,
+      '--no-session',
+      '--approve',
+      '--provider',
+      'fixture',
+      '--model',
+      'fixture-model',
+    ];
     return {
       cwd,
       endpoint,
@@ -152,24 +178,23 @@ export async function localAgent() {
       run(flags: Array<string> = [], otel: NodeJS.ProcessEnv = {}) {
         const result = exec(
           process.execPath,
-          [
-            join(import.meta.dirname, '../../dist/cli.mjs'),
-            '--agent-dir',
-            profile,
-            '--no-session',
-            '--approve',
-            '--provider',
-            'fixture',
-            '--model',
-            'fixture-model',
-            ...flags,
-            '-p',
-            prompt,
-          ],
-          { cwd, env: { ...env, ...otel }, timeout: 8000 },
+          [bin, ...baseArgs, ...flags, '-p', prompt],
+          { cwd, env: { ...env, ...otel }, timeout: 15_000 },
         );
         result.child.stdin?.end();
         return result;
+      },
+      rpc(environment: NodeJS.ProcessEnv, launcher?: string) {
+        const flags = [...baseArgs, '--mode', 'rpc'];
+        return spawn(
+          launcher ?? process.execPath,
+          launcher ? flags : [bin, ...flags],
+          {
+            cwd,
+            env: { ...env, ...environment },
+            stdio: 'pipe',
+          },
+        );
       },
       [Symbol.asyncDispose]: close,
     };
