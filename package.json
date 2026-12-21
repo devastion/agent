@@ -29,7 +29,6 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",
-    "@earendil-works/pi-schema": "1.10.0",
     "@earendil-works/pi-tui": "1.10.0",
     "skills": "1.11.0",
     "typebox": "^1.4.10"

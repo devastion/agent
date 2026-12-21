@@ -5,9 +5,13 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
 } from '@devastion/lib';
-import { choose, cleanText, openSkillBrowser } from '@devastion/lib/ui';
+import {
+  cancelOnEscape,
+  choose,
+  cleanText,
+  openSkillBrowser,
+} from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { matchesKey } from '@earendil-works/pi-tui';
 import type { Sandbox } from './sandbox/runtime.ts';
 import { startVerification } from './telemetry/index.ts';
 
@@ -137,13 +141,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
             durationMs: number;
             failure: string;
           }> = [];
-          const off = ctx.ui.onTerminalInput((data) => {
-            if (matchesKey(data, 'escape')) {
-              controller.abort();
-              return { consume: true };
-            }
-            return undefined;
-          });
+          const off = cancelOnEscape(ctx.ui, controller);
           try {
             for (const command of selected) {
               signal.throwIfAborted();

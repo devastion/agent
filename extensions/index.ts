@@ -136,9 +136,6 @@ export function bundledExtensions(
       }),
     );
   }
-  if (config.telemetry?.enable !== false) {
-    extensions.push(telemetry);
-  }
   if (config.tasks?.enable !== false) {
     extensions.push(tasks);
   }
@@ -178,6 +175,9 @@ export function bundledExtensions(
         config.editor?.neovimExecutable,
       ),
     );
+  }
+  if (config.telemetry?.enable !== false) {
+    extensions.push(telemetry);
   }
   return extensions;
 }

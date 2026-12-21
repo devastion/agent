@@ -11,6 +11,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentSession,
+  AgentSessionEvent,
   ExtensionAPI,
   ExtensionContext,
   ExtensionToolContext,
@@ -157,6 +158,7 @@ function harness({
 function stubChildren(
   run: (task: string) => Promise<string>,
   stopReason: 'length' | 'deferred' | 'error' | 'stop' = 'stop',
+  emit?: (send: (event: AgentSessionEvent) => void) => void,
 ) {
   const children: Array<{ dispose: () => void; abort: () => void }> = [];
   create.mockImplementation(async (options) => {
@@ -178,6 +180,7 @@ function stubChildren(
         return vi.fn();
       },
       prompt: async (task: string) => {
+        emit?.((event) => listener?.(event));
         void run(task).then(finished.resolve, finished.reject);
         messages = [
           {
@@ -600,6 +603,44 @@ test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
     });
   },
 );
+
+test('persists nested tool usage under a stable tool-result label', async () => {
+  const app = harness();
+  const usage = {
+    input: 5,
+    output: 2,
+    cacheRead: 1,
+    cacheWrite: 0,
+    totalTokens: 8,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+  stubChildren(
+    async () => 'done',
+    'stop',
+    (emit) =>
+      emit({
+        type: 'message_end',
+        message: {
+          role: 'toolResult',
+          content: [],
+          toolCallId: 'private-tool-call',
+          toolName: 'private-tool-name',
+          timestamp: 0,
+          isError: false,
+          usage,
+        },
+      }),
+  );
+  await app.call({ tasks: [{ agent: 'scout', task: 'inspect' }] });
+  expect(app.appendUsage).toHaveBeenCalledWith({
+    kind: 'subagent',
+    provider: 'test',
+    model: 'tool_result',
+    usage,
+    note: 'tool',
+  });
+  expect(JSON.stringify(app.appendUsage.mock.calls)).not.toContain('private');
+});
 
 test.each([
   ['length', 'truncated'],

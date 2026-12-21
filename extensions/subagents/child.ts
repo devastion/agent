@@ -1,6 +1,11 @@
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { executeChild, projectPath, resolveToolPath } from '@devastion/lib';
+import {
+  executeChild,
+  hasErrorCode,
+  projectPath,
+  resolveToolPath,
+} from '@devastion/lib';
 import type { ChildRequest } from '@devastion/lib';
 import type {
   ExtensionAPI,
@@ -28,9 +33,7 @@ export async function testTarget(cwd: string, path: string) {
         return false;
       }
     } catch (error) {
-      return (
-        error instanceof Error && 'code' in error && error.code === 'ENOENT'
-      );
+      return hasErrorCode(error, 'ENOENT');
     }
   }
   return true;

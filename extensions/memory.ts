@@ -4,12 +4,16 @@ import {
   workspaceRoot,
   redact,
 } from '@devastion/lib';
-import { askUser, queueUserDialog, cleanText } from '@devastion/lib/ui';
+import {
+  askUser,
+  cancelOnEscape,
+  queueUserDialog,
+  cleanText,
+} from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-import { matchesKey } from '@earendil-works/pi-tui';
 
 import { memoryBrowser } from './memory-browser.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
@@ -50,13 +54,7 @@ async function draftMemory(
   }
   const { ui } = context;
   ui.setStatus('memory', 'Drafting memory… (Esc to cancel)');
-  const unsubscribe = ui.onTerminalInput((data) => {
-    if (matchesKey(data, 'escape')) {
-      controller.abort();
-      return { consume: true };
-    }
-    return undefined;
-  });
+  const unsubscribe = cancelOnEscape(ui, controller);
   try {
     const output = await runChild({
       pi,

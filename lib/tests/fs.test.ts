@@ -2,7 +2,16 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import { readTextIfExists } from '@devastion/lib';
+import { hasErrorCode, readTextIfExists } from '@devastion/lib';
+
+describe('hasErrorCode', () => {
+  it('recognizes error-shaped records and rejects other values', () => {
+    expect(hasErrorCode({ code: 'ENOENT' }, 'ENOENT')).toBe(true);
+    expect(hasErrorCode({ code: 'EISDIR' }, 'ENOENT')).toBe(false);
+    expect(hasErrorCode(new Error('missing'), 'ENOENT')).toBe(false);
+    expect(hasErrorCode(null, 'ENOENT')).toBe(false);
+  });
+});
 
 describe('readTextIfExists', () => {
   it('returns the file contents', () => {

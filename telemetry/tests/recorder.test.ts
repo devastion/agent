@@ -47,6 +47,13 @@ test('exports related spans and counts completed operations and model usage', as
     );
     model.finish('error');
     model.finish('success');
+    recorder.recordUsage('main', 'fixture', 'test', {
+      input: 7,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cost: { total: 0.07 },
+    });
     recorder.recordUsage('subagent', 'fixture', 'test', {
       input: 5,
       output: 3,
@@ -110,17 +117,29 @@ test('exports related spans and counts completed operations and model usage', as
       );
     const points = (name: string) =>
       exported.find((metric) => metric.descriptor.name === name)?.dataPoints;
-    expect(points('agent.model.tokens')?.map(({ value }) => value)).toEqual([
-      7, 4, 2, 1,
+    expect(
+      points('agent.model.tokens')?.map(({ attributes, value }) => [
+        attributes['agent.kind'],
+        attributes['agent.token.type'],
+        value,
+      ]),
+    ).toEqual([
+      ['main', 'input', 7],
+      ['subagent', 'input', 7],
+      ['subagent', 'output', 4],
+      ['subagent', 'cache_read', 2],
+      ['subagent', 'cache_write', 1],
     ]);
     expect(
       points('agent.model.cost')?.map(({ attributes, value }) => [
+        attributes['agent.kind'],
         attributes['agent.cost.source'],
         value,
       ]),
     ).toEqual([
-      ['estimate', 0.1],
-      ['provider', 0.2],
+      ['main', 'estimate', 0.07],
+      ['subagent', 'estimate', 0.1],
+      ['subagent', 'provider', 0.2],
     ]);
     expect(
       points('agent.operation.count')?.find(

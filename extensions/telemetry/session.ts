@@ -7,7 +7,15 @@ import type {
   Outcome,
   Recorder,
 } from '@devastion/telemetry';
-import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
+import type {
+  AgentSessionEvent,
+  SessionTreeEvent,
+} from '@earendil-works/pi-coding-agent';
+
+type ToolResult = Extract<
+  Extract<AgentSessionEvent, { type: 'message_end' }>['message'],
+  { role: 'toolResult' }
+>;
 
 export class SessionTelemetry {
   private readonly tools = new Map<string, Operation>();
@@ -19,10 +27,15 @@ export class SessionTelemetry {
   private readonly recorder: Recorder;
   private readonly agent: AgentKind;
   private receivedToken = false;
+  private closing = false;
+  private readonly childRuns = new Set<Promise<void>>();
+  private readonly onFinish: (() => void) | undefined;
+  private finished = false;
 
-  constructor(recorder: Recorder, agent: AgentKind) {
+  constructor(recorder: Recorder, agent: AgentKind, onFinish?: () => void) {
     this.recorder = recorder;
     this.agent = agent;
+    this.onFinish = onFinish;
   }
 
   start(parent?: Operation) {
@@ -57,12 +70,14 @@ export class SessionTelemetry {
     };
   }
 
-  shutdown() {
+  async shutdown() {
+    this.closing = true;
     for (const check of this.checks) {
       check.finish('cancelled');
     }
     this.checks.clear();
     this.finish('cancelled');
+    await Promise.all(this.childRuns);
   }
 
   startCompaction() {
@@ -86,7 +101,18 @@ export class SessionTelemetry {
   }
 
   child(kind: 'subagent' | 'memory', toolCallId?: string, queuedAt?: number) {
-    const child = new SessionTelemetry(this.recorder, kind);
+    if (this.closing) {
+      return undefined;
+    }
+    let settle!: () => void;
+    const done = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    this.childRuns.add(done);
+    const child = new SessionTelemetry(this.recorder, kind, () => {
+      this.childRuns.delete(done);
+      settle();
+    });
     if (queuedAt !== undefined) {
       this.recorder.recordLatency('queue', kind, performance.now() - queuedAt);
     }
@@ -134,10 +160,14 @@ export class SessionTelemetry {
         break;
       case 'message_end': {
         const { message } = event;
+        if (message.role === 'toolResult') {
+          this.toolUsage(message);
+          break;
+        }
         if (message.role !== 'assistant' || this.modelStartedAt === undefined) {
           break;
         }
-        const { provider, model, stopReason, usage } = message;
+        const { provider, model, responseModel, stopReason, usage } = message;
         const outcome = modelOutcome(stopReason);
         const duration = message.durationMs;
         const startedAt =
@@ -156,7 +186,12 @@ export class SessionTelemetry {
             startedAt,
           )
           .finish(outcome);
-        this.recorder.recordUsage(this.agent, provider, model, usage);
+        this.recorder.recordUsage(
+          this.agent,
+          provider,
+          responseModel ?? model,
+          usage,
+        );
         this.lastModelOutcome = outcome;
         this.modelStartedAt = undefined;
         break;
@@ -194,6 +229,28 @@ export class SessionTelemetry {
     }
   }
 
+  branchSummary(entry: SessionTreeEvent['summaryEntry']) {
+    if (entry?.usage) {
+      this.recorder.recordUsage(
+        this.agent,
+        'unknown',
+        'branch_summary',
+        entry.usage,
+      );
+    }
+  }
+
+  private toolUsage(message: ToolResult) {
+    if (message.usage) {
+      this.recorder.recordUsage(
+        this.agent,
+        'unknown',
+        'tool_result',
+        message.usage,
+      );
+    }
+  }
+
   finish(outcome = this.lastModelOutcome) {
     for (const tool of this.tools.values()) {
       tool.finish('cancelled');
@@ -206,5 +263,9 @@ export class SessionTelemetry {
     this.run = undefined;
     this.modelStartedAt = undefined;
     this.lastModelOutcome = 'success';
+    if (!this.finished) {
+      this.finished = true;
+      this.onFinish?.();
+    }
   }
 }

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { installSkills, resolveSource, searchSkills } from 'skills';
 import type { SkillInfo, SkillSource } from 'skills';
-import { isRecord } from './record.ts';
+import { hasErrorCode, isRecord } from './record.ts';
 
 function asRecord(value: unknown) {
   return isRecord(value) ? value : undefined;
@@ -263,7 +263,7 @@ async function entry(path: string) {
   try {
     return await lstat(path);
   } catch (error) {
-    if (asRecord(error)?.['code'] === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return undefined;
     }
     throw error;

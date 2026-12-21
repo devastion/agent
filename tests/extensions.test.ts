@@ -1,11 +1,13 @@
 import { expect, test } from 'vite-plus/test';
 import { bundledExtensions, readExtensionConfig } from '../extensions/index.ts';
 import interviewer from '../extensions/interviewer.ts';
+import telemetry from '../extensions/telemetry/index.ts';
 import skills from '../extensions/skills.ts';
 
 test('registers all bundled extensions by default', () => {
   const extensions = bundledExtensions(readExtensionConfig(undefined));
   expect(extensions).toHaveLength(15);
+  expect(extensions.at(-1)).toBe(telemetry);
   expect(extensions).toContain(interviewer);
   expect(extensions).toContain(skills);
 });

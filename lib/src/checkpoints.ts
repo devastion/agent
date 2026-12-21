@@ -14,7 +14,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { isPathWithin, privatePath } from './path.ts';
-import { isRecord } from './record.ts';
+import { hasErrorCode, isRecord } from './record.ts';
 
 export interface FileSnapshot {
   path: string;
@@ -75,7 +75,7 @@ async function destination(cwd: string, path: string, createParents = false) {
   for (const part of path.split('/')) {
     current = join(current, part);
     let info = await lstat(current).catch((error: unknown) => {
-      if (isRecord(error) && error['code'] === 'ENOENT') {
+      if (hasErrorCode(error, 'ENOENT')) {
         return undefined;
       }
       throw error;
@@ -103,7 +103,7 @@ export async function captureFile(cwd: string, path: string) {
     target,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
   ).catch((error: unknown) => {
-    if (isRecord(error) && error['code'] === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return undefined;
     }
     throw error;

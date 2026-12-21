@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { hasErrorCode } from './record.ts';
 
 export async function readTextIfExists(
   path: string,
@@ -6,7 +7,7 @@ export async function readTextIfExists(
   try {
     return await readFile(path, 'utf8');
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return undefined;
     }
     throw error;

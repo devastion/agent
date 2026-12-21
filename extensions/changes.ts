@@ -14,12 +14,12 @@ import {
   openNeovim,
   openSkillBrowser,
   queueUserDialog,
+  cancelOnEscape,
 } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-import { matchesKey } from '@earendil-works/pi-tui';
 import type { Sandbox } from './sandbox/runtime.ts';
 import { runReview } from './subagents/index.ts';
 
@@ -235,13 +235,11 @@ export default function changes(
               if (run) {
                 const group = file ? [file] : [...selected];
                 const controller = new AbortController();
-                const cancel = ctx.ui.onTerminalInput((data) => {
-                  if (matchesKey(data, 'escape')) {
-                    controller.abort();
-                    return { consume: true };
-                  }
-                  return undefined;
-                });
+                const reviewSignal = AbortSignal.any([
+                  signal,
+                  controller.signal,
+                ]);
+                const cancel = cancelOnEscape(ctx.ui, controller);
                 ctx.ui.setStatus('review', 'Reviewing changes… Esc cancels');
                 try {
                   let prompt =
@@ -253,7 +251,7 @@ export default function changes(
                       await readPatch(
                         item,
                         ctx,
-                        controller.signal,
+                        reviewSignal,
                         sandbox?.shell(ctx),
                       ),
                     );
@@ -266,16 +264,17 @@ export default function changes(
                     prompt +=
                       item.kind + ' ' + mask(item.path) + '\n' + diff + '\n';
                   }
-                  results = mask(
-                    await runReview(
-                      ctx,
-                      prompt,
-                      AbortSignal.any([signal, controller.signal]),
-                    ),
-                  );
+                  results = mask(await runReview(ctx, prompt, reviewSignal));
+                } catch (error) {
+                  if (!reviewSignal.aborted) {
+                    throw error;
+                  }
                 } finally {
                   cancel();
                   ctx.ui.setStatus('review', undefined);
+                }
+                if (reviewSignal.aborted) {
+                  return;
                 }
                 continue;
               }

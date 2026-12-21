@@ -215,9 +215,27 @@ export async function executeChild(
       if (event.type === 'auto_retry_start') {
         sessionRetries(context.sessionManager).child++;
       }
-      if (event.type === 'message_end' && event.message.role === 'assistant') {
-        const { provider, model: id, usage: cost } = event.message;
-        record({ kind, provider, model: id, usage: cost });
+      if (event.type === 'compaction_start' && signal.aborted) {
+        session.abortCompaction();
+      }
+      if (event.type === 'message_end') {
+        const message = event.message;
+        if (
+          (message.role === 'assistant' || message.role === 'toolResult') &&
+          message.usage
+        ) {
+          record({
+            kind,
+            provider:
+              message.role === 'assistant' ? message.provider : model.provider,
+            model:
+              message.role === 'assistant'
+                ? (message.responseModel ?? message.model)
+                : 'tool_result',
+            usage: message.usage,
+            ...(message.role === 'toolResult' ? { note: 'tool' } : null),
+          });
+        }
       }
       if (event.type === 'compaction_end' && event.result?.usage) {
         record({

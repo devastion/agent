@@ -314,6 +314,42 @@ test.each(['truncated', 'deferred', 'cancelled', 'error'] as const)(
   },
 );
 
+test('records nested tool usage from child sessions exactly once', async () => {
+  const app = fixture();
+  await app.emit('session_start');
+  vi.mocked(executeChild).mockImplementationOnce(async (_, __, observe) => {
+    observe({
+      type: 'message_end',
+      message: {
+        role: 'toolResult',
+        content: [],
+        toolCallId: 'private-tool-call',
+        toolName: 'private-tool-name',
+        timestamp: 0,
+        isError: false,
+        usage: tokens,
+      },
+    });
+    return { text: 'done', outcome: 'success', usage: [], durationMs: 12 };
+  });
+  await runChild({
+    pi: app.pi,
+    context: app.context,
+    role: { name: 'scout', tools: [], prompt: '', model: undefined },
+    task: 'inspect',
+    kind: 'subagent',
+    signal: app.controller.signal,
+  });
+  expect(app.recordUsage).toHaveBeenCalledExactlyOnceWith(
+    'subagent',
+    'unknown',
+    'tool_result',
+    tokens,
+  );
+  expect(JSON.stringify(app.recordUsage.mock.calls)).not.toContain('private');
+  await app.emit('session_shutdown');
+});
+
 test('installs the writer restriction before the child checkpoint hook', async () => {
   const app = fixture();
   const checkpoint = vi.fn();

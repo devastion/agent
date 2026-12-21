@@ -18,7 +18,8 @@ test('accounts for model, memory, child and compaction usage and finds slowest t
     role: 'assistant',
     content: [],
     provider: 'local',
-    model: 'test',
+    model: 'requested',
+    responseModel: 'served',
     timestamp: 0,
     api: 'openai-completions',
     stopReason: 'stop',
@@ -49,7 +50,7 @@ test('accounts for model, memory, child and compaction usage and finds slowest t
   expect([...report.breakdown.keys()]).toEqual([
     'memory · local/test',
     'subagent · local/test',
-    'main · local/test',
+    'main · local/served',
     'compaction',
   ]);
   sessionRetries(manager).child++;

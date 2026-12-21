@@ -58,6 +58,7 @@ export default function telemetry(pi: ExtensionAPI) {
   pi.on('session_compact', (event) =>
     session?.compaction('success', event.compactionEntry.usage),
   );
+  pi.on('session_tree', (event) => session?.branchSummary(event.summaryEntry));
   pi.on('session_compact_failed', (event) =>
     session?.compaction(event.aborted ? 'cancelled' : 'error'),
   );
@@ -74,8 +75,8 @@ export default function telemetry(pi: ExtensionAPI) {
     failed = false;
   });
   pi.on('session_shutdown', async (_event, context) => {
+    await session?.shutdown();
     sessions.delete(context.sessionManager);
-    session?.shutdown();
     session = undefined;
     await runtime?.close();
     runtime = undefined;

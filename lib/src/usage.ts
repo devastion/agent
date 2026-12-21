@@ -47,7 +47,7 @@ export function usageSummary(entries: ReadonlyArray<SessionEntry>) {
       entry.type === 'usage'
         ? `${entry.kind} · ${entry.provider}/${entry.model}`
         : message?.role === 'assistant'
-          ? `main · ${message.provider}/${message.model}`
+          ? `main · ${message.provider}/${message.responseModel ?? message.model}`
           : message?.role === 'toolResult'
             ? `tool · ${message.toolName}`
             : entry.type;
