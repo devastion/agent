@@ -21,6 +21,32 @@ Home Manager:
 
 The flake also exports `packages.<system>.agent` and `overlays.default`. The Nix package puts `git`, `ripgrep`, and `fd` on the agent's `PATH`.
 
+### Configure the Agent profile in Home Manager
+
+`programs.agent.configDir` defaults to `~/.agents/agent`. Setting a custom directory also exports `AGENT_CODING_AGENT_DIR` in your session.
+
+```nix
+programs.agent = {
+  enable = true;
+  configDir = "${config.xdg.configHome}/agent";
+  settings.theme = "dark";
+  mutableSettings = true;
+  keybindings."tui.editor.cursorUp" = [ "up" "ctrl+p" ];
+  models.providers.ollama = {
+    baseUrl = "http://localhost:11434/v1";
+    api = "openai-completions";
+    models = [ { id = "llama3.1:8b"; } ];
+  };
+  context = ./AGENTS.md;
+  appendSystem = "Run the project's checks after editing code.";
+  extraPackages = [ pkgs.bun ];
+};
+```
+
+Home Manager writes `settings.json`, `keybindings.json`, and `models.json` in the profile directory. Both `context` and `appendSystem` accept inline text or a file path and install as `AGENTS.md` and `APPEND_SYSTEM.md`. Set `package = null` to manage the profile for a separately installed Agent. With a managed package, `extraPackages` adds tools to Agent’s `PATH`.
+
+Settings are read-only by default. With `mutableSettings = true`, activation merges declared values into a writable file and preserves settings added in Agent. Declared packages replace matching entries by source and a declared `enabledModels` list replaces the whole list. This mode uses Home Manager’s `pi-coding-agent.mutableSettings` merge filter. Reference environment variables for provider credentials because Nix stores declared configuration in the store.
+
 ### Configure bundled extensions in Nix
 
 Use `override` on the flake package or on `pkgs.agent` if you use the overlay.

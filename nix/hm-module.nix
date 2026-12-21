@@ -3,6 +3,7 @@ self:
   config,
   lib,
   pkgs,
+  modulesPath,
   ...
 }:
 let
@@ -13,7 +14,7 @@ let
   ) extensionOptions;
 
   package =
-    if cfg.extensions == defaults then
+    if cfg.package == null || cfg.extensions == defaults then
       cfg.package
     else if cfg.package ? override && lib.isFunction cfg.package.override then
       cfg.package.override { inherit (cfg) extensions; }
@@ -32,24 +33,81 @@ let
     builtins.toJSON (builtins.removeAttrs sandbox [ "enable" ])
   );
 
-  sandboxedPackage = pkgs.symlinkJoin {
-    name = "agent-sandboxed";
-    paths = [ package ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram "$out/bin/agent" --set AGENT_SANDBOX_POLICY ${lib.escapeShellArg (toString policy)}
-    '';
-  };
+  defaultConfigDir = "${config.home.homeDirectory}/.agents/agent";
+  jsonFormat = pkgs.formats.json { };
+  jsonOption =
+    description:
+    mkOption {
+      inherit (jsonFormat) type;
+      inherit description;
+      default = { };
+    };
+  instructionOption =
+    filename:
+    mkOption {
+      type = types.either types.lines types.path;
+      default = "";
+      description = "Inline instructions or a file to install as ${filename} in the Agent configuration directory.";
+    };
+  instructionFile =
+    filename: value:
+    lib.mkIf (value != "") {
+      "${cfg.configDir}/${filename}" =
+        if lib.hm.strings.isPathLike value then { source = value; } else { text = value; };
+    };
+
+  wrapperArgs =
+    lib.optionals sandbox.enable [
+      "--set"
+      "AGENT_SANDBOX_POLICY"
+      (toString policy)
+    ]
+    ++ lib.optionals (cfg.extraPackages != [ ]) [
+      "--suffix"
+      "PATH"
+      ":"
+      (lib.makeBinPath cfg.extraPackages)
+    ];
+  installedPackage =
+    if wrapperArgs == [ ] then
+      package
+    else
+      pkgs.symlinkJoin {
+        name = "agent-wrapped";
+        paths = [ package ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        postBuild = ''
+          wrapProgram "$out/bin/agent" ${lib.escapeShellArgs wrapperArgs}
+        '';
+      };
 in
 {
   options.programs.agent = {
     enable = lib.mkEnableOption "agent, the personal coding agent CLI";
 
     package = lib.mkOption {
-      type = lib.types.package;
+      type = types.nullOr types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.agent;
       defaultText = lib.literalExpression "self.packages.\${system}.agent";
-      description = "The agent package to install.";
+      description = "The Agent package to install, or null to manage configuration only.";
+    };
+
+    configDir = mkOption {
+      type = types.str;
+      default = defaultConfigDir;
+      defaultText = lib.literalExpression ''"''${config.home.homeDirectory}/.agents/agent"'';
+      description = "Agent profile directory. A custom value sets AGENT_CODING_AGENT_DIR for the session.";
+    };
+    settings = jsonOption "Settings written to settings.json.";
+    mutableSettings = lib.mkEnableOption "merging declared settings into a writable settings.json at activation";
+    keybindings = jsonOption "Keybindings written to keybindings.json.";
+    models = jsonOption "Model providers written to models.json.";
+    context = instructionOption "AGENTS.md";
+    appendSystem = instructionOption "APPEND_SYSTEM.md";
+    extraPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      description = "Tools added to the Agent executable's PATH.";
     };
 
     extensions = extensionOptions;
@@ -111,7 +169,42 @@ in
       ];
     })
     (lib.mkIf cfg.enable {
-      home.packages = [ (if sandbox.enable then sandboxedPackage else package) ];
+      home.packages = lib.optional (cfg.package != null) installedPackage;
+      home.sessionVariables = lib.mkIf (cfg.configDir != defaultConfigDir) {
+        AGENT_CODING_AGENT_DIR = cfg.configDir;
+      };
+      home.file = lib.mkMerge [
+        (lib.mkIf (!cfg.mutableSettings && cfg.settings != { }) {
+          "${cfg.configDir}/settings.json".source = jsonFormat.generate "agent-settings.json" cfg.settings;
+        })
+        (lib.mkIf (cfg.keybindings != { }) {
+          "${cfg.configDir}/keybindings.json".source =
+            jsonFormat.generate "agent-keybindings.json" cfg.keybindings;
+        })
+        (lib.mkIf (cfg.models != { }) {
+          "${cfg.configDir}/models.json".source = jsonFormat.generate "agent-models.json" cfg.models;
+        })
+        (instructionFile "AGENTS.md" cfg.context)
+        (instructionFile "APPEND_SYSTEM.md" cfg.appendSystem)
+      ];
+      home.activation.agentMutableSettings = lib.mkIf (cfg.mutableSettings && cfg.settings != { }) (
+        lib.hm.dag.entryAfter [ "linkGeneration" ] (
+          lib.hm.generators.mkImpureConfigMerger {
+            inherit pkgs;
+            format = "json";
+            empty = "{}";
+            mode = "600";
+            path = "${cfg.configDir}/settings.json";
+            staticSettings = jsonFormat.generate "agent-settings.json" cfg.settings;
+            # Use the same package identity and precedence rules as Home Manager's Pi module.
+            jqOperation = ''
+              ${builtins.toJSON config.home.homeDirectory} as $homeDirectory
+              | ${builtins.toJSON cfg.configDir} as $configDir
+              | ${builtins.readFile (modulesPath + "/programs/pi-coding-agent-settings-filter.jq")}
+            '';
+          }
+        )
+      );
     })
   ];
 }
