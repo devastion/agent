@@ -8,7 +8,10 @@ import { isRecord } from '@devastion/lib';
 import { expect, test } from 'vite-plus/test';
 
 const exec = promisify(execFile);
-const library = new URL('../src/stash.ts', import.meta.url).href;
+const library = new URL(
+  '../../extensions/editor/prompt-actions.ts',
+  import.meta.url,
+).href;
 
 test('separate CLI processes can add and consume drafts without losing updates', async () => {
   const home = await mkdtemp(join(tmpdir(), 'agent-stash-test-'));
