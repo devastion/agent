@@ -11,6 +11,7 @@ import {
 import {
   cleanText,
   displayLabel,
+  openNeovim,
   openSkillBrowser,
   queueUserDialog,
 } from '@devastion/lib/ui';
@@ -19,7 +20,6 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { matchesKey } from '@earendil-works/pi-tui';
-import { openNeovim } from './editor/neovim.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
 import { runReview } from './subagents/index.ts';
 

@@ -4,7 +4,7 @@ import type { Token, Tokens } from '@earendil-works/pi-tui';
 import type { Span } from './text.ts';
 import type { Anchor, Block } from './transcript.ts';
 
-export type FileRef = { path: string; line: number };
+type FileRef = { path: string; line: number };
 export type Cell = Span & {
   block: Block;
   text: string;

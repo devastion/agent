@@ -12,15 +12,14 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { TuiMainScreen } from '@earendil-works/pi-tui';
 import { expect, test, vi } from 'vite-plus/test';
-import { openNeovim } from '../../extensions/editor/neovim.ts';
-import { terminal } from '../harness/vim.ts';
+import { openNeovim } from '@devastion/lib/ui';
+import { createTui } from './harness.ts';
 
 vi.mock(import('node:child_process'), { spy: true });
 
 function screen() {
-  const tui = new TuiMainScreen(terminal);
+  const tui = createTui(24);
   tui.start = vi.fn();
   tui.stop = vi.fn();
   tui.requestRender = vi.fn();

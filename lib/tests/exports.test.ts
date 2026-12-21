@@ -34,6 +34,8 @@ describe('@devastion/lib exports', () => {
     expect(ui).toHaveProperty('overlay');
     expect(ui).toHaveProperty('samples');
     expect(ui).toHaveProperty('createPreview');
+    expect(ui).toHaveProperty('openNeovim');
     expect(shared).not.toHaveProperty('createPreview');
+    expect(shared).not.toHaveProperty('openNeovim');
   });
 });

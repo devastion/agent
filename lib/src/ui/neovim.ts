@@ -5,15 +5,12 @@ import { join } from 'node:path';
 
 import type { TUI } from '@earendil-works/pi-tui';
 
-import {
-  isPathWithin,
-  privatePath,
-  redactionMarker,
-  resolveToolPath,
-} from '@devastion/lib';
-import type { FileRef } from './cells.ts';
+import { isPathWithin, privatePath, resolveToolPath } from '../path.ts';
+import { redactionMarker } from '../secrets.ts';
 
-export type EditorTarget = FileRef | { code: string; language: string };
+export type EditorTarget =
+  | { path: string; line: number }
+  | { code: string; language: string };
 
 export async function openNeovim(
   tui: TUI,

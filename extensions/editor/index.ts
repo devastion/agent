@@ -12,6 +12,8 @@ import {
   redactionMarker,
   sessionMask,
 } from '@devastion/lib';
+import { openNeovim } from '@devastion/lib/ui';
+import type { EditorTarget } from '@devastion/lib/ui';
 import { ActionMenu } from './action-menu.ts';
 import { actionsFor } from './actions.ts';
 import { attach } from './adapter.ts';
@@ -25,8 +27,6 @@ import { Registers } from './keys.ts';
 import type { Register } from './keys.ts';
 import { installLiveCells } from './live-cells.ts';
 import { installLiveTranscript } from './live-transcript.ts';
-import { openNeovim } from './neovim.ts';
-import type { EditorTarget } from './neovim.ts';
 import { putLimit } from './operations.ts';
 import { allowsInsertion, canScroll, promptActions } from './prompt-actions.ts';
 import { connectPrompt } from './prompt.ts';
