@@ -24,6 +24,7 @@ export async function localAgent(
   scripted?: (
     messages: Array<unknown>,
   ) => FixtureCall | Array<FixtureCall> | 'overflow' | 'length' | undefined,
+  options: { prompt?: string; role?: string; roleName?: string } = {},
 ) {
   const cwd = await mkdtemp(join(tmpdir(), 'agent-cli-test-'));
   const exports: Array<{
@@ -32,6 +33,7 @@ export async function localAgent(
     contentType: string | undefined;
     body: Buffer;
   }> = [];
+  const requestOrder: Array<'child' | 'parent'> = [];
   const childRequests: Array<{
     toolNames: Array<string>;
     messages: string;
@@ -51,12 +53,19 @@ export async function localAgent(
         }
         const messages: Array<unknown> = payload['messages'];
         const last = messages.at(-1);
-        const child = messages.some(
-          (message) =>
-            isRecord(message) &&
-            message['role'] === 'user' &&
-            JSON.stringify(message['content'])?.includes(childPrompt) === true,
+        const lastUser = messages.findLast(
+          (message) => isRecord(message) && message['role'] === 'user',
         );
+        const lastUserText = isRecord(lastUser)
+          ? (JSON.stringify(lastUser['content']) ?? '')
+          : '';
+        const child =
+          lastUserText.includes(childPrompt) ||
+          lastUserText.includes('Locate the definition of') ||
+          lastUserText.includes(
+            'for correctness, regressions and missing tests.',
+          );
+        requestOrder.push(child ? 'child' : 'parent');
         if (child) {
           const tools: Array<unknown> = Array.isArray(payload['tools'])
             ? payload['tools']
@@ -158,9 +167,11 @@ export async function localAgent(
     const profile = join(cwd, 'profile');
     await mkdir(join(profile, 'agents'), { recursive: true });
     await writeFile(join(cwd, 'AGENTS.md'), contextMarker);
+    const roleName = options.roleName ?? 'scout';
     await writeFile(
-      join(profile, 'agents', 'scout.md'),
-      '---\nname: scout\ndescription: Fixture role\ntools: [read, bash]\n---\nRespond to the task.\n',
+      join(profile, 'agents', `${roleName}.md`),
+      options.role ??
+        `---\nname: ${roleName}\ndescription: Fixture role\ntools: [read, bash]\n---\nRespond to the task.\n`,
     );
     await writeFile(
       join(profile, 'models.json'),
@@ -199,10 +210,11 @@ export async function localAgent(
       endpoint,
       exports,
       childRequests,
+      requestOrder,
       run(flags: Array<string> = [], otel: NodeJS.ProcessEnv = {}) {
         const result = exec(
           process.execPath,
-          [bin, ...baseArgs, ...flags, '-p', prompt],
+          [bin, ...baseArgs, ...flags, '-p', options.prompt ?? prompt],
           { cwd, env: { ...env, ...otel }, timeout: 15_000 },
         );
         result.child.stdin?.end();

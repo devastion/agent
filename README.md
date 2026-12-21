@@ -92,25 +92,29 @@ In Home Manager, use the same options under `programs.agent.extensions`.
 
 If you set a custom `programs.agent.package` and change any extension option from its default, the package must accept `override { extensions = …; }`.
 
-| Option under `extensions`                                       | Default | Behavior                                                                                                                   |
-| --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `editor.enable`                                                 | `true`  | Load the Vim prompt and transcript editor.                                                                                 |
-| `editor.neovimPackage`                                          | `null`  | Use `nvim` from `PATH`, or use `bin/nvim` from the selected package.                                                       |
-| `interviewer.enable`                                            | `true`  | Register the `ask_user` tool.                                                                                              |
-| `memory.enable`                                                 | `true`  | Register the `/memory` command.                                                                                            |
-| `memory.databasePath`                                           | `null`  | Set an absolute runtime path for the SQLite memory database.                                                               |
-| `skills.groups`                                                 | `[]`    | Load [bundled skill groups](#bundled-skills).                                                                              |
-| `skills.include`                                                | `[]`    | Load additional bundled skills by name.                                                                                    |
-| `skills.exclude`                                                | `[]`    | Remove named skills from the bundled selection.                                                                            |
-| `skills.enable`                                                 | `true`  | Register the `/skill` installer.                                                                                           |
-| `subagents.enable`                                              | `true`  | Register the `subagent` tool.                                                                                              |
-| `subagents.rolesDir`                                            | `null`  | Use Markdown roles from this Nix path in place of the shipped roles.                                                       |
-| `subagents.taskLimit`                                           | `8`     | Limit the number of tasks per batch.                                                                                       |
-| `subagents.parallelLimit`                                       | `4`     | Limit how many read-only tasks run at once. If any role can write, the batch runs one task at a time.                      |
-| `telemetry.enable`                                              | `true`  | Load the telemetry extension. Export requires an endpoint.                                                                 |
-| `telemetry.serviceName`                                         | `null`  | Set a default for `OTEL_SERVICE_NAME`.                                                                                     |
-| `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`  | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
-| `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`  | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
+| Option under `extensions`                                       | Default    | Behavior                                                                                                                   |
+| --------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `editor.enable`                                                 | `true`     | Load the Vim prompt and transcript editor.                                                                                 |
+| `editor.neovimPackage`                                          | `null`     | Use `nvim` from `PATH`, or use `bin/nvim` from the selected package.                                                       |
+| `interviewer.enable`                                            | `true`     | Register the `ask_user` tool.                                                                                              |
+| `memory.enable`                                                 | `true`     | Register the `/memory` command.                                                                                            |
+| `memory.databasePath`                                           | `null`     | Set an absolute runtime path for the SQLite memory database.                                                               |
+| `skills.groups`                                                 | `[]`       | Load [bundled skill groups](#bundled-skills).                                                                              |
+| `skills.include`                                                | `[]`       | Load additional bundled skills by name.                                                                                    |
+| `skills.exclude`                                                | `[]`       | Remove named skills from the bundled selection.                                                                            |
+| `skills.enable`                                                 | `true`     | Register the `/skill` installer.                                                                                           |
+| `subagents.enable`                                              | `true`     | Register the `subagent` tool.                                                                                              |
+| `subagents.rolesDir`                                            | `null`     | Use Markdown roles from this Nix path in place of the shipped roles.                                                       |
+| `subagents.taskLimit`                                           | `8`        | Limit the number of tasks per batch.                                                                                       |
+| `subagents.parallelLimit`                                       | `4`        | Limit how many read-only tasks run at once. If any role can write, the batch runs one task at a time.                      |
+| `subagents.routing.enable`                                      | `false`    | Enable deterministic automatic routing and parent delegation guidance.                                                     |
+| `subagents.routing.trace`                                       | `scout`    | Role for exact symbol-investigation requests, or `null` to disable.                                                        |
+| `subagents.routing.review`                                      | `reviewer` | Role for exact file-review requests, or `null` to disable.                                                                 |
+| `subagents.routing.timeoutMs`                                   | `60000`    | Cancel automatic children after this many milliseconds (1,000–300,000).                                                    |
+| `telemetry.enable`                                              | `true`     | Load the telemetry extension. Export requires an endpoint.                                                                 |
+| `telemetry.serviceName`                                         | `null`     | Set a default for `OTEL_SERVICE_NAME`.                                                                                     |
+| `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`     | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
+| `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`     | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
 
 The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options.
 
@@ -332,6 +336,33 @@ Put project roles in `.agents/agents/`. These override legacy `.pi/agents/` role
 If you specify `--tools`, a child can use only the selected tools that its role permits. `--exclude-tools` also applies to children.
 
 Each child uses a fresh conversation in the current workspace. The parent waits for the batch, which can run up to four read-only tasks at a time by default. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Enable the macOS sandbox to isolate the filesystem access of child tools.
+
+#### Automatic routing
+
+Automatic routing is disabled by default. Enable it under `programs.agent.extensions.subagents.routing` in Home Manager, or in the `subagents.routing` object in `AGENT_BUNDLED_EXTENSIONS`:
+
+```json
+{
+  "subagents": {
+    "routing": {
+      "enable": true,
+      "trace": "scout",
+      "review": "reviewer",
+      "timeoutMs": 60000
+    }
+  }
+}
+```
+
+The first version recognizes only the exact requests `Trace <symbol>`, `Where is <symbol> defined?`, and `Review <relative-file-path>`. It starts at most one read-only specialist for an explicitly trusted workspace, then gives the parent bounded, redacted evidence to verify. The parent retains responsibility for the answer. Automatic routing requires the `subagent` tool to be active and skips unavailable, writable, or model-overriding roles. `trace` and `review` can each be set to `null` to disable that route.
+
+When enabled, prompt guidance also helps the parent decide whether independent subagent investigation, analysis or review would benefit other requests. This model-directed delegation is separate from the deterministic patterns above and does not add a classifier request. Both routes can add child latency and model usage. A failed, incomplete or timed-out automatic child is ignored and the parent continues with its original request. Explicit instructions not to delegate are respected by the parent.
+
+To disable automatic routing:
+
+```nix
+programs.agent.extensions.subagents.routing.enable = false;
+```
 
 ### Telemetry
 

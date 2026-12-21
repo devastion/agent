@@ -29,6 +29,7 @@ let
     };
 
   positiveSafeInteger = types.ints.between 1 9007199254740991;
+  routingRole = types.nullOr (types.strMatching "[A-Za-z0-9_-]+");
 
   otlpOptions = {
     endpoint = optional types.str "Default OTLP endpoint.";
@@ -89,6 +90,28 @@ in
       type = positiveSafeInteger;
       default = 4;
       description = "Maximum number of concurrent tasks in a read-only subagent batch.";
+    };
+    routing = {
+      enable = mkOption {
+        type = types.bool;
+        default = false;
+        description = "Enable automatic subagent routing.";
+      };
+      trace = mkOption {
+        type = routingRole;
+        default = "scout";
+        description = "Role for symbol investigation, or null to disable.";
+      };
+      review = mkOption {
+        type = routingRole;
+        default = "reviewer";
+        description = "Role for file reviews, or null to disable.";
+      };
+      timeoutMs = mkOption {
+        type = types.ints.between 1000 300000;
+        default = 60000;
+        description = "Automatic child cancellation deadline in milliseconds.";
+      };
     };
   };
 

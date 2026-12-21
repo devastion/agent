@@ -56,6 +56,79 @@ test.each([true, false])(
   20_000,
 );
 
+test('automatically routes trusted trace requests before the parent response', async () => {
+  await using agent = await localAgent(() => undefined, {
+    prompt: 'Trace resolveModel',
+    role: '---\nname: scout\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
+  });
+  const result = await agent.run([], {
+    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+      subagents: { routing: { enable: true } },
+    }),
+  });
+  expect(result.stdout.trim()).toBe(reply);
+  expect(agent.requestOrder).toEqual(['child', 'parent']);
+  expect(agent.childRequests).toHaveLength(1);
+  expect(agent.childRequests[0]?.messages).toContain(
+    'Locate the definition of resolveModel',
+  );
+  expect(agent.childRequests[0]?.toolNames).toEqual(['read']);
+});
+
+test.each([true, false])(
+  'delivers review evidence to the parent only when routing is enabled (%s)',
+  async (enable) => {
+    const requests: Array<string> = [];
+    await using agent = await localAgent(
+      (messages) => {
+        requests.push(JSON.stringify(messages));
+        return undefined;
+      },
+      { prompt: 'Review example.ts' },
+    );
+    writeFileSync(join(agent.cwd, 'example.ts'), 'export {};');
+    const result = await agent.run([], {
+      AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+        subagents: { routing: { enable } },
+      }),
+    });
+    expect(result.stdout.trim()).toBe(reply);
+    expect(agent.requestOrder).toEqual(
+      enable ? ['child', 'parent'] : ['parent'],
+    );
+    const parent = requests.at(-1);
+    expect(parent).toContain('Review example.ts');
+    if (enable) {
+      expect(parent).toContain('Independent subagent evidence for review');
+      expect(parent).toContain(reply);
+    } else {
+      expect(parent).not.toContain(reply);
+    }
+  },
+);
+
+test('supports a configured automatic role and disabled routing', async () => {
+  await using agent = await localAgent(() => undefined, {
+    prompt: 'Trace resolveModel',
+    roleName: 'navigator',
+    role: '---\nname: navigator\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
+  });
+  const routed = await agent.run([], {
+    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+      subagents: { routing: { enable: true, trace: 'navigator' } },
+    }),
+  });
+  expect(routed.stdout.trim()).toBe(reply);
+  expect(agent.childRequests).toHaveLength(1);
+  const parentOnly = await agent.run([], {
+    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+      subagents: { routing: { enable: false } },
+    }),
+  });
+  expect(agent.requestOrder).toEqual(['child', 'parent', 'parent']);
+  expect(parentOnly.stdout.trim()).toBe(reply);
+});
+
 test('the delegated model request honors the parent CLI restrictions', async () => {
   await using agent = await localAgent();
   const baseline = await agent.run();

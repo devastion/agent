@@ -22,6 +22,13 @@ import { testTarget } from '../../extensions/subagents/child.ts';
 import { discoverRoles } from '../../extensions/subagents/roles.ts';
 import subagents, { runReview } from '../../extensions/subagents/index.ts';
 
+const tracePrompt = 'Trace resolveModel';
+const traceMessage = {
+  role: 'user',
+  content: [{ type: 'text', text: tracePrompt }],
+  timestamp: 1,
+};
+
 vi.mock(import('@earendil-works/pi-coding-agent'), { spy: true });
 
 let root: string;
@@ -69,16 +76,20 @@ function harness({
   trustEvent = false,
   blockImages = false,
   options,
+  activeTools = ['read', 'grep', 'find', 'ls', 'subagent'],
 }: {
   trusted?: boolean;
   trustEvent?: boolean;
   blockImages?: boolean;
   options?: Parameters<typeof subagents>[2];
+  activeTools?: Array<string>;
 } = {}) {
   let tool: ToolDefinition | undefined;
-  let shutdown: (() => void) | undefined;
-  const starts: Array<(event: object, context: ExtensionContext) => void> = [];
-  let decide: (() => void) | undefined;
+  type Handler = (
+    event: object,
+    context: ExtensionContext,
+  ) => object | void | Promise<object | void>;
+  const handlers = new Map<string, Array<Handler>>();
   const appendUsage = vi.fn();
   const api = {
     appendUsage: (record: unknown) => {
@@ -96,22 +107,16 @@ function harness({
         },
       },
     ],
-    on: (
-      name: string,
-      handler: (event: object, context: ExtensionContext) => void,
-    ) => {
-      if (name === 'session_shutdown') {
-        shutdown = () => handler({}, context);
-      } else if (name === 'session_start') {
-        starts.push(handler);
-      } else if (name === 'project_trust') {
-        decide = () => handler({}, context);
-      }
+    on: (name: string, handler: Handler) => {
+      const registered = handlers.get(name) ?? [];
+      registered.push(handler);
+      handlers.set(name, registered);
     },
     getSettings: () => ({ images: { blockImages } }),
     registerTool: (value: ToolDefinition) => {
       tool = value;
     },
+    getActiveTools: () => activeTools,
   };
   const registry = new ModelRegistry(runtime);
   vi.spyOn(registry, 'find').mockImplementation((provider, id) =>
@@ -129,30 +134,65 @@ function harness({
     thinkingLevel: 'high',
     isProjectTrusted: () => trusted,
     modelRegistry: registry,
+    mode: 'print',
+    hasUI: false,
+    isIdle: () => true,
+    signal: new AbortController().signal,
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the context methods used by delegation.
   const context = stub as ExtensionToolContext;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the registration methods used by the extension.
   subagents(api as ExtensionAPI, undefined, options);
-  if (!tool || !shutdown || !starts.length || !decide) {
+  if (!tool) {
     throw new Error('Subagent tool registration failed.');
   }
+  function emit(
+    name: string,
+    event: object = {},
+    ctx: ExtensionContext = context,
+  ) {
+    const registered = handlers.get(name);
+    if (!registered) {
+      throw new Error(`Missing ${name} handler`);
+    }
+    let result: unknown;
+    for (const handler of registered) {
+      result = handler(event, ctx);
+    }
+    return result;
+  }
   if (trustEvent) {
-    decide();
+    emit('project_trust');
   }
-  for (const start of starts) {
-    start({}, context);
-  }
+  emit('session_start');
   const registered = tool;
   const updates = vi.fn();
+  function arm(prompt = tracePrompt) {
+    emit('input', { text: prompt, source: 'interactive' });
+    emit('before_agent_start', { messageType: 'user', prompt });
+  }
+  function transform(
+    messages: Array<object> = [traceMessage],
+    signal = new AbortController().signal,
+  ) {
+    return emit('context', { messages }, { ...context, signal });
+  }
   return {
-    shutdown,
+    shutdown: () => emit('session_shutdown'),
     context,
     appendUsage,
     updates,
+    emit,
+    arm,
+    transform,
+    isTrusted: () => trusted,
     parameters: registered.parameters,
     call: (args: object, signal?: AbortSignal) =>
       registered.execute('test', args, signal, updates, context),
+    route: async (signal?: AbortSignal) => {
+      arm();
+      return transform([traceMessage], signal);
+    },
   };
 }
 
@@ -231,6 +271,215 @@ function stubChildren(
   });
   return children;
 }
+
+test.each([
+  { trusted: false, trustEvent: false },
+  { trusted: true, trustEvent: false },
+  { trusted: false, trustEvent: true },
+])(
+  'does not automatically delegate without explicit workspace trust: %o',
+  async (trust) => {
+    const app = harness({ ...trust, options: { routing: { enable: true } } });
+    stubChildren(async () => 'unexpected');
+    expect(await app.route()).toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+  },
+);
+
+test('adds successful read-only route evidence only to the initial request context', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(
+    async (task) =>
+      `Found resolveModel at extensions/roles.ts:42\nTask: ${task}`,
+  );
+  const result = await app.route();
+  expect(
+    await app.transform([{ ...traceMessage, timestamp: 2 }]),
+  ).toBeUndefined();
+  expect(result).toMatchObject({
+    messages: expect.arrayContaining([
+      expect.objectContaining({
+        role: 'custom',
+        customType: 'agent-routing-evidence',
+      }),
+    ]),
+  });
+  expect(create).toHaveBeenCalledOnce();
+  expect(create.mock.calls[0]?.[0]).toMatchObject({
+    tools: ['read', 'grep', 'find', 'ls'],
+    model: { id: parentModel.id },
+  });
+  expect(create.mock.calls[0]?.[0]?.tools).not.toContain('subagent');
+});
+
+test('keeps parent context unchanged when an automatic child fails or is incomplete', async () => {
+  const failure = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => {
+    throw new Error('child failed');
+  });
+  expect(await failure.route()).toBeUndefined();
+
+  const deferred = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => 'partial response', 'deferred');
+  expect(await deferred.route()).toBeUndefined();
+});
+
+test('does not execute automatic work after parent cancellation', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  const controller = new AbortController();
+  controller.abort();
+  await expect(app.route(controller.signal)).resolves.toBeUndefined();
+  expect(create).not.toHaveBeenCalled();
+});
+
+test('reuses evidence once for repeated context and clears it after settlement', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => 'Definition located');
+  const first = await app.route();
+  expect(first).toMatchObject({
+    messages: expect.arrayContaining([
+      expect.objectContaining({ customType: 'agent-routing-evidence' }),
+    ]),
+  });
+  expect(await app.transform(structuredClone([traceMessage]))).toEqual(first);
+  expect(
+    await app.transform([{ ...traceMessage, timestamp: 2 }]),
+  ).toBeUndefined();
+  app.emit('agent_settled');
+  expect(await app.transform()).toBeUndefined();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test('drops oversized automatic evidence', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => 'x'.repeat(16_385));
+  expect(await app.route()).toBeUndefined();
+  expect(await app.transform()).toBeUndefined();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test('busy RPC input cannot disarm the accepted request', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => 'Definition located');
+  app.arm();
+  app.emit(
+    'input',
+    { text: 'Trace another', source: 'rpc' },
+    { ...app.context, isIdle: () => false },
+  );
+  expect(await app.transform()).toBeDefined();
+  expect(create).toHaveBeenCalledOnce();
+});
+
+test('rechecks workspace trust before automatic dispatch', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  stubChildren(async () => 'unexpected');
+  app.arm();
+  expect(app.isTrusted()).toBe(true);
+  vi.spyOn(app.context, 'isProjectTrusted').mockReturnValue(false);
+  expect(await app.transform()).toBeUndefined();
+  expect(create).not.toHaveBeenCalled();
+});
+
+test('shutdown aborts and disposes an active automatic child', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true } },
+  });
+  const started = Promise.withResolvers<void>();
+  const blocked = Promise.withResolvers<string>();
+  const children = stubChildren(() => {
+    started.resolve();
+    return blocked.promise;
+  });
+  const pending = app.route();
+  await started.promise;
+  app.shutdown();
+  expect(await pending).toBeUndefined();
+  expect(children[0]?.abort).toHaveBeenCalledOnce();
+  expect(children[0]?.dispose).toHaveBeenCalledOnce();
+});
+
+test('routing timeout releases the parent while child initialization is pending', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { routing: { enable: true, timeoutMs: 1000 } },
+  });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const children = stubChildren(async () => 'late result');
+  const createSession = create.getMockImplementation();
+  if (!createSession) {
+    throw new Error('Child session mock is not installed.');
+  }
+  create.mockImplementationOnce(async (options) => {
+    entered.resolve();
+    await release.promise;
+    return createSession(options);
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const settled = vi.fn();
+    const pending = app.route().then(settled);
+    await entered.promise;
+    await vi.advanceTimersByTimeAsync(999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toHaveBeenCalledWith(undefined);
+    release.resolve();
+    await pending;
+    await vi.waitFor(() => expect(children[0]?.dispose).toHaveBeenCalledOnce());
+    expect(await app.transform()).toBeUndefined();
+  } finally {
+    release.resolve();
+    vi.useRealTimers();
+  }
+});
+
+test('does not automatically delegate with an inactive parent subagent tool', async () => {
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    activeTools: ['read'],
+    options: { routing: { enable: true } },
+  });
+  await app.route();
+  expect(create).not.toHaveBeenCalled();
+});
 
 test('lists the shipped roles in an empty profile without a model request', async () => {
   const result = await harness().call({});

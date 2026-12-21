@@ -62,6 +62,43 @@ test.each(['taskLimit', 'parallelLimit'])(
   },
 );
 
+test.each([
+  {},
+  { enable: true },
+  { trace: 'custom_1', review: 'docs-reviewer', timeoutMs: 1000 },
+  { trace: null, review: null, timeoutMs: 300_000 },
+])(
+  'preserves routing settings without registering another extension: %o',
+  (routing) => {
+    const config = readExtensionConfig(
+      JSON.stringify({ subagents: { routing } }),
+    );
+    expect(config.subagents?.routing).toEqual(routing);
+    expect(bundledExtensions(config)).toHaveLength(15);
+    expect(
+      bundledExtensions({ subagents: { enable: false, routing } }),
+    ).toHaveLength(14);
+  },
+);
+
+test.each([
+  null,
+  { enable: 'true' },
+  { trace: '' },
+  { trace: '../scout' },
+  { review: 'bad role' },
+  { review: false },
+  { timeoutMs: 999 },
+  { timeoutMs: 300_001 },
+  { timeoutMs: 1000.5 },
+  { unknown: true },
+])('rejects invalid routing configuration %o', (routing) => {
+  const json = JSON.stringify({ subagents: { routing } });
+  expect(() => readExtensionConfig(json)).toThrow(
+    'Invalid AGENT_BUNDLED_EXTENSIONS',
+  );
+});
+
 test('expands bundled groups and applies exclusions after individual selections', () => {
   const config = readExtensionConfig(
     JSON.stringify({

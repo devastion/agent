@@ -43,7 +43,12 @@ let
       ;
     statusline.enable = cfg.statusline.enable;
     subagents = {
-      inherit (cfg.subagents) enable taskLimit parallelLimit;
+      inherit (cfg.subagents)
+        enable
+        taskLimit
+        parallelLimit
+        routing
+        ;
       rolesDir = if cfg.subagents.rolesDir == null then null else "${cfg.subagents.rolesDir}";
     };
     telemetry.enable = cfg.telemetry.enable;

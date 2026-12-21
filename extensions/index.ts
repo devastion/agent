@@ -77,6 +77,29 @@ const extensionConfig = Type.Object({
       rolesDir: optionalPath,
       taskLimit: optionalLimit,
       parallelLimit: optionalLimit,
+      routing: Type.Optional(
+        Type.Object(
+          {
+            enable: Type.Optional(Type.Boolean()),
+            trace: Type.Optional(
+              Type.Union([
+                Type.String({ pattern: String.raw`^[\w-]+$` }),
+                Type.Null(),
+              ]),
+            ),
+            review: Type.Optional(
+              Type.Union([
+                Type.String({ pattern: String.raw`^[\w-]+$` }),
+                Type.Null(),
+              ]),
+            ),
+            timeoutMs: Type.Optional(
+              Type.Integer({ minimum: 1000, maximum: 300_000 }),
+            ),
+          },
+          { additionalProperties: false },
+        ),
+      ),
     }),
   ),
   telemetry: optionalToggle,
@@ -90,6 +113,10 @@ export function readExtensionConfig(
     throw new Error(
       'Invalid AGENT_BUNDLED_EXTENSIONS configuration. Numeric limits must be positive safe integers.',
     );
+  }
+  const routing = value.subagents?.routing;
+  if (routing === null) {
+    throw new Error('Subagent routing must be an object.');
   }
   const databasePath = value.memory?.databasePath;
   if (databasePath && !isAbsolute(databasePath)) {
