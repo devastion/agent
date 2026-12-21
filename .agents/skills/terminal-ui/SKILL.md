@@ -6,3 +6,5 @@ description: Build Agent terminal panels, Vim navigation, focus handling and cel
 Reuse `@devastion/lib/ui`. Use `choose` for selections, `queueUserDialog` to serialize competing dialogs and `overlay` for custom views. Follow `extensions/editor/reader.ts` for Vim movement. Keep input capture scoped to the active view and release it on cancellation.
 
 Measure visible cells after styling. Check narrow widths, combining marks, emoji, ANSI text and each glyph set with `lib/tests/ui/harness.ts`. Add representative shared component states to `lib/src/ui/gallery.ts` and run `vp test run lib/tests/ui`.
+
+For editor shortcuts, check the prompt and reader bindings for conflicts and update `extensions/editor/shortcuts.ts`. Check labels, modes and availability against the handlers. Run `vp test run tests/vim tests/editor` to compare direct keys with `Space ?` actions. Verify that delayed hints leave focus in the editor and that Escape, reload and branch changes cancel pending shortcuts without changing the draft.

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 
+import { shortcuts } from '../../extensions/editor/shortcuts.ts';
 import { vim } from '../harness/vim.ts';
 
 const draft = 'foo |bar baz';
@@ -172,4 +173,23 @@ test('refuses a put that makes a prose draft a shell command', async () => {
   const allowed = await vim('p|rose', '"+P', { clipboard: '! echo ' });
   expect(allowed.state).toBe('p! echo| rose');
   expect(allowed.warnings).toEqual([]);
+});
+
+test('the shortcut catalog keeps typed actions unique and routes leader aliases', async () => {
+  expect(new Set(shortcuts.map((item) => item.key)).size).toBe(
+    shortcuts.length,
+  );
+  const state = 'he|llo';
+  for (const [keys, expected] of [
+    ['ge', 'ge:1'],
+    ['3]e', ']e:3'],
+    ['gm', 'gm:1'],
+    ['gM', 'gM:1'],
+  ] as const) {
+    const run = await vim(state, keys);
+    expect(run.reader).toEqual([expected]);
+    expect(run.state).toBe(state);
+  }
+  expect((await vim(state, '<Space>?')).actions).toEqual(['help']);
+  expect((await vim(state, '<Space>p')).actions).toEqual(['putCode']);
 });

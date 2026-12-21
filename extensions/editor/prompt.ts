@@ -15,6 +15,8 @@ import {
 } from './operations.ts';
 import type { Snapshot } from './operations.ts';
 import { promptSearch } from './prompt-search.ts';
+import { isJump, leaders } from './shortcuts.ts';
+import type { ReaderShortcut, Shortcut } from './shortcuts.ts';
 import { Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
 type Repeat = (text: Text, offset: number) => void | boolean | Promise<boolean>;
@@ -30,26 +32,6 @@ const visualKeys = new Map<string, PromptEditor['mode']>([
 ]);
 const arithmetic = (length: number, position: number) =>
   Math.min(length, Math.max(0, position));
-
-export type ReaderShortcut =
-  | 'gr'
-  | 'ga'
-  | 'gt'
-  | 'gc'
-  | 'gp'
-  | '[m'
-  | ']m'
-  | '[t'
-  | ']t'
-  | '[c'
-  | ']c'
-  | '[e'
-  | ']e'
-  | 'gm'
-  | 'gM'
-  | 'ge'
-  | 'gy'
-  | 'g/';
 
 export function connectPrompt(
   prompt: PromptEditor,
@@ -178,6 +160,7 @@ export function connectPrompt(
   }
 
   prompt.reset = () => {
+    prompt.closeShortcuts();
     inputVersion++;
     undo.length = redo.length = 0;
     insert = undefined;
@@ -187,8 +170,6 @@ export function connectPrompt(
     search.reset();
     lastInsertOffset = 0;
     replacing = undefined;
-    leaderPending = false;
-    keys.reset();
     prompt.mode = 'INSERT';
   };
   prompt.insertInput = (data) => {
@@ -421,8 +402,12 @@ export function connectPrompt(
     const visual = shape();
     return visual ? current().selection(anchor, prompt.offset, visual) : [];
   };
-  prompt.pendingShortcut = () => keys.shortcut || leaderPending;
-  prompt.pendingLeader = () => leaderPending;
+  prompt.pendingPrefix = () =>
+    leaderPending ? 'Space' : keys.shortcut ? 'g' : undefined;
+  prompt.cancelPrefix = () => {
+    keys.reset();
+    leaderPending = false;
+  };
   function enter(text: Text, at: number, key: string, repeated?: string) {
     const line = text.line(at);
     const bounds = text.bounds(line);
@@ -452,8 +437,62 @@ export function connectPrompt(
     }
   }
 
+  function runLeader(action: string) {
+    const version = inputVersion;
+    const value = prompt.host.getText();
+    const at = prompt.offset;
+    const before = { value, offset: at };
+    if (action === 'clear') {
+      repeat = undefined;
+      apply(before, { value: '', offset: 0 });
+    } else if (action === 'file') {
+      begin({ value: splice(value, at, at, '@'), offset: at + 1 }, before);
+    } else if (action === 'clipboard') {
+      void clipboard.read().then((value) => {
+        if (
+          value &&
+          prompt.mode === 'NORMAL' &&
+          unchanged(version, before.value, at)
+        ) {
+          put(
+            {
+              shape: 'char',
+              parts: ['```\n' + value.parts.join('\n') + '\n```'],
+            },
+            false,
+          );
+        }
+      });
+    } else {
+      leaderAction(action);
+    }
+  }
+
+  function runShortcut(item: Shortcut) {
+    if (
+      prompt.mode !== 'NORMAL' ||
+      keys.pending ||
+      leaderPending ||
+      item.mode === 'Reader'
+    ) {
+      return;
+    }
+    inputVersion++;
+    if (item.leader) {
+      runLeader(item.leader);
+    } else if (item.key === 'gu' || item.key === 'gU') {
+      keys.startCase(item.key);
+    } else {
+      runCommand(
+        { key: item.key, count: 1, counted: false, register: '"' },
+        current(),
+        prompt.offset,
+      );
+    }
+  }
+
   prompt.modalInput = (data) => {
-    const version = ++inputVersion;
+    inputVersion++;
     const text = current();
     const at = prompt.offset;
     const visual = shape();
@@ -495,8 +534,7 @@ export function connectPrompt(
       if (visual) {
         lastVisual = { anchor, offset: at, shape: visual };
       }
-      leaderPending = false;
-      keys.reset();
+      prompt.cancelPrefix();
       prompt.mode = 'NORMAL';
       prompt.redraw();
       return true;
@@ -513,59 +551,9 @@ export function connectPrompt(
     if (leaderPending) {
       leaderPending = false;
       prompt.redraw();
-      const actions: Record<string, string> = {
-        ' ': 'palette',
-        space: 'palette',
-        '/': 'transcriptSearch',
-        m: 'app.model.select',
-        t: 'app.thinking.cycle',
-        n: 'app.session.new',
-        r: 'app.session.resume',
-        b: 'app.session.tree',
-        c: 'compact',
-        u: 'usage',
-        y: 'yank',
-        d: 'clear',
-        s: 'stash',
-        S: 'stashBrowse',
-        e: 'app.editor.external',
-
-        a: 'app.clipboard.pasteImage',
-        f: 'file',
-        p: 'putCode',
-        v: 'clipboard',
-        q: 'queue',
-        h: 'history',
-        '?': 'help',
-      };
-      const action = actions[key];
-      if (action === 'clear') {
-        repeat = undefined;
-        apply({ value: text.value, offset: at }, { value: '', offset: 0 });
-      } else if (action === 'file') {
-        const before = { value: text.value, offset: at };
-        begin(
-          { value: splice(text.value, at, at, '@'), offset: at + 1 },
-          before,
-        );
-      } else if (action === 'clipboard') {
-        void clipboard.read().then((value) => {
-          if (
-            value &&
-            prompt.mode === 'NORMAL' &&
-            unchanged(version, text.value, at)
-          ) {
-            put(
-              {
-                shape: 'char',
-                parts: ['```\n' + value.parts.join('\n') + '\n```'],
-              },
-              false,
-            );
-          }
-        });
-      } else if (action) {
-        leaderAction(action);
+      const action = leaders.get(matchesKey(data, 'space') ? 'Space' : key);
+      if (action) {
+        runLeader(action);
       }
       return true;
     }
@@ -588,6 +576,17 @@ export function connectPrompt(
     if (!command) {
       return true;
     }
+    return runCommand(command, text, at, printable(data));
+  };
+
+  function runCommand(
+    command: Command,
+    text: Text,
+    at: number,
+    typed?: string,
+  ) {
+    const version = inputVersion;
+    const visual = shape();
     const action = command.key;
     const mode = visualKeys.get(action);
     if (
@@ -611,29 +610,14 @@ export function connectPrompt(
       leaderAction(action);
       return true;
     }
-    if (
-      !visual &&
-      (action === '[m' ||
-        action === ']m' ||
-        action === '[t' ||
-        action === ']t' ||
-        action === '[c' ||
-        action === ']c' ||
-        action === '[e' ||
-        action === ']e' ||
-        action === 'gm' ||
-        action === 'gM' ||
-        action === 'ge' ||
-        action === 'gy' ||
-        action === 'g/')
-    ) {
+    if (!visual && !command.operator && isJump(action)) {
       openReader(action, command.count);
       return true;
     }
     if (
       !visual &&
       !command.operator &&
-      (((action === 'j' || action === 'k') && printable(data) === action) ||
+      (((action === 'j' || action === 'k') && typed === action) ||
         action === '[p' ||
         action === ']p')
     ) {
@@ -752,15 +736,6 @@ export function connectPrompt(
     } else if (visual && action === 'o') {
       cursor(text, anchor);
       anchor = at;
-    } else if (
-      !visual &&
-      (action === 'gr' ||
-        action === 'ga' ||
-        action === 'gt' ||
-        action === 'gc' ||
-        action === 'gp')
-    ) {
-      openReader(action);
     } else if ('iaIAoO'.includes(action) && action.length === 1 && !visual) {
       enter(text, at, action);
     } else if (action === 'p' || action === 'P') {
@@ -894,6 +869,18 @@ export function connectPrompt(
       }
     }
     return true;
-  };
-  return { put };
+  }
+  function unavailableEdit(key: string) {
+    if (key === 'gv' && !lastVisual) {
+      return 'No previous selection.';
+    }
+    if (key === 'g;' && !undo.length) {
+      return 'No previous edit.';
+    }
+    if (key === 'g,' && !redo.length) {
+      return 'No next edit.';
+    }
+    return undefined;
+  }
+  return { put, runShortcut, unavailableEdit };
 }

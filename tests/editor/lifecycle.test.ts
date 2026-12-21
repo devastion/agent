@@ -1,3 +1,4 @@
+import { setImmediate as settleViews } from 'node:timers/promises';
 import {
   createEventBus,
   getSelectListTheme,
@@ -13,6 +14,8 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import {
   KeybindingsManager,
+  stripTerminalSequences,
+  visibleWidth,
   TUI_KEYBINDINGS,
   TuiAltScreen,
   TuiMainScreen,
@@ -90,6 +93,8 @@ function session(
   let factory: ReturnType<ExtensionUIContext['getEditorComponent']>;
   let host: ReturnType<NonNullable<typeof factory>>;
   let view: Component | undefined;
+  let overlaps = 0;
+  let opened = 0;
   const branch = [
     entry('first', 'first prompt', 1),
     ...between,
@@ -112,6 +117,7 @@ function session(
           keybindings,
         );
         host.setText(text);
+        tui.setFocus(host);
       }
     },
     custom: <T>(
@@ -121,15 +127,38 @@ function session(
         keys: AppKeybindings,
         done: (result: T) => void,
       ) => Component | Promise<Component>,
+      options?: Parameters<ExtensionUIContext['custom']>[1],
     ) =>
       new Promise<T>((resolve, reject) => {
+        let closed = false;
+        const settings = options?.overlayOptions;
+        const captures = !(
+          typeof settings === 'function' ? settings() : settings
+        )?.nonCapturing;
         void Promise.resolve(
           create(tui, theme, keybindings, (result) => {
+            if (closed) {
+              return;
+            }
+            closed = true;
             view = undefined;
+            if (captures) {
+              tui.setFocus(host);
+            }
             resolve(result);
           }),
         ).then((component) => {
+          if (closed) {
+            return;
+          }
+          if (view) {
+            overlaps++;
+          }
+          opened++;
           view = component;
+          if (captures) {
+            tui.setFocus(component);
+          }
           view.render(75);
         }, reject);
       }),
@@ -142,6 +171,7 @@ function session(
   const context: object = {
     cwd: process.cwd(),
     mode,
+    hasUI: mode === 'tui',
     ui,
     isIdle: () => !running,
     abort,
@@ -170,6 +200,10 @@ function session(
     },
     host: () => host,
     view: () => view,
+    screen: (width = 75) =>
+      stripTerminalSequences(view?.render(width).join('\n') ?? ''),
+    opened: () => opened,
+    overlaps: () => overlaps,
     open: () => openCommand?.(),
   };
 }
@@ -474,3 +508,198 @@ test.each([true, false])(
     expect(Object.getOwnPropertyDescriptors(proto)).toEqual(before);
   },
 );
+
+function sendKeys(target: Component | undefined, keys: string) {
+  expect(target).toBeDefined();
+  for (const key of keys) {
+    target?.handleInput?.(key);
+  }
+}
+
+test('the delayed hint leaves focus in the prompt and cancels pending input', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const agent = session('draft');
+  try {
+    sendKeys(agent.host(), '\u001bg');
+    await vi.advanceTimersByTimeAsync(349);
+    expect(agent.view()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(agent.screen()).toContain('Latest error');
+    expect(agent.screen()).not.toContain('Browse transcript cells');
+    expect(agent.host()).toHaveProperty('focused', true);
+    sendKeys(agent.host(), '\u001b');
+    expect(agent.view()).toBeUndefined();
+    sendKeys(agent.host(), 'g\u001b');
+    await vi.advanceTimersByTimeAsync(350);
+    expect(agent.opened()).toBe(1);
+    sendKeys(agent.host(), ' ');
+    await vi.advanceTimersByTimeAsync(350);
+    expect(agent.screen()).toContain('Find a shortcut');
+    sendKeys(agent.host(), '?');
+    await settleViews();
+    expect(agent.screen()).toContain('Shortcuts');
+    expect(agent.host()).toHaveProperty('focused', false);
+    expect(agent.overlaps()).toBe(0);
+    sendKeys(agent.view(), '\u001b');
+    await settleViews();
+    expect(agent.host()).toHaveProperty('focused', true);
+    expect(agent.ui.getEditorText()).toBe('draft');
+  } finally {
+    await agent.emit('session_shutdown');
+    vi.useRealTimers();
+  }
+});
+
+test.each(['direct', 'delayed', 'search'])(
+  'latest error opens once via %s',
+  async (route) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const agent = session('draft', 'tui', [
+      toolEntry('older', true),
+      toolEntry('newer', true),
+      toolEntry('success', false),
+    ]);
+    try {
+      sendKeys(agent.host(), '\u001b');
+      if (route === 'search') {
+        sendKeys(agent.host(), ' ?');
+        await settleViews();
+        sendKeys(agent.view(), 'error');
+        expect(agent.screen()).toContain('Latest error');
+        expect(agent.screen()).toContain('Previous error');
+        sendKeys(agent.view(), '\r');
+      } else {
+        sendKeys(agent.host(), 'g');
+        if (route === 'delayed') {
+          await vi.advanceTimersByTimeAsync(350);
+        }
+        sendKeys(agent.host(), 'e');
+      }
+      await settleViews();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(agent.view()).toHaveProperty('anchor.id', 'tool:newer');
+      expect(agent.opened()).toBe(route === 'direct' ? 1 : 2);
+      expect(agent.overlaps()).toBe(0);
+      expect(agent.ui.getEditorText()).toBe('draft');
+    } finally {
+      await agent.emit('session_shutdown');
+      vi.useRealTimers();
+    }
+  },
+);
+
+test('filtering uses literal letters, respects key case and leaves unavailable actions in the picker', async () => {
+  const agent = session('draft');
+  try {
+    sendKeys(agent.host(), '\u001b ?');
+    await settleViews();
+    const picker = agent.view();
+    sendKeys(picker, 'gA');
+    expect(agent.screen()).toContain('Reader only');
+    sendKeys(picker, '\r');
+    expect(agent.view()).toBe(picker);
+    sendKeys(picker, '\u007f\u007fjkzzzz');
+    expect(agent.screen()).toContain('No matching shortcuts');
+    sendKeys(picker, '\r');
+    expect(agent.view()).toBe(picker);
+    sendKeys(picker, '\u001b');
+    await settleViews();
+    sendKeys(agent.host(), ' ?');
+    await settleViews();
+    sendKeys(agent.view(), 'space S');
+    expect(agent.screen()).toContain('Clear or stash');
+    sendKeys(agent.view(), '\u007fs');
+    expect(agent.screen()).toContain('Stash draft');
+    expect(agent.screen()).not.toContain('Restore stash');
+    sendKeys(agent.view(), '\u001b');
+    expect(agent.ui.getEditorText()).toBe('draft');
+  } finally {
+    await agent.emit('session_shutdown');
+  }
+});
+
+test('searching for a draft action shares undo with direct editing', async () => {
+  const agent = session('keep me');
+  try {
+    sendKeys(agent.host(), '\u001b ?');
+    await settleViews();
+    sendKeys(agent.view(), 'CLEAR DRAFT');
+    for (const width of [22, 44, 80, 120]) {
+      const lines = agent.view()?.render(width) ?? [];
+      expect(lines.length).toBeGreaterThan(0);
+      expect(lines.every((line) => visibleWidth(line) <= width)).toBe(true);
+    }
+    sendKeys(agent.view(), '\r');
+    await settleViews();
+    expect(agent.ui.getEditorText()).toBe('');
+    sendKeys(agent.host(), 'u');
+    expect(agent.ui.getEditorText()).toBe('keep me');
+  } finally {
+    await agent.emit('session_shutdown');
+  }
+});
+
+test('a session branch change invalidates a selected action before dispatch', async () => {
+  const agent = session('draft');
+  try {
+    sendKeys(agent.host(), '\u001b ?');
+    await settleViews();
+    sendKeys(agent.view(), 'Space d\r');
+    await agent.emit('session_tree', { oldLeafId: 'one', newLeafId: 'two' });
+    await settleViews();
+    expect(agent.view()).toBeUndefined();
+    expect(agent.ui.getEditorText()).toBe('draft');
+    sendKeys(agent.host(), ' ?');
+    await settleViews();
+    expect(agent.view()).toBeDefined();
+    await agent.emit('session_shutdown');
+    expect(agent.view()).toBeUndefined();
+  } finally {
+    await agent.emit('session_shutdown');
+  }
+});
+
+test('search navigation reaches the selected jump and preserves the no-match notice', async () => {
+  const agent = session('draft');
+  try {
+    sendKeys(agent.host(), '\u001b ?');
+    await settleViews();
+    sendKeys(agent.view(), 'error');
+    agent.view()?.handleInput?.('\u001b[B');
+    expect(agent.screen()).toContain('2 / 3');
+    agent.view()?.handleInput?.('\u001b[A');
+    expect(agent.screen()).toContain('1 / 3');
+    sendKeys(agent.view(), '\r');
+    await settleViews();
+    expect(agent.ui.notify).toHaveBeenCalledWith(
+      'No matching message in this branch.',
+      'info',
+    );
+    expect(agent.ui.getEditorText()).toBe('draft');
+  } finally {
+    await agent.emit('session_shutdown');
+  }
+});
+
+test('a pending hint cannot open after a branch change or editor replacement', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const agent = session('draft');
+  try {
+    sendKeys(agent.host(), '\u001bg');
+    await agent.emit('session_tree', { oldLeafId: 'one', newLeafId: 'two' });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(agent.opened()).toBe(0);
+    sendKeys(agent.host(), ' ');
+    await agent.emit('session_start');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(agent.opened()).toBe(0);
+    sendKeys(agent.host(), '\u001bg');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(agent.opened()).toBe(1);
+    await agent.emit('session_shutdown');
+    expect(agent.view()).toBeUndefined();
+  } finally {
+    await agent.emit('session_shutdown');
+    vi.useRealTimers();
+  }
+});

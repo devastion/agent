@@ -10,6 +10,7 @@ import {
 
 import { plainText } from './clipboard.ts';
 import { splice, startsShellCommand } from './operations.ts';
+import type { Prefix } from './shortcuts.ts';
 import { Text } from './text.ts';
 import type { Span } from './text.ts';
 
@@ -107,8 +108,11 @@ export class PromptEditor {
   dispose: () => void = () => undefined;
   highlights: () => Array<Span> = () => [];
   query: () => string | undefined = () => undefined;
-  pendingShortcut: () => boolean = () => false;
-  pendingLeader: () => boolean = () => false;
+  pendingPrefix: () => Prefix | undefined = () => undefined;
+  cancelPrefix: () => void = () => undefined;
+  showPrefix: (prefix: Prefix) => (() => void) | undefined = () => undefined;
+  cancelPicker: () => void = () => undefined;
+  closeShortcuts: () => void = () => undefined;
   #internal = false;
   readonly host: Host;
   readonly redraw: () => void;
@@ -270,17 +274,22 @@ export function attach(
   let shape: string | undefined;
   let hint = '';
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  let hidePopup: (() => void) | undefined;
   const clearHint = () => {
+    hidePopup?.();
+    hidePopup = undefined;
     if (hintTimer) {
       clearTimeout(hintTimer);
     }
     hintTimer = undefined;
     hint = '';
   };
-  prompt.dispose = () => {
+  prompt.closeShortcuts = () => {
     clearHint();
-    prompt.reset();
+    prompt.cancelPicker();
+    prompt.cancelPrefix();
   };
+  prompt.dispose = () => prompt.reset();
   editor.render = (width) => {
     const next = prompt.mode === 'INSERT' ? '\u001b[6 q' : '\u001b[2 q';
     if (next !== shape) {
@@ -292,7 +301,7 @@ export function attach(
   const border = editor.renderBottomBorder.bind(editor);
   editor.renderBottomBorder = (width, hidden) => {
     const line = border(width, hidden);
-    const text = ` ${label(prompt.pendingLeader() ? 'LEADER' : prompt.mode, prompt.query(), hint)} `;
+    const text = ` ${label(prompt.pendingPrefix() === 'Space' ? 'LEADER' : prompt.mode, prompt.query(), hint)} `;
 
     const cells = visibleWidth(text);
     if (width <= cells) {
@@ -335,13 +344,19 @@ export function attach(
       return;
     }
     if (prompt.modalInput(data)) {
-      if (prompt.pendingLeader()) {
+      const prefix = prompt.pendingPrefix();
+      if (prefix === 'Space') {
         redraw();
       }
-      if (prompt.mode === 'NORMAL' && prompt.pendingShortcut()) {
+      if (prompt.mode === 'NORMAL' && prefix) {
         hintTimer = setTimeout(() => {
-          hint = 'g reader/jumps · [ ] transcript jumps · Space Pi actions';
-          redraw();
+          if (
+            editor.focused !== false &&
+            prompt.mode === 'NORMAL' &&
+            prompt.pendingPrefix() === prefix
+          ) {
+            hidePopup = prompt.showPrefix(prefix);
+          }
         }, 350);
       }
       return;

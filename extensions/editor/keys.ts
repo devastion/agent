@@ -45,6 +45,13 @@ export class Keys {
     this.#prefix = '';
   }
 
+  startCase(operator: 'gu' | 'gU') {
+    this.#operator = operator;
+    this.#operatorCount = this.#count;
+    this.#count = 0;
+    this.#prefix = '';
+  }
+
   feed(key: string, visual = false): Command | undefined {
     const prefix = this.#prefix;
     if (prefix === '"') {
@@ -90,10 +97,7 @@ export class Keys {
       }
     }
     if (prefix === 'g' && (key === 'u' || key === 'U')) {
-      this.#operator = key === 'u' ? 'gu' : 'gU';
-      this.#operatorCount = this.#count;
-      this.#count = 0;
-      this.#prefix = '';
+      this.startCase(key === 'u' ? 'gu' : 'gU');
       return undefined;
     }
     const command: Command = {

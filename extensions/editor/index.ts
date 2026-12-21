@@ -30,7 +30,8 @@ import type { EditorTarget } from './neovim.ts';
 import { putLimit } from './operations.ts';
 import { allowsInsertion, canScroll, promptActions } from './prompt-actions.ts';
 import { connectPrompt } from './prompt.ts';
-import type { ReaderShortcut } from './prompt.ts';
+import type { ReaderShortcut } from './shortcuts.ts';
+import { connectShortcuts } from './shortcut-ui.ts';
 import { connectReader, ReaderHistory } from './reader-mode.ts';
 import { Reader } from './reader.ts';
 import { blockText, createTranscript } from './transcript.ts';
@@ -390,6 +391,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
   );
   pi.on('session_tree', ({ oldLeafId, newLeafId }) => {
     branchVersion++;
+    draft?.prompt.closeShortcuts();
     overlay?.close();
     overlay = undefined;
     histories.set(oldLeafId, history);
@@ -577,7 +579,11 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
         (current, text) => allowsInsertion(ctx, current, text),
       );
       if (prompt) {
-        const { put } = connectPrompt(
+        const isCurrent = () =>
+          !signal.aborted &&
+          draft?.prompt === prompt &&
+          ctx.ui.getEditorComponent() === factory;
+        const { put, runShortcut, unavailableEdit } = connectPrompt(
           prompt,
           registers,
           clip,
@@ -601,12 +607,16 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
             transcript,
             open: (shortcut) => open(ctx, shortcut),
             getVersion: () => branchVersion,
-            isCurrent: (version) =>
-              !signal.aborted &&
-              draft?.prompt === prompt &&
-              version === branchVersion &&
-              ctx.ui.getEditorComponent() === factory,
+            isCurrent: (version) => version === branchVersion && isCurrent(),
+            help: () => showHelp(),
           }),
+        );
+        const showHelp = connectShortcuts(
+          ctx,
+          prompt,
+          isCurrent,
+          runShortcut,
+          unavailableEdit,
         );
         draft = { prompt, put, factory };
       } else if (!warned) {

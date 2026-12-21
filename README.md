@@ -175,6 +175,10 @@ Run the native integration tests outside the Nix builder with
 
 Press `Esc` in the prompt to enter Vim NORMAL mode. Press `i` to return to INSERT, or press `Space Space` to choose a command.
 
+Pause for 350 ms after `g` or `Space` in NORMAL mode to see the next keys grouped by action. Keep typing to finish the shortcut, or press `Esc` to cancel. Fast sequences skip the popup.
+
+Press `Space ?` to find a shortcut by name or key sequence. Type `error`, select **Latest error** with the arrow keys and press Enter to jump to the same tool failure as `ge`. Key sequences are case-sensitive. Search shows where each shortcut works and explains unavailable actions. Press `Esc` to return to your draft without running anything. Use `/hotkeys` for Pi's built-in and registered shortcuts.
+
 Open the transcript with `/vim` or `gr`. Use `/` to search and `ga` to see the actions for the current cell. Use `y` to yank into a Vim register and `p` to put it into the prompt. Use the `+` register to copy to the system clipboard. Press `q` to close the reader.
 
 Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear or stash a draft before inserting content from a transcript action.

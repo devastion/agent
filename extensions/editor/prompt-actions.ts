@@ -13,7 +13,7 @@ import type { PromptEditor } from './adapter.ts';
 import { plainText } from './clipboard.ts';
 import type { Clipboard } from './clipboard.ts';
 import { startsShellCommand } from './operations.ts';
-import type { ReaderShortcut } from './prompt.ts';
+import type { ReaderShortcut } from './shortcuts.ts';
 import type { createTranscript } from './transcript.ts';
 
 export function allowsInsertion(
@@ -52,6 +52,7 @@ type Options = {
   mask: (text: string) => string;
   transcript: ReturnType<typeof createTranscript>;
   open: (shortcut: ReaderShortcut) => Promise<void>;
+  help: () => Promise<void>;
   getVersion: () => number;
   isCurrent: (version: number) => boolean;
 };
@@ -66,6 +67,7 @@ export function promptActions({
   mask,
   transcript,
   open,
+  help,
   getVersion,
   isCurrent,
 }: Options) {
@@ -247,9 +249,8 @@ export function promptActions({
       return;
     }
     if (action === 'help') {
-      ctx.ui.notify(
-        'Normal: h j k l w b e 0 ^ $ · d/c/y operators · v visual · / search · u undo · Ctrl+r redo · Space leader · g reader · [ ] transcript jumps',
-        'info',
+      void help().catch(() =>
+        ctx.ui.notify('Could not open shortcuts.', 'warning'),
       );
       return;
     }
