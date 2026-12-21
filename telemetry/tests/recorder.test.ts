@@ -65,9 +65,25 @@ test('exports related spans and counts completed operations and model usage', as
     children[1]?.finish('cancelled');
     tool.finish('success', 125);
     run.finish('success');
+    const verification = recorder.start({
+      kind: 'verification',
+      agent: 'main',
+    });
+    verification.finish('error', 240);
     await Promise.all([tracer.forceFlush(), meter.forceFlush()]);
 
     const exportedSpans = spans.getFinishedSpans();
+    const verificationSpan = exportedSpans.find(
+      (span) => span.name === 'agent.verification',
+    );
+    const verificationAttributes = {
+      'agent.kind': 'main',
+      'agent.operation': 'verification',
+      'agent.outcome': 'error',
+      'error.type': 'verification_error',
+    };
+    expect(verificationSpan?.attributes).toEqual(verificationAttributes);
+    expect(verificationSpan?.parentSpanContext).toBeUndefined();
     const parentTool = exportedSpans.find((span) => span.name === 'agent.tool');
     expect(parentTool).toBeDefined();
     const childSpans = exportedSpans.filter(
@@ -116,6 +132,11 @@ test('exports related spans and counts completed operations and model usage', as
         ({ attributes }) => attributes['agent.operation'] === 'tool',
       )?.value,
     ).toMatchObject({ sum: 0.125 });
+    const verificationDuration = points('agent.operation.duration')?.find(
+      ({ attributes }) => attributes['agent.operation'] === 'verification',
+    );
+    expect(verificationDuration?.attributes).toEqual(verificationAttributes);
+    expect(verificationDuration?.value).toMatchObject({ count: 1, sum: 0.24 });
   } finally {
     await Promise.all([tracer.shutdown(), meter.shutdown()]);
   }

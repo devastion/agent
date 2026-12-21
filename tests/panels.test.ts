@@ -27,10 +27,12 @@ import {
 } from '../lib/tests/ui/harness.ts';
 import doctor from '../extensions/doctor.ts';
 import verify from '../extensions/verify.ts';
+import { startVerification } from '../extensions/telemetry/index.ts';
 import tasks, { readTasks } from '../extensions/tasks.ts';
 import type { Sandbox } from '../extensions/sandbox/runtime.ts';
 
 afterEach(() => vi.unstubAllEnvs());
+vi.mock(import('../extensions/telemetry/index.ts'), { spy: true });
 
 function harness(
   cwd: string,
@@ -344,6 +346,8 @@ test('verify rechecks project trust after a user approves execution', async () =
 });
 
 test('verify runs only approved selections and records masked failures', async () => {
+  const finish = vi.fn();
+  vi.mocked(startVerification).mockClear().mockReturnValueOnce(finish);
   using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
   const app = harness(dir.path, 'verify');
   discover(app);
@@ -363,6 +367,11 @@ test('verify runs only approved selections and records masked failures', async (
   expect(app.exec.mock.calls.map(([cmd]) => cmd).slice(2)).toEqual([
     'npm run test',
   ]);
+  expect(startVerification).toHaveBeenCalledExactlyOnceWith(
+    app.context,
+    expect.any(Number),
+  );
+  expect(finish).toHaveBeenCalledExactlyOnceWith('error');
   expect(app.appendEntry).toHaveBeenCalledWith(
     'agent.verify',
     expect.objectContaining({
@@ -375,11 +384,43 @@ test('verify runs only approved selections and records masked failures', async (
   expect(app.release).toHaveBeenCalledOnce();
 });
 
+test.each([0, null, 'spawn failure'] as const)(
+  'verify records one outcome when the command returns %s',
+  async (exitCode) => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+    const app = harness(dir.path, 'verify');
+    const finish = vi.fn();
+    vi.mocked(startVerification).mockReturnValueOnce(finish);
+    discover(app);
+    app.select.mockResolvedValueOnce('npm run test');
+    app.confirm.mockResolvedValueOnce(true);
+    if (typeof exitCode === 'string') {
+      app.exec.mockRejectedValueOnce(new Error(exitCode));
+      await app.run();
+      expect(app.notify).toHaveBeenCalledWith(
+        expect.stringContaining(exitCode),
+        'error',
+      );
+    } else {
+      app.exec.mockResolvedValueOnce({ exitCode });
+      const done = app.run();
+      await app.ready();
+      app.close();
+      await done;
+    }
+    expect(finish).toHaveBeenCalledExactlyOnceWith(
+      exitCode === 0 ? 'success' : 'error',
+    );
+  },
+);
+
 test.each(['escape', 'shutdown'])(
   'verify cancels on %s and clears status',
   async (source) => {
     using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
     const app = harness(dir.path, 'verify');
+    const finish = vi.fn();
+    vi.mocked(startVerification).mockReturnValueOnce(finish);
     discover(app);
     app.exec.mockImplementationOnce(
       async (_cmd, _cwd, { signal }) =>
@@ -402,6 +443,7 @@ test.each(['escape', 'shutdown'])(
     }
     await done;
     expect(app.exec).toHaveBeenCalledTimes(3);
+    expect(finish).toHaveBeenCalledExactlyOnceWith('cancelled');
     expect(app.release).toHaveBeenCalledOnce();
     expect(app.notify).toHaveBeenCalledWith('Verification cancelled.', 'info');
     expect(app.setStatus).toHaveBeenLastCalledWith('verify', undefined);

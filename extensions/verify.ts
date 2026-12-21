@@ -9,6 +9,7 @@ import { choose, cleanText, openSkillBrowser } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { matchesKey } from '@earendil-works/pi-tui';
 import type { Sandbox } from './sandbox/runtime.ts';
+import { startVerification } from './telemetry/index.ts';
 
 const files = [
   'package.json',
@@ -145,13 +146,23 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
           });
           try {
             for (const command of selected) {
+              signal.throwIfAborted();
               ctx.ui.setStatus('verify', command + ' (Esc to cancel)');
               const started = performance.now();
-              const result = await run(command);
+              const finish = startVerification(ctx, started);
+              let result: Awaited<ReturnType<typeof run>>;
+              try {
+                result = await run(command);
+              } catch (error) {
+                finish?.(signal.aborted ? 'cancelled' : 'error');
+                throw error;
+              }
+              const durationMs = Math.round(performance.now() - started);
+              finish?.(result.code === 0 ? 'success' : 'error');
               const summary = {
                 command,
                 code: result.code,
-                durationMs: Math.round(performance.now() - started),
+                durationMs,
                 failure:
                   result.code === 0
                     ? ''

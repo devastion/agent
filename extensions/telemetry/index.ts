@@ -32,6 +32,13 @@ export function startChildTelemetry(
     ?.child(kind, toolCallId, queuedAt);
 }
 
+export function startVerification(
+  context: ExtensionContext,
+  startedAt: number,
+) {
+  return sessions.get(context.sessionManager)?.startVerification(startedAt);
+}
+
 export default function telemetry(pi: ExtensionAPI) {
   let runtime: ReturnType<typeof openTelemetry>;
   let session: SessionTelemetry | undefined;
@@ -68,7 +75,7 @@ export default function telemetry(pi: ExtensionAPI) {
   });
   pi.on('session_shutdown', async (_event, context) => {
     sessions.delete(context.sessionManager);
-    session?.finish('cancelled');
+    session?.shutdown();
     session = undefined;
     await runtime?.close();
     runtime = undefined;

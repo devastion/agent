@@ -26,7 +26,7 @@ export type Outcome =
   | 'deferred';
 
 type OperationDetails =
-  | { kind: 'run' | 'compaction'; agent: AgentKind }
+  | { kind: 'run' | 'compaction' | 'verification'; agent: AgentKind }
   | { kind: 'model'; agent: AgentKind; provider: string; model: string }
   | { kind: 'tool'; agent: AgentKind; tool: string };
 

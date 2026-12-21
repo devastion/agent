@@ -11,6 +11,7 @@ import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 
 export class SessionTelemetry {
   private readonly tools = new Map<string, Operation>();
+  private readonly checks = new Set<Operation>();
   private run: Operation | undefined;
   private compact: Operation | undefined;
   private modelStartedAt: number | undefined;
@@ -40,6 +41,28 @@ export class SessionTelemetry {
 
   action(action: Action, result: ActionResult) {
     this.recorder.recordAction(action, result);
+  }
+
+  startVerification(startedAt: number) {
+    const check = this.recorder.start(
+      { kind: 'verification', agent: this.agent },
+      undefined,
+      startedAt,
+    );
+    this.checks.add(check);
+    return (outcome: 'success' | 'error' | 'cancelled') => {
+      if (this.checks.delete(check)) {
+        check.finish(outcome);
+      }
+    };
+  }
+
+  shutdown() {
+    for (const check of this.checks) {
+      check.finish('cancelled');
+    }
+    this.checks.clear();
+    this.finish('cancelled');
   }
 
   startCompaction() {

@@ -10,6 +10,7 @@ import { expect, test, vi } from 'vite-plus/test';
 import telemetry, {
   recordAction,
   startChildTelemetry,
+  startVerification,
 } from '../../extensions/telemetry/index.ts';
 import usage from '../../extensions/usage.ts';
 import { runChild } from '../../extensions/subagents/child.ts';
@@ -175,8 +176,22 @@ test('closes open spans, flushes once and detaches the old session on shutdown',
   await app.emit('session_before_compact');
   recordAction(app.context, 'approval', 'denied');
   expect(app.recordAction).toHaveBeenCalledWith('approval', 'denied');
+  const startedAt = performance.now();
+  const finishCheck = startVerification(app.context, startedAt);
+  expect(app.start).toHaveBeenLastCalledWith(
+    { kind: 'verification', agent: 'main' },
+    undefined,
+    startedAt,
+  );
+  const check = app.start.mock.results.at(-1)?.value;
+  app.close.mockImplementationOnce(async () => {
+    expect(check?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
+  });
   await app.emit('session_shutdown');
+  finishCheck?.('error');
   await app.emit('session_shutdown');
+  expect(check?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
+  expect(startVerification(app.context, startedAt)).toBeUndefined();
   expect(tool?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
   expect(run?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
   expect(app.close).toHaveBeenCalledOnce();

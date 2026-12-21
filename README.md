@@ -272,6 +272,8 @@ The CLI can send metrics and traces for the main agent and its subagents. A trac
 
 The local session also records usage for delegated tasks and memory drafts, including retries with reported usage. Exported measurements include time to first text, child queue delays, retry sources, compaction, approval decisions, interview outcomes and skill operations. No memory contents or task titles are included.
 
+Each check started through `/verify` reports its duration and outcome under `agent.verification`. The export excludes the command, working directory and check output.
+
 Start an OpenTelemetry Collector with its OTLP HTTP receiver on port 4318. Set the destination when you start the agent.
 
 ```bash
