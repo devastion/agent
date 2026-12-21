@@ -40,6 +40,7 @@ export function connectPrompt(
   openReader: (shortcut: ReaderShortcut, count?: number) => void,
   warn: (message: string) => void,
   leaderAction: (action: string) => void = () => undefined,
+  mask: (text: string) => string = (text) => text,
 ) {
   const keys = new Keys();
   const undo: Array<Snapshot> = [];
@@ -119,7 +120,8 @@ export function connectPrompt(
 
   function put(value: Register, before: boolean, count = 1, prepare = false) {
     const paste = (text: Text, offset: number) => {
-      const next = insertRegister(text, offset, value, before, count);
+      const safe = { ...value, parts: value.parts.map(mask) };
+      const next = insertRegister(text, offset, safe, before, count);
       if (!next) {
         warnPutLimit();
         return false;
@@ -158,6 +160,12 @@ export function connectPrompt(
       prompt.replace(after.value, after.offset);
     }
   }
+
+  const invalidate = () => {
+    inputVersion++;
+    repeat = undefined;
+    prompt.closeShortcuts();
+  };
 
   prompt.reset = () => {
     prompt.closeShortcuts();
@@ -225,14 +233,20 @@ export function connectPrompt(
       }
       repeat = transaction.apply
         ? (text, offset) => transaction.apply?.(text, offset, entered)
-        : (text, offset) =>
+        : (text, offset) => {
+            const value = splice(text.value, offset, offset, entered);
+            if (startsShellCommand(text.value, value)) {
+              warn(
+                'Use the explicit shell preparation action or copy the text.',
+              );
+              return false;
+            }
             apply(
               { value: text.value, offset },
-              {
-                value: splice(text.value, offset, offset, entered),
-                offset: offset + entered.length,
-              },
+              { value, offset: offset + entered.length },
             );
+            return true;
+          };
     } else {
       repeat = undefined;
     }
@@ -882,5 +896,5 @@ export function connectPrompt(
     }
     return undefined;
   }
-  return { put, runShortcut, unavailableEdit };
+  return { put, runShortcut, unavailableEdit, invalidate };
 }

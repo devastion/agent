@@ -88,7 +88,7 @@ test('updates the shared branch-summary array and leaves stored entries intact',
   expect(original.message.content).toBe(secret);
 });
 
-test('cancels a summary if a field name cannot be safely redacted', () => {
+test('masks a configured secret in a summary field name', () => {
   const event = branch(
     [
       {
@@ -104,7 +104,12 @@ test('cancels a summary if a field name cannot be safely redacted', () => {
     ],
     'Keep decisions',
   );
-  expect(redactBranchSummary(redactor, event)).toEqual({ cancel: true });
+  expect(redactBranchSummary(redactor, event)).toEqual({
+    customInstructions: 'Keep decisions',
+  });
+  expect(event.preparation.entriesToSummarize[0]).toMatchObject({
+    details: { [redactor.mask(secret)]: 'value' },
+  });
   event.preparation.userWantsSummary = false;
   expect(redactBranchSummary(redactor, event)).toBeUndefined();
 });

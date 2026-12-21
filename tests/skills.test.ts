@@ -238,6 +238,45 @@ test('selects one skill from a repository and cancels before writing', async () 
   expect(mock.changeProjectSkills).not.toHaveBeenCalled();
 });
 
+test('a renamed upstream skill cannot replace a different managed copy during bulk update', async () => {
+  fixtures();
+  const otherRepo = 'example/other';
+  mock.listProjectSkills.mockResolvedValue([
+    {
+      name: 'first',
+      state: 'managed',
+      record: { repo: otherRepo, skill: 'first', installedAt: '2026-01-01' },
+    },
+    {
+      name,
+      state: 'managed',
+      record: { repo, skill: name, installedAt: '2026-01-01' },
+    },
+  ]);
+  mock.fetchSkillSource.mockResolvedValueOnce({
+    source: {
+      type: 'github',
+      input: otherRepo,
+      url: `https://github.com/${otherRepo}`,
+    },
+    skills: [{ name, description: 'Renamed', path: '/first' }],
+    dispose: async () => {},
+  });
+  mock.stageProjectSkills.mockImplementation(async (sourceRepo) => ({
+    skills: [{ ...staged, repo: sourceRepo }],
+    failed: [],
+    dispose: async () => {},
+  }));
+  const app = harness('update', 100, 40);
+  await app.ready('Update project skills');
+  app.press(tab, enter);
+  await app.ready('Review skill contents');
+  expect(app.screen()).toContain(`${repo}@${name}`);
+  expect(app.screen()).not.toContain(`${otherRepo}@${name}`);
+  app.press(escape, escape, escape);
+  await app.done;
+});
+
 test('labels local skills and asks before removing a managed skill', async () => {
   fixtures();
   const previous = {

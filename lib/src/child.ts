@@ -139,9 +139,27 @@ export async function executeChild(
   });
   // The child session owns its tools and messages. The parent registry
   // resolves credentials and routes each request, including virtual models.
-  const transport = 'agent-parent';
+  const transport =
+    model.api === 'pi-virtual' ? 'agent-parent' : model.provider;
   modelRuntime.registerProvider(transport, {
     api: transport,
+    ...(transport === model.provider && model.api !== transport
+      ? {
+          models: [
+            {
+              id: model.id,
+              name: model.name,
+              api: transport,
+              baseUrl: model.baseUrl,
+              input: [...model.input],
+              cost: model.cost,
+              reasoning: model.reasoning,
+              contextWindow: model.contextWindow,
+              maxTokens: model.maxTokens,
+            },
+          ],
+        }
+      : null),
     apiKey: 'local',
     streamSimple(_model, transcript, options) {
       const {

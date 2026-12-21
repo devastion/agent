@@ -450,6 +450,26 @@ test('Escape discards the entire batch from the review screen', async () => {
   expect(app.screen()).toBe('');
 });
 
+test('cancelling a queued call settles it without releasing the active dialog', async () => {
+  const app = harness();
+  const first = app.call({ questions: [text] });
+  await app.ready();
+  const controller = new AbortController();
+  const queued = app.call({ questions: [optional] }, controller.signal);
+  controller.abort();
+  const last = app.call({ questions: [optional] });
+  await expect(queued).resolves.toMatchObject({
+    details: { status: 'cancelled' },
+  });
+  expect(app.open).toHaveBeenCalledTimes(1);
+  app.press(escape);
+  await first;
+  await app.ready();
+  expect(app.open).toHaveBeenCalledTimes(2);
+  app.press(escape);
+  await last;
+});
+
 test('an aborted call closes the dialog and lets the queued call open', async () => {
   const app = harness();
   const controller = new AbortController();

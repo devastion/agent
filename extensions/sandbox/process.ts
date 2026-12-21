@@ -90,7 +90,11 @@ export function runSeatbelt(
       }
       const error = new Error(message);
       interruption = error;
+      if (waitForCommit) {
+        child.stdin?.end();
+      }
       drainTimer = setTimeout(() => {
+        killGroup();
         child.stdin?.destroy();
         child.stdout?.destroy();
         child.stderr?.destroy();
@@ -98,7 +102,9 @@ export function runSeatbelt(
         child.unref();
         reject(error);
       }, pipeDrainMs);
-      killGroup();
+      if (!waitForCommit) {
+        killGroup();
+      }
     }
 
     abort = signal && addAbortListener(signal, () => interrupt('aborted'));

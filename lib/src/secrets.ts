@@ -169,6 +169,28 @@ export function exactRedactor(values: ReadonlyArray<string>) {
       }
       seen.add(item);
       for (const [key, child] of Object.entries(item)) {
+        const maskedKey = mask(key);
+        if (maskedKey !== key) {
+          if (Object.hasOwn(item, maskedKey)) {
+            throw new Error('Exact redaction field-name collision.');
+          }
+          Object.defineProperty(item, maskedKey, {
+            value: child,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
+          Reflect.deleteProperty(item, key);
+          if (typeof child === 'string') {
+            const masked = mask(child);
+            if (masked !== child) {
+              Object.defineProperty(item, maskedKey, { value: masked });
+            }
+          } else {
+            visit(child);
+          }
+          continue;
+        }
         if (typeof child === 'string') {
           const masked = mask(child);
           if (masked !== child) {

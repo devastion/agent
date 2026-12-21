@@ -164,7 +164,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
                 failure:
                   result.code === 0
                     ? ''
-                    : cleanText(mask(result.output)).slice(-3000),
+                    : mask(cleanText(result.output)).slice(-3000),
               };
               results.push(summary);
               pi.appendEntry('agent.verify', summary);
@@ -188,7 +188,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
         ctx.ui.notify(
           signal.aborted
             ? 'Verification cancelled.'
-            : cleanText(mask(String(error))),
+            : mask(cleanText(String(error))),
           signal.aborted ? 'info' : 'error',
         );
       } finally {

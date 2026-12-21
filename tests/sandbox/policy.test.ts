@@ -192,6 +192,21 @@ test('approval presents complete command text or rejects an oversized preview', 
   expect(confirm).toHaveBeenCalledOnce();
 });
 
+test('exact redaction masks nested field names without overwriting existing fields', () => {
+  const marker = 'fixture-marker';
+  const redactor = exactRedactor([marker]);
+  const source = { nested: { [marker]: marker } };
+  const masked = redactor.data(source);
+  expect(JSON.stringify(masked)).not.toContain(marker);
+  expect(Object.values(masked.nested)).toContain(redactor.mask(marker));
+  expect(source.nested[marker]).toBe(marker);
+  expect(() =>
+    redactor.data({
+      nested: { [marker]: 'secret', [redactor.mask(marker)]: 'existing' },
+    }),
+  ).toThrow(/collision/iu);
+});
+
 test('exact redaction preserves structure and holds split secrets before emitting', () => {
   const redactor = exactRedactor(['é🌱 secret', 'secret-long', 'secret']);
   const chunks: Array<string> = [];

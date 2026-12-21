@@ -257,7 +257,12 @@ test('records compaction, recovered requests and fallback tool durations and ren
     isError: false,
     durationMs: 75,
   });
+  const write = vi
+    .spyOn(process.stderr, 'write')
+    .mockImplementation(() => true);
   await app.commands.get('usage')?.handler('', app.context);
+  const report = write.mock.calls.map(([text]) => String(text)).join('');
+  write.mockRestore();
   for (const text of [
     'Input 12',
     'Cache read 2',
@@ -267,10 +272,7 @@ test('records compaction, recovered requests and fallback tool durations and ren
     'memory · fixture/test',
     'read  75 ms',
   ]) {
-    expect(app.notify).toHaveBeenCalledWith(
-      expect.stringContaining(text),
-      'info',
-    );
+    expect(report).toContain(text);
   }
   await app.emit('session_shutdown');
 });

@@ -119,6 +119,20 @@ export function changeMemory(
   }
 }
 
+export function memoryMatchScore(text: string, query: string): number {
+  const words = Array.from(
+    new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu)),
+  ).slice(0, 32);
+  if (query && !words.length) {
+    return 0;
+  }
+  if (!words.length) {
+    return 1;
+  }
+  const terms = new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  return words.filter((word) => terms.has(word)).length;
+}
+
 export function searchMemories(
   path: string,
   workspace: string,
@@ -172,10 +186,7 @@ export function searchMemories(
     return matches;
   }
   return matches
-    .map((item) => {
-      const terms = new Set(item.text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
-      return { item, score: words.filter((word) => terms.has(word)).length };
-    })
+    .map((item) => ({ item, score: memoryMatchScore(item.text, query) }))
     .filter(({ score }) => indexed || score > 0)
     .sort((a, b) => b.score - a.score)
     .map(({ item }) => item);

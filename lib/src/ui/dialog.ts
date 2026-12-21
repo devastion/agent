@@ -19,17 +19,41 @@ export function cancelOnEscape(ui: TerminalInput, controller: AbortController) {
 export function queueUserDialog<T>(
   context: ExtensionContext,
   open: () => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const ui = context.ui;
-  const result = (dialogs.get(ui) ?? Promise.resolve()).then(open);
-  dialogs.set(
-    ui,
-    result.then(
-      () => undefined,
-      () => undefined,
-    ),
+  const previous = dialogs.get(ui) ?? Promise.resolve();
+  const result = previous.then(() =>
+    signal?.aborted
+      ? Promise.reject(
+          signal.reason ?? new DOMException('Aborted', 'AbortError'),
+        )
+      : open(),
   );
-  return result;
+  const barrier = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  dialogs.set(ui, barrier);
+  if (!signal) {
+    return result;
+  }
+  if (signal.aborted) {
+    return Promise.reject(
+      signal.reason ?? new DOMException('Aborted', 'AbortError'),
+    );
+  }
+  let onAbort: (() => void) | undefined;
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    onAbort = () =>
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return Promise.race([result, cancelled]).finally(() => {
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort);
+    }
+  });
 }
 
 export function askUser(
@@ -38,7 +62,14 @@ export function askUser(
   signal: AbortSignal,
   review?: Parameters<typeof openInterview>[3],
 ) {
-  return queueUserDialog(context, () =>
-    openInterview(context, questions, signal, review),
-  );
+  return queueUserDialog(
+    context,
+    () => openInterview(context, questions, signal, review),
+    signal,
+  ).catch((error: unknown) => {
+    if (signal.aborted) {
+      return { status: 'cancelled' } as const;
+    }
+    throw error;
+  });
 }

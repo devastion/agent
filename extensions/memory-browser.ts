@@ -5,6 +5,7 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
   changeMemory,
+  memoryMatchScore,
   searchMemories,
   workspaceRoot,
 } from '@devastion/lib';
@@ -75,9 +76,11 @@ export function memoryBrowser(
   pi.on('session_shutdown', clear);
 
   function read(ctx: ExtensionContext, query = ''): Array<Entry> {
-    const session = sessionMemories(ctx).filter((item) =>
-      item.text.toLowerCase().includes(query.toLowerCase()),
-    );
+    const session = sessionMemories(ctx)
+      .map((item) => ({ item, score: memoryMatchScore(item.text, query) }))
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(({ item }) => item);
     return [...session, ...searchMemories(path, workspaceRoot(ctx.cwd), query)];
   }
   pi.on('context', ({ messages }, ctx) => {

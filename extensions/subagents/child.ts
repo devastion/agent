@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   executeChild,
   hasErrorCode,
+  privatePath,
   projectPath,
   resolveToolPath,
 } from '@devastion/lib';
@@ -21,6 +22,8 @@ export async function testTarget(cwd: string, path: string) {
   const relative = projectPath(cwd, resolveToolPath(path, cwd));
   if (
     !relative ||
+    relative.split('/').some((part) => part.toLowerCase() === '.git') ||
+    privatePath(relative) ||
     !/(?:^|\/)(?:tests?|__tests__)\/.+|\.(?:test|spec)\.[^/]+$/u.test(relative)
   ) {
     return false;

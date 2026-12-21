@@ -193,6 +193,35 @@ test('preserves local conflicts and rolls back an unsuccessful manifest write', 
   ]);
 });
 
+test('rejects both names when the installer maps them to the same folder', async () => {
+  const root = await temporary();
+  for (const name of ['code review', 'code-review', 'other']) {
+    const dir = join(root, name);
+    await mkdir(dir);
+    await writeFile(
+      join(dir, 'SKILL.md'),
+      `---\nname: ${name}\ndescription: Sample skill\n---\n${name}\n`,
+    );
+  }
+  const source = await resolveSource(root);
+  try {
+    const stage = await stageProjectSkills(
+      'owner/repo',
+      source,
+      source.skills,
+      new AbortController().signal,
+    );
+    try {
+      expect(stage.skills.map((skill) => skill.name)).toEqual(['other']);
+      expect(stage.failed).toHaveLength(2);
+    } finally {
+      await stage.dispose();
+    }
+  } finally {
+    await source.dispose();
+  }
+});
+
 test('rejects symlinks in a fetched skill during staging', async () => {
   const { skill } = await fixture();
   await symlink('SKILL.md', join(skill, 'shortcut.md'));

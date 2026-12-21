@@ -67,6 +67,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
         prompt: PromptEditor;
         factory: Factory;
         put: ReturnType<typeof connectPrompt>['put'];
+        invalidate: ReturnType<typeof connectPrompt>['invalidate'];
       }
     | undefined;
   let overlay:
@@ -238,14 +239,23 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
                     return;
                   }
                   if (mode === 'prepare' || allowsInsertion(ctx, '', text)) {
-                    if (mode === 'prepare' && text.includes('\t')) {
+                    const hasTabs = text.includes('\t');
+                    text = text.replaceAll('\t', '    ');
+                    if (Buffer.byteLength(text) > putLimit) {
+                      ctx.ui.notify(
+                        'Vim put would make the draft too large.',
+                        'warning',
+                      );
+                      return;
+                    }
+                    if (mode === 'prepare' && hasTabs) {
                       ctx.ui.notify(
                         'Pi expands tabs to spaces. Review the command before submitting.',
                         'warning',
                       );
                     }
                     finish({
-                      value: register(text.replaceAll('\t', '    ')),
+                      value: register(text),
                       before: false,
                       count: 1,
                       ...(mode === 'prepare' ? { prepare: true } : null),
@@ -391,7 +401,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
   );
   pi.on('session_tree', ({ oldLeafId, newLeafId }) => {
     branchVersion++;
-    draft?.prompt.closeShortcuts();
+    draft?.invalidate();
     overlay?.close();
     overlay = undefined;
     histories.set(oldLeafId, history);
@@ -527,14 +537,22 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
               return;
             }
             if (mode === 'prepare' || allowsInsertion(ctx, '', text)) {
-              if (Buffer.byteLength(text) > putLimit) {
+              const hasTabs = text.includes('\t');
+              const expanded = text.replaceAll('\t', '    ');
+              if (Buffer.byteLength(expanded) > putLimit) {
                 ctx.ui.notify(
                   'Vim put would make the draft too large.',
                   'warning',
                 );
                 return;
               }
-              ctx.ui.setEditorText(text);
+              if (mode === 'prepare' && hasTabs) {
+                ctx.ui.notify(
+                  'Pi expands tabs to spaces. Review the command before submitting.',
+                  'warning',
+                );
+              }
+              ctx.ui.setEditorText(expanded);
             }
           },
           edit: (target) => {
@@ -583,7 +601,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
           !signal.aborted &&
           draft?.prompt === prompt &&
           ctx.ui.getEditorComponent() === factory;
-        const { put, runShortcut, unavailableEdit } = connectPrompt(
+        const { put, runShortcut, unavailableEdit, invalidate } = connectPrompt(
           prompt,
           registers,
           clip,
@@ -610,6 +628,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
             isCurrent: (version) => version === branchVersion && isCurrent(),
             help: () => showHelp(),
           }),
+          mask,
         );
         const showHelp = connectShortcuts(
           ctx,
@@ -618,7 +637,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
           runShortcut,
           unavailableEdit,
         );
-        draft = { prompt, put, factory };
+        draft = { prompt, put, factory, invalidate };
       } else if (!warned) {
         warned = true;
         ctx.ui.notify('Vim prompt is unavailable with this editor.', 'warning');

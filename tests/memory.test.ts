@@ -459,6 +459,16 @@ test('keeps session memory on the branch without a database', async () => {
   await result;
   expect(app.appendEntry).toHaveBeenCalledOnce();
   expect(app.recall('hello')).toContain(proposed);
+  await app.run('search pending label');
+  expect(app.select).toHaveBeenCalledWith(
+    'Choose a memory',
+    [expect.stringContaining(proposed)],
+    expect.anything(),
+  );
+  app.select.mockClear();
+  await app.run('search pend');
+  await app.run('search !!!');
+  expect(app.select).not.toHaveBeenCalled();
   await expect(stat(app.path)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 

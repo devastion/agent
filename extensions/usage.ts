@@ -65,7 +65,11 @@ export default function usage(pi: ExtensionAPI) {
     async handler(_, ctx) {
       const text = usageReport(ctx);
       if (!ctx.hasUI || ctx.mode !== 'tui') {
-        ctx.ui.notify(text, 'info');
+        if (ctx.mode === 'print') {
+          process.stderr.write(text + '\n');
+        } else if (ctx.hasUI) {
+          ctx.ui.notify(text, 'info');
+        }
         return;
       }
       await openSkillBrowser(ctx, (browser) => ({

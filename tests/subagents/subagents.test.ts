@@ -433,13 +433,13 @@ test('isolates child resources and uses the role model or parent defaults', asyn
   expect(first).toMatchObject({
     cwd,
     agentDir: profile,
-    model: { id: parentModel.id },
+    model: { id: parentModel.id, provider: parentModel.provider },
     thinkingLevel: 'high',
     tools: ['read', 'grep', 'find', 'ls'],
   });
   expect(second).toMatchObject({
     cwd,
-    model: { id: otherModel.id },
+    model: { id: otherModel.id, provider: otherModel.provider },
     tools: ['read', 'edit'],
   });
   expect(second).not.toHaveProperty('thinkingLevel');
@@ -729,6 +729,9 @@ test('test writer accepts test paths but rejects production, escaping or symlink
     'src/main.ts',
     '../tests/out.ts',
     'tests/link/target.ts',
+    '.git/tests/example.ts',
+    'tests/.GIT/config',
+    'tests/.config/gh/hosts.yml',
     'tests/../src/file.ts',
   ]) {
     expect(await testTarget(cwd, file)).toBe(false);

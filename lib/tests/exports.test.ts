@@ -28,7 +28,6 @@ describe('@devastion/lib exports', () => {
   it('exports shared helpers and keeps UI exports in the UI entry point', async () => {
     const shared = await import('@devastion/lib');
     const ui = await import('@devastion/lib/ui');
-    expect(shared).toHaveProperty('readTextIfExists');
     expect(shared).toHaveProperty('pathInput');
     expect(ui).toHaveProperty('frame');
     expect(ui).toHaveProperty('overlay');

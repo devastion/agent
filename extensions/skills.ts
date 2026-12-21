@@ -498,9 +498,16 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
               try {
                 const selection = group.flatMap((item) => {
                   try {
-                    return item.record
-                      ? [matchSkill(source.skills, item.record.skill)]
-                      : [];
+                    if (!item.record) {
+                      return [];
+                    }
+                    const match = matchSkill(source.skills, item.record.skill);
+                    if (match.name !== item.record.skill) {
+                      throw new Error(
+                        `Upstream renamed ${item.record.skill} to ${match.name}. Review it as a new skill instead.`,
+                      );
+                    }
+                    return [match];
                   } catch (error) {
                     failed.push(`${item.name}: ${errorMessage(error)}`);
                     return [];

@@ -230,11 +230,21 @@ export async function stageProjectSkills(
       signal,
     });
     const skills: Array<StagedSkill> = [];
+    const destinations = new Map<string, number>();
+    for (const target of result.installed) {
+      destinations.set(target.path, (destinations.get(target.path) ?? 0) + 1);
+    }
     const failed = result.failed.map(
       ({ skill, message }) => `${skill}: ${message}`,
     );
     for (const target of result.installed) {
       signal.throwIfAborted();
+      if ((destinations.get(target.path) ?? 0) > 1) {
+        failed.push(
+          `${target.skill}: destination collides with another selected skill.`,
+        );
+        continue;
+      }
       try {
         skills.push({
           name: skillFolder(basename(target.path)),
@@ -441,7 +451,9 @@ async function applyChange(cwd: string, change: SkillChange) {
       keepBackup = true;
       throw new Error(
         `${String(error)}. Recovery files are in ${work}: ${String(error_)}`,
-        { cause: error_ },
+        {
+          cause: error_,
+        },
       );
     }
     throw error;

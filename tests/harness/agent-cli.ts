@@ -23,7 +23,7 @@ interface FixtureCall {
 export async function localAgent(
   scripted?: (
     messages: Array<unknown>,
-  ) => FixtureCall | Array<FixtureCall> | undefined,
+  ) => FixtureCall | Array<FixtureCall> | 'overflow' | 'length' | undefined,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), 'agent-cli-test-'));
   const exports: Array<{
@@ -51,10 +51,12 @@ export async function localAgent(
         }
         const messages: Array<unknown> = payload['messages'];
         const last = messages.at(-1);
-        const child =
-          isRecord(last) &&
-          last['role'] === 'user' &&
-          JSON.stringify(last['content'])?.includes(childPrompt) === true;
+        const child = messages.some(
+          (message) =>
+            isRecord(message) &&
+            message['role'] === 'user' &&
+            JSON.stringify(message['content'])?.includes(childPrompt) === true,
+        );
         if (child) {
           const tools: Array<unknown> = Array.isArray(payload['tools'])
             ? payload['tools']
@@ -73,7 +75,7 @@ export async function localAgent(
           });
         }
         const delegate = isRecord(last) && last['role'] === 'user' && !child;
-        const call = scripted
+        const result = scripted
           ? scripted(messages)
           : delegate
             ? {
@@ -81,6 +83,14 @@ export async function localAgent(
                 input: { tasks: [{ agent: 'scout', task: childPrompt }] },
               }
             : undefined;
+        if (result === 'overflow') {
+          response.writeHead(400, { 'content-type': 'application/json' });
+          response.end(
+            JSON.stringify({ error: { message: 'Context window exceeded' } }),
+          );
+          return;
+        }
+        const call = result === 'length' ? undefined : result;
         const delta = call
           ? {
               role: 'assistant',
@@ -104,7 +114,11 @@ export async function localAgent(
             {
               index: 0,
               delta,
-              finish_reason: call ? 'tool_calls' : 'stop',
+              finish_reason: call
+                ? 'tool_calls'
+                : result === 'length'
+                  ? 'length'
+                  : 'stop',
             },
           ],
           usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
@@ -156,7 +170,7 @@ export async function localAgent(
             baseUrl: `${endpoint}/api`,
             api: 'openai-completions',
             apiKey: providerKey,
-            models: [{ id: 'fixture-model' }],
+            models: [{ id: 'fixture-model', contextWindow: 50_000 }],
           },
         },
       }),

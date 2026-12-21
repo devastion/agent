@@ -62,16 +62,31 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
       }
       return execute(createReadTool(cwd, options));
     }
-    case 'edit':
+    case 'edit': {
+      const versions = new Map<string, string>();
       return execute(
         createEditTool(cwd, {
           operations: {
-            readFile,
+            async readFile(path) {
+              const version = await fileVersion(path);
+              const content = await readFile(path);
+              versions.set(path, version);
+              return content;
+            },
             access: (path) => access(path, constants.R_OK | constants.W_OK),
-            writeFile: (path, content) => replaceFile(path, content, commit),
+            writeFile: (path, content) => {
+              const expected = versions.get(path);
+              if (!expected) {
+                throw new Error(
+                  'Edit must read the destination before writing.',
+                );
+              }
+              return replaceFile(path, content, commit, expected);
+            },
           },
         }),
       );
+    }
     case 'grep':
       return execute(createGrepTool(cwd));
     case 'find':

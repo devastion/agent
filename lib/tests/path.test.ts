@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { describe, expect, it } from 'vite-plus/test';
-import { pathInput, projectPath } from '@devastion/lib';
+import { pathInput, privatePath, projectPath } from '@devastion/lib';
 
 describe('projectPath', () => {
   it.each([
@@ -21,6 +21,20 @@ describe('projectPath', () => {
       expect(projectPath('/repo', path)).toBeUndefined();
     },
   );
+});
+
+it('recognizes sandbox credential paths without excluding neighbors', () => {
+  for (const path of [
+    '.config/gh/hosts.yml',
+    'a/.config/op/config',
+    'gcloud/credentials.db',
+    'application_default_credentials.json',
+  ]) {
+    expect(privatePath(path)).toBe(true);
+    expect(privatePath(path.toUpperCase())).toBe(true);
+  }
+  expect(privatePath('a/.config/options/config')).toBe(false);
+  expect(privatePath('credentials.db.test.ts')).toBe(false);
 });
 
 describe('pathInput', () => {

@@ -310,6 +310,22 @@ test('shows only the latest successful route on the selected branch', () => {
   const footer = () => plain(app.footer(100)).join('\n');
   expect(footer()).toContain('physical-model');
   expect(footer()).not.toContain('failed-model');
+  app.sessionManager.appendModelChange('router', 'next-virtual');
+  app.context.model = { ...app.context.model, id: 'next-virtual' };
+  app.emit('model_select');
+  expect(footer()).not.toContain('physical-model');
+  app.sessionManager.appendMessage({
+    role: 'assistant',
+    content: [],
+    api: 'openai-completions',
+    provider: 'test',
+    model: 'next-physical',
+    stopReason: 'stop',
+    timestamp: 1,
+    usage,
+  });
+  app.emit('session_tree');
+  expect(footer()).toContain('next-physical');
   app.sessionManager.branch(user);
   app.emit('session_tree');
   expect(footer()).not.toContain('physical-model');

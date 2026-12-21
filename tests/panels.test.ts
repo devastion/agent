@@ -352,6 +352,7 @@ test('verify runs only approved selections and records masked failures', async (
   const app = harness(dir.path, 'verify');
   discover(app);
   app.exec.mockImplementationOnce(async (_cmd, _cwd, { onData }) => {
+    onData(Buffer.from('token\u001b[0m=fixture-marker\n'));
     onData(Buffer.from('token=PRIVATE'));
     return { exitCode: 1 };
   });
@@ -363,6 +364,10 @@ test('verify runs only approved selections and records masked failures', async (
   const text = await app.ready();
   expect(text).toContain('npm run test');
   expect(text).toContain('exit 1');
+  expect(text).not.toContain('fixture-marker');
+  expect(JSON.stringify(app.appendEntry.mock.calls)).not.toContain(
+    'fixture-marker',
+  );
   expect(text).not.toContain('PRIVATE');
   expect(app.exec.mock.calls.map(([cmd]) => cmd).slice(2)).toEqual([
     'npm run test',

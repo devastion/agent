@@ -138,6 +138,10 @@ function readUsage(ctx: ExtensionContext): Usage & { routed: string } {
   let turns = 0;
   let routed = '';
   for (const entry of ctx.sessionManager.getBranch()) {
+    if (entry.type === 'model_change') {
+      routed = '';
+      continue;
+    }
     if (entry.type !== 'message') {
       continue;
     }

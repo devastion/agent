@@ -45,7 +45,7 @@ export function isPathWithin(parent: string, child: string) {
 }
 
 export function privateComponent(part: string) {
-  return /^(?!\.sops\.ya?ml$)(?:\.env.*|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|auth\.json|credentials(?:\.json)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p12|pfx|keychain(?:-db)?)|keychains|sops|.*\.sops(?:\..*)?|secrets?\.ya?ml)$/iu.test(
+  return /^(?!\.sops\.ya?ml$)(?:\.env.*|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|auth\.json|credentials(?:\.json|\.db)?|application_default_credentials\.json|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p12|pfx|keychain(?:-db)?)|keychains|sops|.*\.sops(?:\..*)?|secrets?\.ya?ml)$/iu.test(
     part,
   );
 }
@@ -53,6 +53,7 @@ export function privateComponent(part: string) {
 export function privatePath(path: string) {
   return (
     path.split(/[\\/]/u).some(privateComponent) ||
+    /(?:^|[\\/])\.config[\\/](?:gh|op)(?:[\\/]|$)/iu.test(path) ||
     /(?:^|\/)gcloud\/(?:application_default_credentials\.json|credentials\.db)$/iu.test(
       path,
     )

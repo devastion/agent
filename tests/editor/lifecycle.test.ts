@@ -251,6 +251,23 @@ test('only explicit preparation can put a shell command in an empty prompt', asy
   }
 });
 
+test('repeat rechecks shell-command protection after a bracketed paste', async () => {
+  const { ui, emit, host } = session('ab');
+  try {
+    host().handleInput('\u001b[200~! echo hello \u001b[201~');
+    host().handleInput('\u001b');
+    host().handleInput('0');
+    host().handleInput('.');
+    expect(ui.getEditorText()).toBe('ab! echo hello ');
+    expect(ui.notify).toHaveBeenCalledWith(
+      expect.stringContaining('shell preparation'),
+      'warning',
+    );
+  } finally {
+    await emit('session_shutdown');
+  }
+});
+
 test.each(['/', '?'])(
   'pasting during %s search leaves the draft unchanged',
   async (direction) => {

@@ -77,6 +77,49 @@ test('the delegated model request honors the parent CLI restrictions', async () 
   expect(restrictedChild?.messages).not.toContain(contextMarker);
 }, 20_000);
 
+test('recovers a child length response through compaction and retry', async () => {
+  let response = 0;
+  const requests: Array<string> = [];
+  await using agent = await localAgent((messages) => {
+    response++;
+    requests.push(JSON.stringify(messages));
+    if (response === 1) {
+      return {
+        name: 'subagent',
+        input: { tasks: [{ agent: 'scout', task: childPrompt }] },
+      };
+    }
+    if (response === 2) {
+      return {
+        name: 'read',
+        input: { path: 'large.txt' },
+      };
+    }
+    if (response === 3) {
+      return {
+        name: 'read',
+        input: { path: 'large-two.txt' },
+      };
+    }
+    if (response === 4) {
+      return 'length';
+    }
+    return undefined;
+  });
+
+  writeFileSync(join(agent.cwd, 'large.txt'), 'context '.repeat(6000));
+  writeFileSync(join(agent.cwd, 'large-two.txt'), 'context '.repeat(6000));
+  const result = await agent.run();
+  expect(result.stdout.trim()).toBe(reply);
+  expect(response).toBe(7);
+  expect(agent.childRequests).toHaveLength(4);
+  expect(agent.childRequests.every((request) => request.authenticated)).toBe(
+    true,
+  );
+  expect(requests[4]).toContain('checkpoint');
+  expect(agent.childRequests[3]?.messages).toContain('Original Request');
+}, 20_000);
+
 test('the built CLI lists its shipped roles in a clean profile', async () => {
   const requests: Array<string> = [];
   await using agent = await localAgent((messages) => {

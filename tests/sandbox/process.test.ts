@@ -100,6 +100,7 @@ test.each(['abort', 'timeout'] as const)(
     } else {
       await vi.advanceTimersByTimeAsync(1000);
     }
+    expect(child.stdin.writableEnded).toBe(true);
     child.stdio[3]?.emit('data', Buffer.from('1'));
     await vi.advanceTimersByTimeAsync(250);
     await settled;
