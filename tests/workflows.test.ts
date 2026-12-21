@@ -1,5 +1,7 @@
-import { checkpointStore } from '@devastion/lib';
+import { checkpointStore, isRecord } from '@devastion/lib';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import prompts from '../extensions/prompts.ts';
 import { readTasks } from '../extensions/tasks.ts';
 import { usageReport } from '../extensions/usage.ts';
 
@@ -7,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempDisposableSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -58,10 +61,31 @@ test('persists task updates across model turns', async () => {
   expect(requests.at(-1)).toContain('completed');
 }, 15_000);
 
+test('discovers root prompt templates from source and respects overrides', () => {
+  let discover: (() => { promptPaths: Array<string> }) | undefined;
+  const api: object = {
+    getCommands: () => [{ name: 'plan' }],
+    on(event: string, handler: () => { promptPaths: Array<string> }) {
+      if (event === 'resources_discover') {
+        discover = handler;
+      }
+    },
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub only discovery and command lookup.
+  prompts(api as ExtensionAPI);
+  const directory = join(root, 'prompts');
+  const expected = readdirSync(directory)
+    .values()
+    .filter((name) => name.endsWith('.md') && name !== 'plan.md')
+    .map((name) => join(directory, name))
+    .toArray();
+  expect(discover?.().promptPaths.toSorted()).toEqual(expected.toSorted());
+});
+
 test('loads packaged commands and respects prompt overrides and flags', () => {
   using project = mkdtempDisposableSync(join(tmpdir(), 'agent-commands-'));
   function commands(...flags: Array<string>) {
-    return execFileSync(
+    const output = execFileSync(
       process.execPath,
       [
         join(root, 'dist/cli.mjs'),
@@ -74,7 +98,12 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
         ...flags,
       ],
       {
-        env: { ...process.env, HOME: project.path, PI_OFFLINE: '1' },
+        env: {
+          ...process.env,
+          HOME: project.path,
+          PI_OFFLINE: '1',
+          AGENT_BUNDLED_EXTENSIONS: '{}',
+        },
         cwd: project.path,
         encoding: 'utf8',
         input: '{"type":"get_commands"}\n',
@@ -82,18 +111,49 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
         timeout: 10_000,
       },
     );
+    for (const line of output.trim().split('\n')) {
+      const response: unknown = JSON.parse(line);
+      if (isRecord(response) && response['command'] === 'get_commands') {
+        const data = response['data'];
+        if (isRecord(data) && Array.isArray(data['commands'])) {
+          return data['commands'].filter(isRecord);
+        }
+      }
+    }
+    throw new Error('Missing get_commands response');
   }
   const loaded = commands();
   for (const name of [
-    'plan',
-    'review-diff',
-    'fix',
-    'refactor',
-    'test',
-    'explain',
-    'handoff',
+    'audit',
+    'commit',
     'commit-message',
+    'discuss',
+    'document',
+    'explain',
+    'explore',
+    'fix',
+    'handoff',
+    'implement',
+    'plan',
     'pr-description',
+    'refactor',
+    'reflect',
+    'research',
+    'review-code',
+    'review-diff',
+    'simplify',
+    'test',
+    'verify-claims',
+  ]) {
+    expect(
+      loaded.filter((command) => command['name'] === name),
+      name,
+    ).toMatchObject([{ source: 'prompt' }]);
+    expect(readFileSync(join(root, 'dist/prompts', name + '.md'), 'utf8')).toBe(
+      readFileSync(join(root, 'prompts', name + '.md'), 'utf8'),
+    );
+  }
+  for (const name of [
     'changes',
     'review',
     'checkpoint',
@@ -104,15 +164,27 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
     'tasks',
     'doctor',
   ]) {
-    expect(loaded).toContain('"name":"' + name + '"');
+    expect(
+      loaded.filter((command) => command['name'] === name),
+      name,
+    ).toMatchObject([{ source: 'extension' }]);
   }
-  expect(commands('--no-prompt-templates')).not.toContain('"name":"plan"');
+  const disabled = commands('--no-prompt-templates');
+  expect(disabled).not.toContainEqual(
+    expect.objectContaining({ source: 'prompt' }),
+  );
+  for (const name of ['review', 'verify']) {
+    expect(disabled).toContainEqual(
+      expect.objectContaining({ name, source: 'extension' }),
+    );
+  }
   const directory = join(project.path, '.agents', 'prompts');
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, 'plan.md'), 'Custom project plan');
   const custom = commands();
-  expect(custom).toContain('Custom project plan');
-  expect(custom.match(/"name":"plan"/gu)).toHaveLength(1);
+  expect(custom.filter((command) => command['name'] === 'plan')).toMatchObject([
+    { description: 'Custom project plan' },
+  ]);
 }, 30_000);
 
 test('branch navigation and compaction preserve the correct task snapshot', () => {

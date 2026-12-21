@@ -18,6 +18,16 @@ let
       inherit description;
     };
 
+  skillGroups = lib.importJSON ../skills/groups.json;
+  skillNames = lib.concatLists (builtins.attrValues skillGroups);
+  selection =
+    choices: description:
+    mkOption {
+      type = types.listOf (types.enum choices);
+      default = [ ];
+      inherit description;
+    };
+
   positiveSafeInteger = types.ints.between 1 9007199254740991;
 
   otlpOptions = {
@@ -59,7 +69,12 @@ in
     };
     databasePath = optional (types.strMatching "/.*") "Absolute runtime path to the memory database. Defaults to agent/memory.db under XDG_DATA_HOME or ~/.local/share.";
   };
-  skills.enable = enabled "Whether to register the /skill installer.";
+  skills = {
+    enable = enabled "Whether to register the /skill installer.";
+    groups = selection (builtins.attrNames skillGroups) "Bundled skill groups to load.";
+    include = selection skillNames "Additional bundled skills to load.";
+    exclude = selection skillNames "Bundled skills to omit after group and individual selection.";
+  };
   statusline.enable = enabled "Whether to show the custom status line.";
 
   subagents = {

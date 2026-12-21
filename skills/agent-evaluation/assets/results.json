@@ -1,0 +1,5 @@
+{
+  "cancel-before-write/1": true,
+  "cancel-after-write/1": false,
+  "no-tools-needed/1": true
+}

@@ -81,9 +81,6 @@ export default function header(pi: ExtensionAPI): void {
           (entry.message.role === 'user' || entry.message.role === 'assistant'),
       );
     const last = messages.at(-1);
-    const skills = pi
-      .getCommands()
-      .filter(({ source }) => source === 'skill').length;
     const tools = pi.getActiveTools().length;
 
     ctx.ui.setHeader((tui, theme) => {
@@ -116,6 +113,9 @@ export default function header(pi: ExtensionAPI): void {
             width >= logoWidth
               ? [...logo.map((line) => gradient(theme, line)), '']
               : [brand];
+          const skills = pi
+            .getCommands()
+            .filter(({ source }) => source === 'skill').length;
           const modelName = modelLabel(model, true);
           const thinking = model?.reasoning
             ? displayLabel(ctx.thinkingLevel ?? '')

@@ -19,6 +19,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { testTarget } from '../../extensions/subagents/child.ts';
+import { discoverRoles } from '../../extensions/subagents/roles.ts';
 import subagents, { runReview } from '../../extensions/subagents/index.ts';
 
 vi.mock(import('@earendil-works/pi-coding-agent'), { spy: true });
@@ -234,13 +235,24 @@ function stubChildren(
 test('lists the shipped roles in an empty profile without a model request', async () => {
   const result = await harness().call({});
   for (const name of [
+    'agent-engineer',
+    'analyst',
+    'architect',
+    'debugger',
+    'docs-reviewer',
+    'documentarian',
+    'evaluator',
     'implementer',
+    'performance-auditor',
+    'planner',
+    'researcher',
     'reviewer',
     'scout',
-    'architect',
-    'planner',
-    'docs-reviewer',
+    'security-auditor',
+    'simplifier',
     'test-writer',
+    'tester',
+    'verifier',
   ]) {
     expect(JSON.stringify(result.content)).toContain('- ' + name + ' (');
   }
@@ -264,9 +276,42 @@ test('lists roles without a model request and reports invalid or duplicate defin
   expect(JSON.stringify(result.content)).toContain('tools may contain only');
   expect(JSON.stringify(result.content)).toContain('duplicate role name');
   expect(JSON.stringify(result.content)).not.toContain(
-    'Traces code and reports',
+    'Rapidly explore codebases',
   );
   expect(create).not.toHaveBeenCalled();
+});
+
+test.each(['tester', 'test-writer'])(
+  'rejects shell access for %s',
+  async (name) => {
+    await writeRole(name, 'Write tests', { extra: 'tools: [read, bash]\n' });
+    const result = await harness().call({});
+    expect(JSON.stringify(result.content)).toContain(`${name} cannot use bash`);
+    expect(JSON.stringify(result.content)).not.toContain(`- ${name} (`);
+  },
+);
+
+test('rejects shell requests in custom and trusted test roles before filtering tools', async () => {
+  const rolesDir = join(root, 'custom');
+  const extra = 'tools: [read, bash]\n';
+  await writeRole('tester', 'Custom tester', { location: rolesDir, extra });
+  await writeRole('test-writer', 'Project writer', {
+    location: join(cwd, '.agents', 'agents'),
+    extra,
+  });
+  const { roles, diagnostics } = await discoverRoles(
+    profile,
+    cwd,
+    true,
+    (name) => name !== 'bash',
+    rolesDir,
+  );
+  for (const name of ['tester', 'test-writer']) {
+    expect(roles.get(name)).toBeUndefined();
+    expect(diagnostics).toContainEqual(
+      expect.stringContaining(`${name} cannot use bash`),
+    );
+  }
 });
 
 test('keeps project roles disabled when files appear after implicit trust', async () => {
@@ -293,10 +338,10 @@ test.each([true, false])(
     const { call } = harness({ trusted, trustEvent: trusted });
     const listing = JSON.stringify((await call({})).content);
     expect(listing).toContain(
-      trusted ? 'Workspace scout' : 'Traces code and reports',
+      trusted ? 'Workspace scout' : 'Rapidly explore codebases',
     );
     expect(listing).not.toContain(
-      trusted ? 'Traces code and reports' : 'Workspace scout',
+      trusted ? 'Rapidly explore codebases' : 'Workspace scout',
     );
     expect(listing).toContain('- reviewer');
   },

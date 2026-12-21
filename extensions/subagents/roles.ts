@@ -1,11 +1,15 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
-import { isRecord } from '@devastion/lib';
+import { bundledDirectory, isRecord } from '@devastion/lib';
 
 const readOnlyTools = ['read', 'grep', 'find', 'ls'];
 const writeTools = ['edit', 'write', 'bash'];
 const allowedTools = new Set([...readOnlyTools, ...writeTools]);
+
+export function isTestRole(name: string) {
+  return name === 'tester' || name === 'test-writer';
+}
 
 export type Role = {
   name: string;
@@ -88,10 +92,11 @@ async function loadDirectory(
         ) {
           throw new Error('model must use provider/model-id form');
         }
-        const tools = roleTools(frontmatter['tools']).filter(permitsTool);
-        if (name === 'test-writer' && tools.includes('bash')) {
-          throw new Error('test-writer cannot use bash');
+        const requestedTools = roleTools(frontmatter['tools']);
+        if (isTestRole(name) && requestedTools.includes('bash')) {
+          throw new Error(`${name} cannot use bash`);
         }
+        const tools = requestedTools.filter(permitsTool);
         const requested: unknown = frontmatter['skills'] ?? [];
         if (!Array.isArray(requested)) {
           throw new Error('skills must be a YAML list of names');
@@ -139,7 +144,7 @@ export async function discoverRoles(
   rolesDir?: string | null,
 ) {
   const directories = [
-    rolesDir ?? join(import.meta.dirname, 'roles'),
+    rolesDir ?? bundledDirectory('roles'),
     join(agentDir, 'agents'),
   ];
   if (trusted) {

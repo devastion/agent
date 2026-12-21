@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
+import { bundledDirectory } from '@devastion/lib';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
@@ -8,7 +9,7 @@ export default function prompts(pi: ExtensionAPI) {
     return;
   }
   pi.on('resources_discover', () => {
-    const directory = join(import.meta.dirname, 'prompts');
+    const directory = bundledDirectory('prompts');
     const names = new Set(pi.getCommands().map((command) => command.name));
     return {
       promptPaths: readdirSync(directory)

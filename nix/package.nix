@@ -39,8 +39,8 @@ let
       checkpoints
       doctor
       prompts
+      skills
       ;
-    skills.enable = cfg.skills.enable;
     statusline.enable = cfg.statusline.enable;
     subagents = {
       inherit (cfg.subagents) enable taskLimit parallelLimit;
@@ -77,6 +77,9 @@ stdenv.mkDerivation (finalAttrs: {
       (lib.fileset.maybeMissing ../.pi)
       (lib.fileset.maybeMissing ../.agents/skills)
       ../LICENSE
+      ../agents
+      ../prompts
+      ../skills
       ../cli.ts
       ../extensions
       ../lib
@@ -165,7 +168,13 @@ stdenv.mkDerivation (finalAttrs: {
     HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/agent" --help > help.txt
     grep -F 'agent [options]' help.txt
     test -s "$out/lib/agent/dist/prompts/plan.md"
+    test -s "$out/lib/agent/dist/prompts/audit.md"
+    test -s "$out/lib/agent/dist/prompts/explore.md"
     test -s "$out/lib/agent/dist/roles/planner.md"
+    test -s "$out/lib/agent/dist/roles/verifier.md"
+    test -s "$out/lib/agent/dist/skills/technical-writing/assets/decision.md"
+    test -s "$out/lib/agent/dist/skills/agent-evaluation/scripts/compare.mjs"
+    test -s "$out/lib/agent/dist/skills/testing/references/test-doubles.md"
     for doc in providers models extensions; do
       test -s "$out/lib/agent/dist/pi/docs/$doc.md"
     done

@@ -73,6 +73,9 @@ If you set a custom `programs.agent.package` and change any extension option fro
 | `interviewer.enable`                                            | `true`  | Register the `ask_user` tool.                                                                                              |
 | `memory.enable`                                                 | `true`  | Register the `/memory` command.                                                                                            |
 | `memory.databasePath`                                           | `null`  | Set an absolute runtime path for the SQLite memory database.                                                               |
+| `skills.groups`                                                 | `[]`    | Load [bundled skill groups](#bundled-skills).                                                                              |
+| `skills.include`                                                | `[]`    | Load additional bundled skills by name.                                                                                    |
+| `skills.exclude`                                                | `[]`    | Remove named skills from the bundled selection.                                                                            |
 | `skills.enable`                                                 | `true`  | Register the `/skill` installer.                                                                                           |
 | `subagents.enable`                                              | `true`  | Register the `subagent` tool.                                                                                              |
 | `subagents.rolesDir`                                            | `null`  | Use Markdown roles from this Nix path in place of the shipped roles.                                                       |
@@ -207,7 +210,42 @@ Snapshots include exact file contents, even when previews mask values. They live
 
 ### Prompt templates
 
-Use `/plan`, `/review-diff`, `/fix`, `/refactor`, `/test`, `/explain`, `/handoff`, `/commit-message` or `/pr-description` with an optional task or focus. The last two draft text without committing or publishing. Override a template with the same filename in your profile's `prompts/` or a trusted project's `.agents/prompts/`. Use `--no-prompt-templates` to skip discovery.
+Give a [prompt template](prompts/) an optional task or focus, such as `/explore how roles are loaded`.
+
+- Explore and plan with `/explore`, `/research`, `/discuss`, `/explain` and `/plan`.
+- Make changes with `/implement`, `/fix`, `/refactor`, `/simplify`, `/test` and `/document`.
+- Assess changes with `/audit`, `/review-diff`, `/review-code` and `/verify-claims`. The interactive `/review` and `/verify` commands remain available separately.
+- Wrap up with `/reflect` or `/handoff`. Use `/commit-message` and `/pr-description` to draft text. Use `/commit` to stage and commit verified changes.
+
+Override a template with the same filename in your profile's `prompts/` or a trusted project's `.agents/prompts/`. Use `--no-prompt-templates` to skip discovery.
+
+### Bundled skills
+
+Select [bundled skills](skills/) by group or name in Home Manager. The same options work under `extensions.skills` in a package override.
+
+```nix
+programs.agent = {
+  enable = true;
+  extensions.skills = {
+    groups = [ "software-engineering" "agent-engineering" ];
+    include = [ "session-handoff" ];
+    exclude = [ "cli-design" ];
+  };
+};
+```
+
+All three lists default to empty. Agent combines the groups and individual names, removes duplicates, then applies exclusions. Nix checks names against the [catalog](skills/groups.json).
+
+| Group                         | Skills                                                                                                                                                                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `software-engineering`        | `requirements-analysis`, `brainstorming`, `codebase-exploration`, `implementation-planning`, `system-design`, `cli-design`, `debugging`, `refactoring`, `testing`, `code-review`, `verification`, `security-review`, `performance-analysis` |
+| `agent-engineering`           | `skill-authoring`, `prompt-engineering`, `context-engineering`, `agent-tool-design`, `agent-orchestration`, `agent-evaluation`                                                                                                              |
+| `delivery-and-operations`     | `git-workflow`, `infrastructure-design`, `workflow-automation`, `migration-planning`, `incident-analysis`                                                                                                                                   |
+| `documentation-and-knowledge` | `documentation-research`, `technical-writing`, `knowledge-capture`, `session-handoff`                                                                                                                                                       |
+
+Use `/skill:testing` to invoke an enabled skill directly. A loaded project or profile skill with the same name takes precedence. Pass `--no-skills` to skip bundled skills for a session. The `skills.enable` switch controls the `/skill` installer independently.
+
+Each skill lives under `skills/<name>/SKILL.md`. Keep templates in `assets/`, runnable helpers in `scripts/`, and longer explanations in `references/` alongside that file. Agent packages these files together. Resolve their paths relative to the skill directory.
 
 ### Project skills
 
@@ -235,15 +273,16 @@ In explicitly trusted projects Agent can include matching project memories in mo
 
 Ask the agent to list subagent roles or to delegate work to a named role. For example, ask it to use `scout` to find where the CLI loads its configuration.
 
-Agent includes seven subagent roles.
+The [bundled roles](agents/) have different tool permissions.
 
-- `scout` traces code and reports relevant files and entry points.
-- `reviewer` looks for bugs, regressions, and missing tests.
-- `implementer` makes scoped edits with `edit` and `write` and reports what it checked. It has no shell access.
-- `planner` maps implementation steps and validation.
-- `test-writer` can edit and write tests under test directories or in `.test.*` and `.spec.*` files. It cannot run shell commands.
-- `docs-reviewer` checks examples and documentation against the code.
-- `architect` reviews dependency direction and package boundaries.
+| Tools                          | Roles                                                                                                                                                                                                      |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and search                | `scout` traces code, `analyst` defines acceptance criteria, `architect` designs interfaces, and `planner` orders implementation steps.                                                                     |
+| Read and search                | `reviewer` checks changes, `security-auditor` examines trust boundaries and dependencies, and `docs-reviewer` checks documentation against the code.                                                       |
+| Edit and write without a shell | `implementer` makes scoped changes, `simplifier` removes complexity, `documentarian` maintains documentation, and `agent-engineer` improves agent tools and workflows.                                     |
+| Edit and write test files only | `tester` covers expected behavior, edge cases, and failures. `test-writer` adds focused regression tests. Both are restricted to test directories and `.test.*` or `.spec.*` files and cannot use a shell. |
+| Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.                                          |
+| Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                                                         |
 
 Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. Incomplete child responses are labeled truncated or deferred, with available partial output preserved.
 
@@ -259,6 +298,8 @@ Find the files relevant to the task. Summarize your findings with file paths.
 ```
 
 By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication.
+
+The names `tester` and `test-writer` are reserved for test-only roles. This restriction also applies to profile, project, and custom `rolesDir` definitions. Agent rejects these roles if they request `bash` and allows edits and writes only to test files. Rename an existing role if it needs broader access.
 
 Put project roles in `.agents/agents/`. These override legacy `.pi/agents/` roles, which override profile and then bundled defaults. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
 

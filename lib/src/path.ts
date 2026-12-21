@@ -1,6 +1,18 @@
 import { homedir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+export function bundledDirectory(resource: 'prompts' | 'roles' | 'skills') {
+  // The CLI bundles this module into dist/ alongside the copied resources.
+  if (basename(import.meta.dirname) === 'dist') {
+    return join(import.meta.dirname, resource);
+  }
+  return join(
+    import.meta.dirname,
+    '../..',
+    resource === 'roles' ? 'agents' : resource,
+  );
+}
 
 export function projectPath(cwd: string, path: string): string | undefined {
   const expanded = path.replace(/^@/u, '').replace(/^~(?=$|\/)/u, homedir());

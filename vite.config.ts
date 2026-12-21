@@ -49,17 +49,19 @@ export default defineConfig({
       resolveDepSubpath: true,
     },
     copy: [
-      { from: 'extensions/prompts/*.md', to: 'dist/prompts' },
+      {
+        from: 'skills/*/**/*',
+        rename: (_name, _extension, path) => relative('skills', path),
+        to: 'dist/skills',
+      },
+      { from: 'prompts/*.md', to: 'dist/prompts' },
       { from: 'package.json', to: 'dist/pi' },
       {
         from: `${piPackage}/{README.md,docs/**/*,examples/**/*}`,
         rename: (_name, _extension, path) => relative(piPackage, path),
         to: 'dist/pi',
       },
-      {
-        from: 'extensions/subagents/roles/*.md',
-        to: 'dist/roles',
-      },
+      { from: 'agents/*.md', to: 'dist/roles' },
       {
         from: `${pi}/modes/interactive/theme/*.json`,
         to: 'dist/pi/dist/modes/interactive/theme',
@@ -92,7 +94,7 @@ export default defineConfig({
       'dist/**',
       'pnpm-lock.yaml',
       '.agents/prompts/**',
-      'extensions/prompts/**',
+      'prompts/**',
     ],
     printWidth: 80,
     semi: true,

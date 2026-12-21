@@ -93,6 +93,7 @@ function harness(
   const contextFixture: object = context;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   const ctx = contextFixture as ExtensionContext;
+  const commands = [{ source: 'skill' }];
   const api: object = {
     on(
       name: string,
@@ -105,7 +106,7 @@ function harness(
     getSettings: () => ({ quietStartup }),
     getSessionName: () => sessionManager.getSessionName(),
     getActiveTools: () => ['read', 'edit'],
-    getCommands: () => [{ source: 'skill' }],
+    getCommands: () => commands,
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   header(api as ExtensionAPI);
@@ -113,6 +114,7 @@ function harness(
   statusline(api as ExtensionAPI);
 
   return {
+    commands,
     sessionManager,
     context,
     getContextUsage,
@@ -148,6 +150,14 @@ test('only installs the interactive UI and respects quiet startup', () => {
   expect(quiet.header(80)).toEqual([]);
   expect(quiet.footer(80)).toHaveLength(3);
   quiet.emit('session_shutdown');
+});
+
+test('counts skills discovered after session start in the header', () => {
+  const app = harness();
+  app.emit('session_start');
+  app.commands.push({ source: 'prompt' }, { source: 'skill' });
+  expect(plain(app.header(80)).join('\n')).toContain('2 skills');
+  app.emit('session_shutdown');
 });
 
 test('shows no model when Pi supplies its startup placeholder', () => {

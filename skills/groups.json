@@ -1,0 +1,38 @@
+{
+  "software-engineering": [
+    "requirements-analysis",
+    "brainstorming",
+    "codebase-exploration",
+    "implementation-planning",
+    "system-design",
+    "cli-design",
+    "debugging",
+    "refactoring",
+    "testing",
+    "code-review",
+    "verification",
+    "security-review",
+    "performance-analysis"
+  ],
+  "agent-engineering": [
+    "skill-authoring",
+    "prompt-engineering",
+    "context-engineering",
+    "agent-tool-design",
+    "agent-orchestration",
+    "agent-evaluation"
+  ],
+  "delivery-and-operations": [
+    "git-workflow",
+    "infrastructure-design",
+    "workflow-automation",
+    "migration-planning",
+    "incident-analysis"
+  ],
+  "documentation-and-knowledge": [
+    "documentation-research",
+    "technical-writing",
+    "knowledge-capture",
+    "session-handoff"
+  ]
+}

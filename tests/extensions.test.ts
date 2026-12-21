@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import { selectedSkills } from '../extensions/bundled-skills.ts';
 import { bundledExtensions, readExtensionConfig } from '../extensions/index.ts';
 import interviewer from '../extensions/interviewer.ts';
 import telemetry from '../extensions/telemetry/index.ts';
@@ -60,3 +61,61 @@ test.each(['taskLimit', 'parallelLimit'])(
     }
   },
 );
+
+test('expands bundled groups and applies exclusions after individual selections', () => {
+  const config = readExtensionConfig(
+    JSON.stringify({
+      skills: {
+        enable: false,
+        groups: ['agent-engineering', 'agent-engineering'],
+        include: ['testing', 'agent-evaluation'],
+        exclude: ['agent-evaluation'],
+      },
+    }),
+  );
+  expect(selectedSkills(config.skills ?? {})).toEqual(
+    new Set([
+      'skill-authoring',
+      'prompt-engineering',
+      'context-engineering',
+      'agent-tool-design',
+      'agent-orchestration',
+      'testing',
+    ]),
+  );
+  const extensions = bundledExtensions(config);
+  expect(extensions).not.toContain(skills);
+  expect(extensions).toHaveLength(15);
+});
+
+test('registers bundled discovery only for a nonempty selection', () => {
+  const baseline = bundledExtensions({});
+  const include = ['verification'];
+  const selected = bundledExtensions({ skills: { include } });
+  expect(selected).toContain(skills);
+  expect(selected).toHaveLength(baseline.length + 1);
+  expect(
+    bundledExtensions({ skills: { include, exclude: include } }),
+  ).toHaveLength(baseline.length);
+});
+
+test.each(['groups', 'include', 'exclude'])(
+  'requires an array of names for skills.%s',
+  (field) => {
+    for (const value of ['testing', [1], null]) {
+      const json = JSON.stringify({ skills: { [field]: value } });
+      expect(() => readExtensionConfig(json)).toThrow(
+        'Invalid AGENT_BUNDLED_EXTENSIONS',
+      );
+    }
+  },
+);
+
+test.each([
+  { groups: ['missing'] },
+  { include: ['../outside'] },
+  { exclude: ['misspelled'] },
+])('rejects unknown bundled skill selections %o', (selection) => {
+  const config = readExtensionConfig(JSON.stringify({ skills: selection }));
+  expect(() => bundledExtensions(config)).toThrow('Unknown bundled skill');
+});

@@ -4,6 +4,7 @@ import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
 
+import { bundledSkills, selectedSkills } from './bundled-skills.ts';
 import changes from './changes.ts';
 import checkpoints from './checkpoints.ts';
 import doctor from './doctor.ts';
@@ -61,7 +62,14 @@ const extensionConfig = Type.Object({
       maxRecallTokens: optionalLimit,
     }),
   ),
-  skills: optionalToggle,
+  skills: Type.Optional(
+    Type.Object({
+      enable: Type.Optional(Type.Boolean()),
+      groups: Type.Optional(Type.Array(Type.String())),
+      include: Type.Optional(Type.Array(Type.String())),
+      exclude: Type.Optional(Type.Array(Type.String())),
+    }),
+  ),
   statusline: optionalToggle,
   subagents: Type.Optional(
     Type.Object({
@@ -119,6 +127,10 @@ export function bundledExtensions(
   }
   if (config.skills?.enable !== false) {
     extensions.push(skills);
+  }
+  const selected = selectedSkills(config.skills ?? {});
+  if (selected.size > 0) {
+    extensions.push((pi) => bundledSkills(pi, selected));
   }
   if (config.statusline?.enable !== false) {
     extensions.push(statusline);

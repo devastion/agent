@@ -14,6 +14,7 @@ import type {
 import { sandboxExtension } from '../sandbox/index.ts';
 import type { Sandbox } from '../sandbox/runtime.ts';
 import { startChildTelemetry } from '../telemetry/index.ts';
+import { isTestRole } from './roles.ts';
 
 // Check each component before allowing edits, including absent files under symlinks.
 export async function testTarget(cwd: string, path: string) {
@@ -39,7 +40,7 @@ export async function testTarget(cwd: string, path: string) {
   return true;
 }
 
-function restrictTests(pi: ExtensionAPI) {
+function restrictTests(pi: ExtensionAPI, name: string) {
   pi.on('tool_call', async (event, context) => {
     if (event.toolName !== 'write' && event.toolName !== 'edit') {
       return undefined;
@@ -53,7 +54,7 @@ function restrictTests(pi: ExtensionAPI) {
     }
     return {
       block: true,
-      reason: 'test-writer can only modify test files in the workspace.',
+      reason: `${name} can only modify test files in the workspace.`,
     };
   });
 }
@@ -82,8 +83,8 @@ export async function runChild(
       sandboxExtension(sandbox, context, childExtension !== undefined),
     );
   }
-  if (role.name === 'test-writer') {
-    extensions.push(restrictTests);
+  if (isTestRole(role.name)) {
+    extensions.push((pi) => restrictTests(pi, role.name));
   }
   if (childExtension) {
     extensions.push(childExtension);
