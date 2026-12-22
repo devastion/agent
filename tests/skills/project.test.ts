@@ -13,11 +13,13 @@ import { join } from 'node:path';
 import {
   changeProjectSkills,
   listProjectSkills,
+  stageProjectSkills,
+} from '../../extensions/skills/project.ts';
+import {
   matchSkill,
   parseSkillCommand,
   parseSkillSource,
-  stageProjectSkills,
-} from '../../extensions/skills/project.ts';
+} from '../../extensions/skills/source.ts';
 import { resolveSource } from 'skills';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 

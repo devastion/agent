@@ -1,10 +1,12 @@
 import type {
   changeProjectSkills,
-  fetchSkillSource,
   listProjectSkills,
-  searchSkillCatalog,
   stageProjectSkills,
 } from '../../extensions/skills/project.ts';
+import type {
+  fetchSkillSource,
+  searchSkillCatalog,
+} from '../../extensions/skills/source.ts';
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
@@ -28,7 +30,14 @@ vi.mock('@devastion/lib', async (original) => ({
 }));
 vi.mock('../../extensions/skills/project.ts', async (original) => ({
   ...(await original<object>()),
-  ...mock,
+  changeProjectSkills: mock.changeProjectSkills,
+  listProjectSkills: mock.listProjectSkills,
+  stageProjectSkills: mock.stageProjectSkills,
+}));
+vi.mock('../../extensions/skills/source.ts', async (original) => ({
+  ...(await original<object>()),
+  fetchSkillSource: mock.fetchSkillSource,
+  searchSkillCatalog: mock.searchSkillCatalog,
 }));
 
 const enter = '\r';
