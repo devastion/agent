@@ -4,25 +4,18 @@ import {
   ToolExecutionComponent,
   UserMessageComponent,
 } from '@earendil-works/pi-coding-agent';
-import {
-  Container,
-  MouseRegion,
-  sliceByColumn,
-  truncateToWidth,
-  visibleWidth,
-} from '@earendil-works/pi-tui';
+import { Container, MouseRegion, visibleWidth } from '@earendil-works/pi-tui';
 import type { Component, TuiMouseEvent } from '@earendil-works/pi-tui';
 
 import { redactionMarker } from '@devastion/lib';
-import { cleanText } from '@devastion/lib/ui';
-import { glyphs } from '@devastion/lib/ui';
+import { cellRail, cleanText, decorateCells, glyphs } from '@devastion/lib/ui';
+import type { RailButton } from '@devastion/lib/ui';
 import { isShell } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
 import type { Block } from './transcript.ts';
 
 type Source = { id: string; entryId?: string } | { user: string };
-type Button = { label: string; key: string };
 type Hit = { cell: Cell; key: string; start: number; end: number; row: number };
 type Options = {
   enabled: () => boolean;
@@ -59,7 +52,7 @@ function sourceOf(component: Component): Source | undefined {
   return undefined;
 }
 
-function buttons(cell: Cell): Array<Button> {
+function buttons(cell: Cell): Array<RailButton> {
   const result =
     cell.kind === 'file'
       ? [
@@ -265,34 +258,12 @@ function createLiveCells(options: Options) {
       const rows = lines.map(cleanText);
       let base = lines;
       if (!('id' in source && source.id.startsWith('tool:'))) {
-        const decorated = lines.map((line, i) => {
-          if (!/^\s*```[\w.+-]*\s*$/u.test(rows[i] ?? '')) {
-            return line;
-          }
-          const { rule } = glyphs();
-          const fence = line.replace(/```([\w.+-]*)/u, (_, language: string) =>
-            language
-              ? `${rule.repeat(2)} ${language} ${rule.repeat(2)}`
-              : rule.repeat(20),
-          );
-          return truncateToWidth(fence, width, '');
-        });
-        const last = decorated.at(-1) ?? '';
-        const badgeWidth = duration ? visibleWidth(duration) : 0;
-        if (duration && badgeWidth <= width) {
-          const badgeColumn = width - badgeWidth;
-          const badge = options.paint(duration, true);
-          if (visibleWidth(cleanText(last).trimEnd()) < badgeColumn) {
-            const prefix = sliceByColumn(last, 0, badgeColumn);
-            decorated[decorated.length - 1] =
-              prefix +
-              ' '.repeat(Math.max(0, badgeColumn - visibleWidth(prefix))) +
-              badge;
-          } else {
-            decorated.push(' '.repeat(badgeColumn) + badge);
-          }
-        }
-        base = decorated;
+        base = decorateCells(
+          lines,
+          rows,
+          width,
+          duration && options.paint(duration, true),
+        );
       }
       layout = { source: lines, rows, hits: [], base, duration, width };
       layouts.set(component, layout);
@@ -309,36 +280,19 @@ function createLiveCells(options: Options) {
     if (line === undefined) {
       return layout.base;
     }
-    const space = width - visibleWidth(cleanText(line).trimEnd()) - 1;
-    const choices = copied
-      ? [{ label: `${glyphs().check} Copied`, key: '' }]
-      : buttons(cell);
-    const size = () =>
-      choices.reduce((n, item) => n + visibleWidth(item.label) + 3, 0);
-    while (choices.length > 1 && size() > space) {
-      choices.splice(choices.length - 2, 1);
-    }
-    if (size() > space) {
+    const drawn = cellRail(
+      line,
+      width,
+      copied ? [{ label: `${glyphs().check} Copied`, key: '' }] : buttons(cell),
+      (text) => options.paint(text, false),
+    );
+    if (!drawn) {
       return layout.base;
     }
-    let x = width - size();
-    let rail = '';
-    for (const { label, key } of choices) {
-      const text = `[${label}]`;
-      const end = x + visibleWidth(text);
-      if (!copied) {
-        layout.hits.push({ cell, key, start: x, end, row });
-      }
-      rail += options.paint(text, false) + ' ';
-      x = end + 1;
+    if (!copied) {
+      layout.hits = drawn.buttons.map((button) => ({ ...button, cell, row }));
     }
-    const output = [...layout.base];
-    const prefix = sliceByColumn(line, 0, width - size());
-    output[row] =
-      prefix +
-      ' '.repeat(Math.max(0, width - size() - visibleWidth(prefix))) +
-      rail;
-    return output;
+    return layout.base.with(row, drawn.line);
   }
   function mouse(component: Component, event: TuiMouseEvent) {
     if (!options.enabled()) {

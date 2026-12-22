@@ -17,3 +17,5 @@ export * from './header.ts';
 export * from './statusline.ts';
 export * from './shortcuts.ts';
 export * from './action-menu.ts';
+export * from './transcript-view.ts';
+export * from './cell-rail.ts';

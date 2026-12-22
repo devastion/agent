@@ -1,19 +1,18 @@
-import { modalKey, modeBadge } from '@devastion/lib/ui';
 import type { Theme } from '@earendil-works/pi-coding-agent';
-import {
-  matchesKey,
-  renderFakeCursor,
-  truncateToWidth,
-  visibleWidth,
-} from '@earendil-works/pi-tui';
+import { matchesKey, visibleWidth } from '@earendil-works/pi-tui';
 import type { Component } from '@earendil-works/pi-tui';
+import { modalKey, transcriptView } from '@devastion/lib/ui';
+import type { TranscriptRow } from '@devastion/lib/ui';
 
-import { ruleLine, ruleRoom } from '@devastion/lib/ui';
-import { joinFitting } from '@devastion/lib/ui';
-import { styles } from '@devastion/lib/ui';
-import { glyphs } from '@devastion/lib/ui';
+import type { Text } from './text.ts';
 import { groupTools, TranscriptDocument } from './transcript.ts';
 import type { Anchor, Block, Row } from './transcript.ts';
+
+function* characters(text: Text, { start, end }: Row) {
+  for (let at = start; at < end; at = text.step(at, 1)) {
+    yield { offset: at, text: text.at(at) };
+  }
+}
 
 export class Reader implements Component {
   readonly document = new TranscriptDocument();
@@ -211,80 +210,30 @@ export class Reader implements Component {
     const current = this.anchor
       ? this.document.index(this.rows, this.anchor)
       : -1;
-    const theme = this.#theme();
-    const g = glyphs();
-    const s = styles(theme);
-    const room = ruleRoom(width, 2);
-    const mode = modeBadge(theme, this.mode);
-    const position =
-      current === -1 ? '' : s.meta(` ${current + 1} / ${this.rows.length}`);
-    const state =
-      visibleWidth(mode + position) <= room - 4 ? mode + position : mode;
-    const hint = (key: string, action: string, priority: number) => ({
-      text: `${s.accent(key)} ${s.meta(action)}`,
-      priority,
-    });
-    const output = [
-      ruleLine(theme, width, {
-        left: s.title(
-          visibleWidth(`Vim transcript${state}`) <= room
-            ? 'Vim transcript'
-            : 'Vim',
-        ),
-        right: state,
+    return transcriptView(this.#theme(), width, rows, {
+      mode: this.mode,
+      current,
+      total: this.rows.length,
+      rows: Array.from({ length: this.height }, (_, line) => {
+        const index = this.top + line;
+        const row = this.rows[index];
+        return row && this.#view(row, index === current);
       }),
-    ];
-    for (let index = this.top; index < this.top + this.height; index++) {
-      const row = this.rows[index];
-      output.push(
-        row
-          ? this.#renderRow(row, index === current)
-          : index === 0
-            ? s.meta(' No conversation text')
-            : '',
-      );
-    }
-    output.push(
-      ruleLine(theme, width, {
-        left: joinFitting(
-          [
-            hint('Esc', 'close', 3),
-            hint('ga', 'actions', 3),
-            hint('gA', 'browse', 2),
-            hint('za', 'fold', 1),
-            hint('[ ] c/t/u/a', 'jump', 1),
-            hint('Ctrl+C', 'interrupt', 1),
-          ],
-          ruleRoom(width),
-          s.chrome(` ${g.dot} `),
-        ),
-      }),
-    );
-    return output.slice(0, rows).map((line) => {
-      const display = truncateToWidth(line, width, '');
-      return display + ' '.repeat(Math.max(0, width - visibleWidth(display)));
+      paint: this.#paint,
     });
   }
 
-  #renderRow(row: Row, current: boolean) {
+  #view(row: Row, current: boolean): TranscriptRow | undefined {
     const text = this.document.text(row.id);
     if (!text) {
-      return '';
+      return undefined;
     }
-    let display =
-      row.start === 0 && this.folded.has(row.id) ? glyphs().fold : ' ';
-    for (let at = row.start; at < row.end; at = text.step(at, 1)) {
-      const value = text.at(at);
-      const cell = value === '\t' ? ' '.repeat(visibleWidth(value)) : value;
-      display +=
-        current && at === this.anchor?.offset
-          ? renderFakeCursor(cell)
-          : this.selection(row, at)
-            ? this.#paint(cell)
-            : cell;
-    }
-    return current && row.end === this.anchor?.offset
-      ? display + renderFakeCursor(' ')
-      : display;
+    return {
+      characters: characters(text, row),
+      folded: row.start === 0 && this.folded.has(row.id),
+      cursor: current ? this.anchor?.offset : undefined,
+      end: row.end,
+      selected: (offset) => this.selection(row, offset),
+    };
   }
 }
