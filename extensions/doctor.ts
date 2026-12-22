@@ -14,6 +14,18 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { Sandbox } from './sandbox/runtime.ts';
 import { discoverRoles } from './subagents/roles.ts';
 
+/** Describes how far tools are confined, for the diagnostics panel. */
+export function sandboxStatus(
+  isActive: boolean,
+  platform: NodeJS.Platform,
+): string {
+  if (isActive) {
+    return 'active';
+  }
+  const state = platform === 'darwin' ? 'off' : `unavailable on ${platform}`;
+  return `${state}, tools run with your full permissions`;
+}
+
 function databaseHealth(path: string) {
   if (!existsSync(path)) {
     return 'not created';
@@ -48,7 +60,7 @@ export default function doctor(
         'Model  ' + modelLabel(ctx.model, true),
         'Available models  ' + ctx.modelRegistry.getAvailable().length,
         'Project trust  ' + (isTrustedWorkspace(ctx) ? 'trusted' : 'untrusted'),
-        'Sandbox  ' + (sandbox ? 'active' : 'off'),
+        'Sandbox  ' + sandboxStatus(sandbox !== undefined, process.platform),
         'Memory  ' +
           (enabled.includes('memory')
             ? databaseHealth(memoryDatabasePath(database))

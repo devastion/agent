@@ -25,7 +25,7 @@ import {
   problems,
   plain,
 } from '../lib/tests/ui/harness.ts';
-import doctor from '../extensions/doctor.ts';
+import doctor, { sandboxStatus } from '../extensions/doctor.ts';
 import followup, { lastFollowups } from '../extensions/followup.ts';
 import verify from '../extensions/verify.ts';
 import { startVerification } from '../extensions/telemetry/index.ts';
@@ -283,6 +283,16 @@ test.each(glyphSets)(
     await done;
   },
 );
+
+test('doctor says when nothing restricts tools', () => {
+  expect(sandboxStatus(true, 'darwin')).toBe('active');
+  expect(sandboxStatus(false, 'darwin')).toBe(
+    'off, tools run with your full permissions',
+  );
+  expect(sandboxStatus(false, 'linux')).toBe(
+    'unavailable on linux, tools run with your full permissions',
+  );
+});
 
 test('doctor reports failed probes and damaged memory without exposing errors', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'doctor-'));

@@ -143,6 +143,11 @@ In your `nix-config` Home Manager configuration, enable the sandbox for your
 macOS host. The module leaves it disabled by default and rejects enablement on
 Linux.
 
+**Without the sandbox, nothing restricts tools.** This is always the case on
+Linux and the default on macOS. Commands and edits run with your full user
+permissions, without approval prompts, network limits or masking of configured
+secrets. `/doctor` shows which mode is active.
+
 ```nix
 {
   imports = [ inputs.agent.homeManagerModules.default ];
