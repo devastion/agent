@@ -1,6 +1,6 @@
 ---
 name: workflow-automation
-description: Automate repetitive workflows with explicit inputs, resumable execution, safe retries, and useful failure reports.
+description: Automate a repeated task with safe retries and resumable steps. Use when writing scripts, CI jobs or scheduled work.
 ---
 
 Observe a real manual run. Separate deterministic work from judgment calls and name the input, output, and side effect of each step. Choose the simplest existing runner that fits the execution environment.

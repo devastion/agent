@@ -1,6 +1,6 @@
 ---
 name: git-workflow
-description: Manage branches, commits, conflict resolution, and pull requests while preserving unrelated changes.
+description: Manage branches, commits, conflicts and pull requests without losing unrelated work. Use when staging, committing, rebasing, merging or resolving conflicts.
 ---
 
 Inspect the current branch, upstream, worktree, index, and any operation in progress. Distinguish the requested changes from pre-existing work. For a branch review, establish the intended merge base. For a commit, check the exact staged diff and repository conventions.

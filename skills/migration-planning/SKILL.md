@@ -1,6 +1,6 @@
 ---
 name: migration-planning
-description: Plan incremental data, interface, or platform transitions with coexistence, validation, and rollback criteria.
+description: Plan a staged move of data, interfaces or platforms. Use when old and new versions must run side by side or stored data must change.
 ---
 
 Inventory producers, consumers, persisted state, and the oldest supported version. Map which old and new combinations can coexist. Find the first change that would make reverting unsafe.

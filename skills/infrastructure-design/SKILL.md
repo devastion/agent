@@ -1,6 +1,6 @@
 ---
 name: infrastructure-design
-description: Design reproducible infrastructure and deployment environments with explicit ownership, configuration, and recovery paths.
+description: Design reproducible infrastructure and deployments. Use when changing environments, infrastructure as code, secrets or rollout order.
 ---
 
 Inventory environments, resource owners, state stores, and external dependencies. Separate build inputs from runtime configuration and secret references. Decide which values must be pinned and which must vary by deployment.

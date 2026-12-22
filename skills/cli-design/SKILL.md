@@ -1,6 +1,6 @@
 ---
 name: cli-design
-description: Design or revise command syntax, terminal interaction, scriptable output, and exit behavior.
+description: Design command syntax, output streams and exit codes. Use when adding or changing a command-line interface.
 ---
 
 Start with actual invocations for an interactive user and a pipeline. Check neighboring commands for flag spelling, positional argument rules, configuration precedence, and help conventions. Account for values beginning with a dash and paths containing spaces.

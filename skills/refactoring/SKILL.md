@@ -1,6 +1,6 @@
 ---
 name: refactoring
-description: Simplify existing code while preserving public contracts and observable behavior.
+description: Restructure or simplify code without changing behavior. Use when moving, splitting, renaming or removing code.
 ---
 
 Name the maintenance problem and the behavior that must survive. Inspect callers for dependencies on ordering, identity, error types, side effects, timing, and cleanup. Capture representative behavior in characterization tests where coverage is thin.

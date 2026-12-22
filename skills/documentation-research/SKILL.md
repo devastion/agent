@@ -1,6 +1,6 @@
 ---
 name: documentation-research
-description: Resolve technical questions using authoritative documentation, specifications, and version-matched upstream source.
+description: Answer questions about libraries, APIs and standards from version-matched sources. Use when the answer depends on external software.
 ---
 
 Pin the question to the relevant release, platform, and configuration. Identify the installed version from local metadata. Check official documentation for that release, then inspect tagged source, release notes, or tests when behavior is ambiguous.

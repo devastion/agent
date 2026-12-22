@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review a proposed diff for concrete defects, compatibility breaks, and missing regression coverage.
+description: Find defects, compatibility breaks and missing tests in a change. Use when reviewing a diff, branch or pull request.
 ---
 
 Establish the comparison base and which staged, unstaged, and new files are in scope. Read changed contracts together with callers and relevant tests. Trace a realistic input through the old and new paths, especially default settings, partial failure, and cleanup.

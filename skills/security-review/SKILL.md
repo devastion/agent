@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: Review trust boundaries, permission checks, sensitive data flows, and dependency changes for defensive hardening.
+description: Check trust boundaries, permissions, secrets and dependency changes. Use when code handles untrusted input, access control, credentials or new dependencies.
 ---
 
 Define the protected data, permitted callers, and resources each operation is allowed to affect. Follow inputs across process, storage, and network boundaries. Check where identity is established and whether authorization is enforced at the point of use.

@@ -1,6 +1,6 @@
 ---
 name: agent-tool-design
-description: Define agent-callable tool schemas, permission checks, side effects, and recovery contracts.
+description: Design tool schemas, permission checks and recovery for model-callable tools. Use when adding or changing a tool an agent calls.
 ---
 
 Describe the decision a model must make to choose the tool. Compare it with neighboring tools and split operations that require different authority. Specify required inputs, units, defaults, and invalid combinations. Enforce these constraints in the implementation.

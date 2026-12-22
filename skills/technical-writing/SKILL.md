@@ -1,6 +1,6 @@
 ---
 name: technical-writing
-description: Write or update engineering guides, specifications, runbooks, and architecture decision records for a specific audience.
+description: Write guides, specifications, runbooks and decision records. Use when creating or updating documentation.
 ---
 
 Identify the reader and the action or decision the document supports. Check actual flags, paths, defaults, prerequisites, and failure messages against the implementation. Follow the project’s existing terminology.

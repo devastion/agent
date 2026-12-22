@@ -1,6 +1,6 @@
 ---
 name: knowledge-capture
-description: Extract durable lessons and reusable decisions from completed work for future retrieval.
+description: Turn a finding into guidance that outlives the task. Use when finished work revealed a lesson or constraint worth keeping.
 ---
 
 Look for a repeated failure, a surprising constraint, or a decision whose rationale would be costly to reconstruct. Confirm the lesson against evidence and identify where it stops applying. Discard transient task state and unverified guesses.

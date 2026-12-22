@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Reproduce a defect, isolate its cause, and validate a targeted correction against the original failure.
+description: Reproduce a defect, isolate its cause and verify the fix. Use when something fails, crashes or behaves unexpectedly.
 ---
 
 Capture the smallest failing input, execution mode, exact symptom, and expected result. For intermittent failures record frequency and environmental differences. Protect user state with a disposable fixture.

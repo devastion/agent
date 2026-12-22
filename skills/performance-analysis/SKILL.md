@@ -1,6 +1,6 @@
 ---
 name: performance-analysis
-description: Profile a slow or resource-intensive workload and measure whether an optimization helps.
+description: Profile a workload and measure whether a change helps. Use when something is slow or uses too much memory, or before optimizing.
 ---
 
 Define the workload, metric, and acceptable trade-off before editing. Record versions, input size, concurrency, and cache state. Measure cold start separately from steady state and verify that each run performs equivalent work.

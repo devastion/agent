@@ -1,6 +1,6 @@
 ---
 name: requirements-analysis
-description: Turn ambiguous requests into agreed scope, constraints, and observable acceptance criteria.
+description: Turn a vague request into scope and observable acceptance criteria. Use when it is unclear what to build or what counts as done.
 ---
 
 Start with a concrete user action and its expected outcome. Trace the existing behavior in examples, tests, and documentation. Record where these sources disagree. Distinguish user requirements from current implementation details and proposed solutions.

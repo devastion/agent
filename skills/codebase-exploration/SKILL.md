@@ -1,6 +1,6 @@
 ---
 name: codebase-exploration
-description: Trace unfamiliar repository behavior from an entry point through dependencies, state changes, and tests.
+description: Trace how repository code works, from entry point to result. Use when code is unfamiliar or you need to find where behavior lives.
 ---
 
 Start with the exact command, error text, flag, or public symbol. Locate its registration and follow the active implementation through configuration and dependency injection. Check package entry points and build rules when source and runtime paths differ.

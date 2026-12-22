@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Design or implement deterministic tests for contracts, edge cases, regressions, and test-driven changes.
+description: Design tests for contracts, edge cases and regressions. Use when writing, changing or fixing tests.
 ---
 
 Identify the behavior that could break and the smallest public boundary that exposes it. Pick inputs that distinguish correct behavior from a plausible defect. Include the boundary just outside the valid range or a failure after partial progress when relevant.

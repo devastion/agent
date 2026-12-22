@@ -1,6 +1,6 @@
 ---
 name: incident-analysis
-description: Reconstruct operational incidents from evidence and write postmortems with testable prevention and recovery actions.
+description: Reconstruct an outage from evidence and write a postmortem. Use when a production incident needs a timeline, cause or follow-up.
 ---
 
 Preserve source timestamps, normalize a working timeline to one time zone, and flag clock skew or missing intervals. Separate the first observed symptom, estimated impact window, detection, mitigation, and confirmed recovery.

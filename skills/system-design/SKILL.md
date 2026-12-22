@@ -1,6 +1,6 @@
 ---
 name: system-design
-description: Define component boundaries, data ownership, interfaces, and failure handling for a proposed architecture.
+description: Define components, data ownership, contracts and failure handling. Use when a change adds a component or alters how components interact.
 ---
 
 Draw the boundary around the requested capability. Identify callers, authoritative state, trust boundaries, and constraints on latency, consistency, or scale. Use measured workloads or label estimates.
