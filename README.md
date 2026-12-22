@@ -211,9 +211,11 @@ outlive the call.
 Interactive shell shortcuts have no network request flag.
 A recursive search can report a permission error when it reaches a protected path.
 If there is no interactive approver, Agent denies operations that require
-approval. Command matching covers common forms such as recursive `rm`,
-forced `git clean`, and `git reset --hard`. Seatbelt enforces filesystem and
-network access directly.
+approval. The destructive command check is a convenience that catches common
+mistakes: recursive `rm`, `find -delete`, and Git commands that discard work or
+overwrite a remote branch. A script, another program or a `>` redirect can still
+change or delete workspace files without a prompt. Seatbelt enforces filesystem
+and network access directly.
 
 Agent disables external extensions, MCP, and automatic package downloads in
 sandbox mode. Pi still connects to the configured model provider. Agent masks
