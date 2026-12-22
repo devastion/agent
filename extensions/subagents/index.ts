@@ -50,20 +50,6 @@ type TaskStatus = {
   output?: string;
 };
 
-type Review = (
-  ctx: ExtensionContext,
-  prompt: string,
-  signal?: AbortSignal,
-) => Promise<string>;
-const reviews = new WeakMap<ExtensionContext['sessionManager'], Review>();
-export const runReview: Review = async (ctx, prompt, signal) => {
-  const review = reviews.get(ctx.sessionManager);
-  if (!review) {
-    throw new Error('Enable the subagents extension to run a review.');
-  }
-  return review(ctx, prompt, signal);
-};
-
 function roleSkills(
   pi: ExtensionAPI,
   context: ExtensionContext,
@@ -213,41 +199,7 @@ export default function subagents(
   const mask = (text: string) => sandbox?.redactor.mask(text) ?? text;
   const shutdown = new AbortController();
   installWorkspaceTrust(pi);
-  pi.on('session_start', (_event, context: ExtensionContext) => {
-    if (context.sessionManager) {
-      reviews.set(context.sessionManager, async (ctx, prompt, upstream) => {
-        const { roles } = await availableRoles(ctx);
-        const role = roles.get('reviewer');
-        if (!role || role.canWrite) {
-          throw new Error('A read-only reviewer role is required.');
-        }
-        const signal = AbortSignal.any([
-          shutdown.signal,
-          ...(upstream ? [upstream] : []),
-          ...(ctx.signal ? [ctx.signal] : []),
-        ]);
-        const result = await runChild({
-          pi,
-          context: ctx,
-          task: prompt,
-          role,
-          kind: 'subagent',
-          signal,
-          sandbox,
-          includeContextFiles: isTrustedWorkspace(ctx) && !noContextFiles,
-          skills: roleSkills(pi, ctx, role.skills),
-        });
-        if (result.outcome !== 'success') {
-          throw new Error('Review ended with ' + result.outcome);
-        }
-        return mask(result.text);
-      });
-    }
-  });
-  pi.on('session_shutdown', (_, context) => {
-    reviews.delete(context.sessionManager);
-    shutdown.abort();
-  });
+  pi.on('session_shutdown', () => shutdown.abort());
 
   let pendingRoute: { prompt: string; route: Route } | undefined;
   let armedRoute: { prompt: string; route: Route } | undefined;

@@ -20,7 +20,7 @@ import type {
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { testTarget } from '../../extensions/subagents/child.ts';
 import { discoverRoles } from '../../extensions/subagents/roles.ts';
-import subagents, { runReview } from '../../extensions/subagents/index.ts';
+import subagents from '../../extensions/subagents/index.ts';
 
 const tracePrompt = 'Trace resolveModel';
 type Evidence = Parameters<ExtensionAPI['sendMessage']>[0];
@@ -866,9 +866,8 @@ test('prefers approved .agents roles and limits children to requested parent ski
   ).toEqual(['demo']);
 });
 
-test('rejects project skills without trust and refuses write-enabled review overrides', async () => {
+test('rejects project skills without trust', async () => {
   await writeRole('scout', 'User', { extra: 'skills: [demo]\n' });
-  await writeRole('reviewer', 'User', { extra: 'tools: [edit]\n' });
   const app = harness();
   await expect(
     app.call({ tasks: [{ agent: 'scout', task: 'Find this' }] }),
@@ -881,7 +880,6 @@ test('rejects project skills without trust and refuses write-enabled review over
       },
     ],
   });
-  await expect(runReview(app.context, 'review')).rejects.toThrow('read-only');
   expect(create).not.toHaveBeenCalled();
 });
 
