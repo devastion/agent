@@ -12,6 +12,15 @@ type Session = Pick<ExtensionContext, 'sessionManager'>;
 
 const sessions = new WeakMap<Session['sessionManager'], SessionTelemetry>();
 
+/** Runs a recording step whose failure must not reach the work it describes. */
+function attempt<Result>(record: () => Result) {
+  try {
+    return record();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Makes a session's recorder available to the functions below. */
 export function registerSession(
   { sessionManager }: Session,
@@ -30,7 +39,7 @@ export function recordAction(
   result: ActionResult,
 ) {
   if (sessionManager) {
-    sessions.get(sessionManager)?.action(action, result);
+    attempt(() => sessions.get(sessionManager)?.action(action, result));
   }
 }
 
@@ -41,7 +50,9 @@ export function recordApproval(
   decider: ApprovalDecider,
 ) {
   if (sessionManager) {
-    sessions.get(sessionManager)?.approval(subject, result, decider);
+    attempt(() =>
+      sessions.get(sessionManager)?.approval(subject, result, decider),
+    );
   }
 }
 
@@ -49,12 +60,30 @@ export function startChildTelemetry(
   { sessionManager }: Session,
   options: ChildTelemetryOptions,
 ) {
-  return sessions.get(sessionManager)?.child(options);
+  const child = attempt(() => sessions.get(sessionManager)?.child(options));
+  return (
+    child && {
+      observe(...args: Parameters<SessionTelemetry['observe']>) {
+        attempt(() => child.observe(...args));
+      },
+      finish(...args: Parameters<SessionTelemetry['finish']>) {
+        attempt(() => child.finish(...args));
+      },
+    }
+  );
 }
 
 export function startVerification(
   { sessionManager }: Session,
   startedAt: number,
 ) {
-  return sessions.get(sessionManager)?.startVerification(startedAt);
+  const finish = attempt(() =>
+    sessions.get(sessionManager)?.startVerification(startedAt),
+  );
+  return (
+    finish &&
+    ((...args: Parameters<typeof finish>) => {
+      attempt(() => finish(...args));
+    })
+  );
 }
