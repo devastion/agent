@@ -2,6 +2,7 @@ import { Theme } from '@earendil-works/pi-coding-agent';
 import type { ThemeBg, ThemeColor } from '@earendil-works/pi-coding-agent';
 import {
   KeybindingsManager,
+  setKeybindings,
   stripTerminalSequences,
   TUI_KEYBINDINGS,
   TuiMainScreen,
@@ -79,7 +80,12 @@ export const theme = new Theme(foreground, background, '256color', {
   name: 'harness',
 });
 
-export const keys = new KeybindingsManager(TUI_KEYBINDINGS);
+// The CLI registers its own bindings on top of the pi-tui defaults.
+export const keys = new KeybindingsManager({
+  ...TUI_KEYBINDINGS,
+  'app.interrupt': { defaultKeys: 'escape' },
+});
+setKeybindings(keys);
 
 class StubTerminal implements Terminal {
   private readonly height: number;

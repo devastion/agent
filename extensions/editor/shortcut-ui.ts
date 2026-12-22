@@ -1,5 +1,5 @@
 import type { ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
-import { fuzzyFilter, matchesKey, visibleWidth } from '@earendil-works/pi-tui';
+import { fuzzyFilter, visibleWidth } from '@earendil-works/pi-tui';
 import {
   columns,
   frame,
@@ -107,7 +107,7 @@ function pick(
       signal,
       fallback: undefined,
     },
-    ({ theme, rows, redraw }, done) => {
+    ({ theme, rows, redraw, keys }, done) => {
       const s = styles(theme);
       let query = '';
       let matches = results(query);
@@ -117,24 +117,25 @@ function pick(
         invalidate() {},
         handleInput(data) {
           const item = matches[selected];
-          if (matchesKey(data, 'escape') || matchesKey(data, 'ctrl+c')) {
+          if (keys.matches(data, 'tui.select.cancel')) {
             done(undefined);
             return;
           }
-          if (matchesKey(data, 'enter')) {
+          if (keys.matches(data, 'tui.select.confirm')) {
             if (item && !unavailable(item)) {
               done(item);
             }
             return;
           }
-          if (matchesKey(data, 'up') || matchesKey(data, 'down')) {
-            const delta = matchesKey(data, 'up') ? -1 : 1;
+          const up = keys.matches(data, 'tui.select.up');
+          if (up || keys.matches(data, 'tui.select.down')) {
+            const delta = up ? -1 : 1;
             selected = Math.max(
               0,
               Math.min(matches.length - 1, selected + delta),
             );
           } else {
-            query = matchesKey(data, 'backspace')
+            query = keys.matches(data, 'tui.editor.deleteCharBackward')
               ? query.slice(0, new Text(query).step(query.length, -1))
               : (query + (printable(data) ?? '')).slice(0, 100);
             selected = 0;

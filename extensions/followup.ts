@@ -164,13 +164,6 @@ export default function followup(pi: ExtensionAPI) {
         controller.signal,
         ...[context.signal].filter((source) => source !== undefined),
       ]);
-      const release = context.ui.onTerminalInput((key) => {
-        if (key !== '\u001b') {
-          return undefined;
-        }
-        controller.abort();
-        return { consume: true };
-      });
       let selected: string | undefined;
       try {
         selected = await context.ui.select('Follow-up', choices, { signal });
@@ -180,7 +173,6 @@ export default function followup(pi: ExtensionAPI) {
         }
         return;
       } finally {
-        release();
         if (picker === controller) {
           picker = undefined;
         }

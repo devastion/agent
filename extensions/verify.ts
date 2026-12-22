@@ -6,7 +6,7 @@ import {
   isTrustedWorkspace,
 } from '@devastion/lib';
 import {
-  cancelOnEscape,
+  cancelOnInterrupt,
   choose,
   cleanText,
   openSkillBrowser,
@@ -165,7 +165,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
             return;
           }
           const results: Array<CheckResult> = [];
-          const off = cancelOnEscape(ctx.ui, controller);
+          const off = cancelOnInterrupt(ctx.ui, controller);
           try {
             for (const command of selected) {
               signal.throwIfAborted();

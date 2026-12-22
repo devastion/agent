@@ -1,14 +1,17 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { matchesKey } from '@earendil-works/pi-tui';
+import { getKeybindings } from '@earendil-works/pi-tui';
 import { openInterview } from './interview.ts';
 
 const dialogs = new WeakMap<ExtensionContext['ui'], Promise<void>>();
 
 type TerminalInput = Pick<ExtensionContext['ui'], 'onTerminalInput'>;
 
-export function cancelOnEscape(ui: TerminalInput, controller: AbortController) {
+export function cancelOnInterrupt(
+  ui: TerminalInput,
+  controller: AbortController,
+) {
   return ui.onTerminalInput((data) => {
-    if (!matchesKey(data, 'escape')) {
+    if (!getKeybindings().matches(data, 'app.interrupt')) {
       return undefined;
     }
     controller.abort();

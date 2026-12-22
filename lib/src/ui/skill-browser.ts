@@ -395,12 +395,15 @@ export function openSkillBrowser(
           } else if (
             !input &&
             page.text &&
-            (matchesKey(data, 'pageUp') || matchesKey(data, 'pageDown'))
+            (keys.matches(data, 'tui.select.pageUp') ||
+              keys.matches(data, 'tui.select.pageDown'))
           ) {
             current.scroll = Math.max(
               0,
               current.scroll +
-                (matchesKey(data, 'pageUp') ? -pageSize : pageSize),
+                (keys.matches(data, 'tui.select.pageUp')
+                  ? -pageSize
+                  : pageSize),
             );
           } else if (!input && matchesKey(data, 'space')) {
             const item = page.items?.[current.index];

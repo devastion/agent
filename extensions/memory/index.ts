@@ -6,7 +6,7 @@ import {
 } from '@devastion/lib';
 import {
   askUser,
-  cancelOnEscape,
+  cancelOnInterrupt,
   queueUserDialog,
   cleanText,
 } from '@devastion/lib/ui';
@@ -55,7 +55,7 @@ async function draftMemory(
   }
   const { ui } = context;
   ui.setStatus('memory', 'Drafting memory… (Esc to cancel)');
-  const unsubscribe = cancelOnEscape(ui, controller);
+  const unsubscribe = cancelOnInterrupt(ui, controller);
   try {
     const output = await runChild({
       pi,
