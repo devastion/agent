@@ -15,3 +15,5 @@ export * from './keys.ts';
 export * from './mode-badge.ts';
 export * from './header.ts';
 export * from './statusline.ts';
+export * from './shortcuts.ts';
+export * from './action-menu.ts';

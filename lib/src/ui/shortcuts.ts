@@ -1,35 +1,27 @@
-import { printable, withoutLast } from '@devastion/lib/ui';
-import type { ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
+import type { Theme } from '@earendil-works/pi-coding-agent';
 import { fuzzyFilter, visibleWidth } from '@earendil-works/pi-tui';
-import {
-  columns,
-  frame,
-  glyphs,
-  hud,
-  innerWidth,
-  overlay,
-  overlaySizes,
-  pad,
-  queueUserDialog,
-  scrollOffset,
-  spread,
-  styles,
-} from '@devastion/lib/ui';
-import type { PromptEditor } from './adapter.ts';
-import { shortcuts } from './shortcuts.ts';
-import type { Prefix, Shortcut } from './shortcuts.ts';
+import { frame, innerWidth } from './frame.ts';
+import { printable, withoutLast } from './keys.ts';
+import { columns, pad, spread } from './layout.ts';
+import { overlay, overlaySizes } from './overlay.ts';
+import type { OverlayHost } from './overlay.ts';
+import { scrollOffset } from './scroll.ts';
+import { styles } from './style.ts';
+import { glyphs } from './tokens.ts';
 
-export function popupLines(
+export type ShortcutLabel = { key: string; label: string; group: string };
+type PickerShortcut = ShortcutLabel & { mode: 'Prompt' | 'Reader' | 'Both' };
+
+/** Draws the keys that can follow a prefix. */
+export function shortcutPopup(
   theme: Theme,
-  prefix: Prefix,
+  prefix: string,
+  items: ReadonlyArray<ShortcutLabel>,
   width: number,
   rows: number,
 ) {
   const s = styles(theme);
-  const items = shortcuts.filter(
-    (item) => item.mode !== 'Reader' && item.key.startsWith(prefix),
-  );
-  const groups = Object.groupBy(items, (item) => item.group);
+  const groups = Map.groupBy(items, (item) => item.group);
   const inner = innerWidth(width);
   const count = inner >= 62 ? 2 : 1;
   const size = Math.floor((inner - (count - 1) * 2) / count);
@@ -38,7 +30,7 @@ export function popupLines(
     () => ({ width: size, lines: [] }),
   );
   let shown = 0;
-  const sections = Object.entries(groups);
+  const sections = [...groups];
   if (count === 2) {
     sections.sort((a, b) => b[1].length - a[1].length);
   }
@@ -70,8 +62,10 @@ export function popupLines(
   });
 }
 
-function results(query: string) {
-  const entries = shortcuts.filter((item) => item.leader !== 'help');
+function searchShortcuts<Item extends ShortcutLabel>(
+  entries: ReadonlyArray<Item>,
+  query: string,
+) {
   const term = query.trim().replace(/^space /iu, 'Space ');
   if (!term) {
     return entries;
@@ -89,17 +83,18 @@ function results(query: string) {
   if (literal.length) {
     return literal;
   }
-  return fuzzyFilter(entries, term, (item) => item.label);
+  return fuzzyFilter([...entries], term, (item) => item.label);
 }
 
-type Unavailable = (item: Shortcut) => string | undefined;
-
-function pick(
-  ctx: ExtensionContext,
+/** Searches shortcuts and returns the chosen one. */
+export function pickShortcut<Item extends PickerShortcut>(
+  ctx: OverlayHost,
+  entries: ReadonlyArray<Item>,
   signal: AbortSignal,
-  unavailable: Unavailable,
+  /** Says why a shortcut can't run now. */
+  unavailable: (item: Item) => string | undefined,
 ) {
-  return overlay<Shortcut | undefined>(
+  return overlay<Item | undefined>(
     ctx,
     {
       size: overlaySizes.picker,
@@ -109,7 +104,7 @@ function pick(
     ({ theme, rows, redraw, keys }, done) => {
       const s = styles(theme);
       let query = '';
-      let matches = results(query);
+      let matches = searchShortcuts(entries, query);
       let selected = 0;
       let offset = 0;
       return {
@@ -138,7 +133,7 @@ function pick(
               ? withoutLast(query)
               : (query + (printable(data) ?? '')).slice(0, 100);
             selected = 0;
-            matches = results(query);
+            matches = searchShortcuts(entries, query);
           }
           redraw();
         },
@@ -192,86 +187,4 @@ function pick(
       };
     },
   );
-}
-
-export function connectShortcuts(
-  ctx: ExtensionContext,
-  prompt: PromptEditor,
-  isCurrent: () => boolean,
-  run: (item: Shortcut) => void,
-  unavailableEdit: (key: string) => string | undefined,
-) {
-  const active = () =>
-    ctx.mode === 'tui' && ctx.hasUI && isCurrent() && prompt.mode === 'NORMAL';
-  prompt.showPrefix = (prefix) =>
-    active()
-      ? hud(
-          ctx,
-          {
-            width: '90%',
-            height: 75,
-            anchor: 'bottom-center',
-            visible: (width, height) =>
-              width >= 24 && height >= 8 && prompt.host.focused !== false,
-          },
-          ({ theme, rows }) => ({
-            render: (width) => popupLines(theme, prefix, width, rows()),
-            invalidate() {},
-          }),
-        )
-      : undefined;
-
-  function unavailable(item: Shortcut) {
-    if (item.mode === 'Reader') {
-      return 'Reader only. Open the transcript with gr.';
-    }
-    if (
-      (item.leader === 'history' || item.leader === 'stashBrowse') &&
-      prompt.host.getText()
-    ) {
-      return 'Clear or stash the draft first.';
-    }
-    if (item.leader === 'queue' && ctx.isIdle()) {
-      return 'Available while Pi is responding.';
-    }
-    const action = item.leader;
-    if (
-      action?.startsWith('app.') &&
-      !(action === 'app.clipboard.pasteImage' && prompt.host.onPasteImage) &&
-      !prompt.host.actionHandlers.keys().some((binding) => binding === action)
-    ) {
-      return 'Action unavailable in this editor.';
-    }
-    return unavailableEdit(item.key);
-  }
-
-  return async () => {
-    if (!active()) {
-      return;
-    }
-    prompt.cancelPicker();
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    prompt.cancelPicker = cancel;
-    const ready = () => active() && !controller.signal.aborted;
-    let choice: Shortcut | undefined;
-    try {
-      choice = await queueUserDialog(ctx, async () =>
-        ready() ? pick(ctx, controller.signal, unavailable) : undefined,
-      );
-    } finally {
-      if (prompt.cancelPicker === cancel) {
-        prompt.cancelPicker = () => undefined;
-      }
-    }
-    if (!choice || !ready()) {
-      return;
-    }
-    const reason = unavailable(choice);
-    if (reason) {
-      ctx.ui.notify(reason, 'warning');
-    } else {
-      run(choice);
-    }
-  };
 }

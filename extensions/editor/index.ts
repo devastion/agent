@@ -15,8 +15,8 @@ import {
 } from '@devastion/lib';
 import { openNeovim } from './neovim.ts';
 import type { EditorTarget } from './neovim.ts';
-import { ActionMenu } from './action-menu.ts';
-import { actionsFor } from './actions.ts';
+import { ActionMenu } from '@devastion/lib/ui';
+import { actionsFor, cellId, cellMenu } from './actions.ts';
 import { attach } from './adapter.ts';
 import type { Factory, PromptEditor } from './adapter.ts';
 import { cellMotion, cellsFor, currentCell } from './cells.ts';
@@ -32,7 +32,7 @@ import { putLimit } from './operations.ts';
 import { allowsInsertion, canScroll, promptActions } from './prompt-actions.ts';
 import { connectPrompt } from './prompt.ts';
 import type { ReaderShortcut } from './shortcuts.ts';
-import { connectShortcuts } from './shortcut-ui.ts';
+import { connectShortcuts } from './shortcut-help.ts';
 import { connectReader, ReaderHistory } from './reader-mode.ts';
 import { Reader } from './reader.ts';
 import { blockText, createTranscript } from './transcript.ts';
@@ -260,34 +260,35 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
             hideThinking: pi.getSettings().hideThinkingBlock ?? false,
           });
           function menu(current?: Cell) {
+            const cells = cellMenu(() => view.blocks, {
+              cwd: ctx.cwd,
+              copy,
+              insert: (text, mode) => {
+                const value = draftText(ctx, text, mode);
+                if (value !== undefined) {
+                  finish({
+                    value: register(value),
+                    before: false,
+                    count: 1,
+                    ...(mode === 'prepare' ? { prepare: true } : null),
+                  });
+                }
+              },
+              edit: (target) => editInNeovim(ctx, tui, target),
+            });
             view.menu = new ActionMenu({
-              blocks: () => view.blocks,
-              current,
+              items: () => cells.items(),
+              current: current && cellId(current),
               mask,
               theme: () => ctx.ui.theme,
               height: () => Math.floor(tui.terminal.rows * 0.8),
-              close: (target) => {
+              close: (id) => {
                 view.menu = undefined;
+                const target = id === undefined ? undefined : cells.cell(id);
                 if (target) {
                   jump({ id: target.block.id, offset: target.start }, true);
                 }
                 tui.requestRender();
-              },
-              actions: {
-                cwd: ctx.cwd,
-                copy,
-                insert: (text, mode) => {
-                  const value = draftText(ctx, text, mode);
-                  if (value !== undefined) {
-                    finish({
-                      value: register(value),
-                      before: false,
-                      count: 1,
-                      ...(mode === 'prepare' ? { prepare: true } : null),
-                    });
-                  }
-                },
-                edit: (target) => editInNeovim(ctx, tui, target),
               },
             });
             tui.requestRender();

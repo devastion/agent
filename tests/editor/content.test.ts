@@ -8,7 +8,8 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 import { installMask, sessionMask } from '@devastion/lib';
 import { cleanText } from '@devastion/lib/ui';
 import { expect, test, vi } from 'vite-plus/test';
-import { ActionMenu } from '../../extensions/editor/action-menu.ts';
+import { ActionMenu } from '@devastion/lib/ui';
+import { cellMenu } from '../../extensions/editor/actions.ts';
 import { actionsFor } from '../../extensions/editor/actions.ts';
 import { cellsFor } from '../../extensions/editor/cells.ts';
 import { clipboard } from '../../extensions/editor/clipboard.ts';
@@ -242,9 +243,14 @@ test('refreshes the open cell browser previews and filter after masking', () => 
     ];
     let blocks = transcript(entries, [], []);
     const copy = vi.fn();
+    const cells = cellMenu(() => blocks, {
+      cwd: process.cwd(),
+      copy,
+      insert: vi.fn(),
+      edit: vi.fn(),
+    });
     const menu = new ActionMenu({
-      blocks: () => blocks,
-      actions: { cwd: process.cwd(), copy, insert: vi.fn(), edit: vi.fn() },
+      items: () => cells.items(),
       close: vi.fn(),
       height: () => 24,
       mask: sessionMask(events).mask,

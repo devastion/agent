@@ -1,4 +1,3 @@
-import { modalKey, printable, withoutLast } from '@devastion/lib/ui';
 import { getSelectListTheme } from '@earendil-works/pi-coding-agent';
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import {
@@ -7,91 +6,84 @@ import {
   truncateToWidth,
 } from '@earendil-works/pi-tui';
 import type { Component } from '@earendil-works/pi-tui';
+import { ruleLine, ruleRoom } from './frame.ts';
+import { modalKey, printable, withoutLast } from './keys.ts';
+import { joinFitting } from './layout.ts';
+import { styles } from './style.ts';
+import { glyphs } from './tokens.ts';
 
-import { ruleLine, ruleRoom } from '@devastion/lib/ui';
-import { joinFitting } from '@devastion/lib/ui';
-import { styles } from '@devastion/lib/ui';
-import { glyphs } from '@devastion/lib/ui';
-import { actionsFor, cellTitle } from './actions.ts';
-import type { Action, Actions } from './actions.ts';
-import { cellsFor } from './cells.ts';
-import type { Cell } from './cells.ts';
-import type { Block } from './transcript.ts';
-
-function preview(cell: Cell) {
-  const command = cell.kind === 'tool' ? cell.block.tool?.command : undefined;
-  return (command ?? cell.text).slice(0, 180).replaceAll(/\s+/gu, ' ').trim();
+export type MenuAction = { key: string; label: string; run: () => void };
+export interface MenuItem {
+  id: string;
+  title: string;
+  preview: string;
+  /** Texts that the filter searches. */
+  search: ReadonlyArray<string>;
+  /** Key of the action that `Y` runs. */
+  copyAll: string;
+  actions: () => ReadonlyArray<MenuAction>;
 }
 
-function cellKey(cell: Cell) {
-  return `${cell.block.id}:${cell.kind}:${cell.start}`;
-}
-
+/** Lists items and the actions of the chosen one. */
 export class ActionMenu implements Component {
-  #source: ReadonlyArray<Block>;
-  #cells = new Map<string, Cell>();
-  readonly #blocks: () => ReadonlyArray<Block>;
-  readonly #actions: Actions;
-  readonly #close: (target?: Cell) => void;
+  #source: ReadonlyArray<MenuItem>;
+  readonly #items: () => ReadonlyArray<MenuItem>;
+  readonly #close: (target?: string) => void;
   readonly #height: () => number;
   readonly #theme: () => Theme;
   readonly #mask: (text: string) => string;
-  #current: Cell | undefined;
-  #choices: Array<Action> = [];
+  #current: MenuItem | undefined;
+  #choices: ReadonlyArray<MenuAction> = [];
   #query = '';
   #filtering = false;
   #list: SelectList;
   #selected: string | undefined;
 
   constructor(options: {
-    blocks: () => ReadonlyArray<Block>;
-    current?: Cell | undefined;
-    actions: Actions;
-    close: (target?: Cell) => void;
+    /** Returns the same array until the items change. */
+    items: () => ReadonlyArray<MenuItem>;
+    /** ID of the item to open first. */
+    current?: string | undefined;
+    /** Runs when the menu closes, with the ID of an item to jump to. */
+    close: (target?: string) => void;
     height: () => number;
     mask: (text: string) => string;
     theme: () => Theme;
   }) {
     this.#theme = options.theme;
-    this.#actions = options.actions;
     this.#height = options.height;
     this.#mask = options.mask;
-    this.#current = options.current;
     this.#close = options.close;
-    this.#blocks = options.blocks;
-    this.#source = this.#blocks();
+    this.#items = options.items;
+    this.#source = this.#items();
+    this.#current = this.#find(options.current);
     this.#list = this.#build();
+  }
+
+  #find(id: string | undefined) {
+    return this.#source.find((item) => item.id === id);
   }
 
   #build(selected?: string) {
     const needle = this.#query.toLowerCase();
-    const cell = this.#current;
-    this.#choices = cell ? actionsFor(cell, this.#actions) : [];
-    if (!cell) {
-      this.#cells = new Map(
-        this.#source
-          .flatMap(cellsFor)
-          .reverse()
-          .map((item) => [cellKey(item), item]),
-      );
-    }
-    const items = cell
+    const current = this.#current;
+    this.#choices = current?.actions() ?? [];
+    const items = current
       ? this.#choices.map(({ key, label }) => ({
           label: `${key}  ${label}`,
           value: key,
         }))
-      : [...this.#cells].flatMap(([value, item]) => {
-          const label = cellTitle(item);
-          if (
-            needle &&
-            !label.toLowerCase().includes(needle) &&
-            !item.text.toLowerCase().includes(needle) &&
-            !item.block.tool?.command?.toLowerCase().includes(needle)
-          ) {
-            return [];
-          }
-          return [{ label, value, description: preview(item) }];
-        });
+      : this.#source
+          .filter(({ title, search }) =>
+            [title, ...search].some((text) =>
+              text.toLowerCase().includes(needle),
+            ),
+          )
+          .map(({ id, title, preview }) => ({
+            label: title,
+            value: id,
+            description: preview,
+          }));
     const list = new SelectList(
       items,
       Math.max(1, Math.min(12, this.#height() - 3)),
@@ -107,10 +99,10 @@ export class ActionMenu implements Component {
       }
     };
     list.onSelect = ({ value }) => {
-      if (cell) {
+      if (current) {
         this.#run(value);
       } else {
-        this.#current = this.#cells.get(value);
+        this.#current = this.#find(value);
         this.#selected = value;
         this.#list = this.#build();
       }
@@ -119,27 +111,18 @@ export class ActionMenu implements Component {
   }
 
   #target() {
-    return (
-      this.#current ??
-      this.#cells.get(this.#list.getSelectedItem()?.value ?? '')
-    );
+    return this.#current ?? this.#find(this.#list.getSelectedItem()?.value);
   }
 
   #refresh() {
-    const blocks = this.#blocks();
-    if (blocks === this.#source) {
+    const items = this.#items();
+    if (items === this.#source) {
       return;
     }
-    this.#source = blocks;
+    this.#source = items;
     let selected = this.#list.getSelectedItem()?.value;
     if (this.#current) {
-      const current = this.#current;
-      const block = blocks.find((item) => item.id === current.block.id);
-      this.#current =
-        block &&
-        cellsFor(block).find(
-          (cell) => cell.kind === current.kind && cell.start === current.start,
-        );
+      this.#current = this.#find(this.#current.id);
       if (!this.#current) {
         selected = this.#selected;
       }
@@ -148,12 +131,9 @@ export class ActionMenu implements Component {
   }
 
   #run(key: string) {
-    const cell = this.#target();
-    if (!cell) {
-      return;
-    }
-    const choices = actionsFor(cell, this.#actions);
-    const action = choices.find((item) => item.key === key);
+    const action = this.#target()
+      ?.actions()
+      .find((item) => item.key === key);
     if (action) {
       this.#close();
       action.run();
@@ -180,11 +160,11 @@ export class ActionMenu implements Component {
       }
       this.#list = this.#build();
     } else if (key === 'Y' && this.#current) {
-      this.#run(this.#current.kind === 'tool' ? 'o' : 'y');
+      this.#run(this.#current.copyAll);
     } else if (key === ' ') {
       const target = this.#target();
       if (target) {
-        this.#close(target);
+        this.#close(target.id);
       }
     } else if (!this.#current && key === '/') {
       this.#filtering = true;
@@ -210,7 +190,7 @@ export class ActionMenu implements Component {
     const s = styles(theme);
     const dot = s.chrome(` ${g.dot} `);
     const title = this.#current
-      ? s.title(cellTitle(this.#current)) + dot + s.meta(preview(this.#current))
+      ? s.title(this.#current.title) + dot + s.meta(this.#current.preview)
       : s.title('Cells') +
         (this.#query || this.#filtering
           ? s.meta(

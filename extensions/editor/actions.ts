@@ -4,19 +4,20 @@ import { resolveToolPath } from '@devastion/lib';
 import { redactionMarker } from '@devastion/lib';
 import type { EditorTarget } from './neovim.ts';
 import { cleanText } from '@devastion/lib/ui';
-import { exportTable } from './cells.ts';
+import type { MenuAction, MenuItem } from '@devastion/lib/ui';
+import { cellsFor, exportTable } from './cells.ts';
 import type { Cell } from './cells.ts';
 import { blockText } from './transcript.ts';
+import type { Block } from './transcript.ts';
 
-export type Action = { key: string; label: string; run: () => void };
-export type Actions = {
+type Actions = {
   cwd: string;
   copy: (text: string) => void;
   insert: (text: string, mode?: 'prepare' | 'restore') => void;
   edit: (target: EditorTarget) => void;
 };
 
-export function cellTitle(cell: Cell) {
+function cellTitle(cell: Cell) {
   switch (cell.kind) {
     case 'code':
       return cell.language || 'code';
@@ -39,7 +40,7 @@ export function actionsFor(
 ) {
   const copy = (text: string) => write(cleanText(text));
   const { block, text } = cell;
-  const actions: Array<Action> = [];
+  const actions: Array<MenuAction> = [];
   const add = (key: string, label: string, run: () => void) =>
     actions.push({ key, label, run });
   if (cell.kind === 'group') {
@@ -132,4 +133,46 @@ export function actionsFor(
     );
   }
   return actions;
+}
+
+export function cellId(cell: Cell) {
+  return `${cell.block.id}:${cell.kind}:${cell.start}`;
+}
+
+/** Lists transcript cells for the action menu, latest first. */
+export function cellMenu(blocks: () => ReadonlyArray<Block>, actions: Actions) {
+  let source: ReadonlyArray<Block> | undefined;
+  let cells: ReadonlyMap<string, Cell> = new Map();
+  let items: ReadonlyArray<MenuItem> = [];
+  return {
+    items() {
+      const current = blocks();
+      if (current !== source) {
+        source = current;
+        cells = new Map(
+          current
+            .flatMap(cellsFor)
+            .reverse()
+            .map((cell) => [cellId(cell), cell]),
+        );
+        items = Array.from(cells, ([id, cell]) => {
+          const command =
+            cell.kind === 'tool' ? cell.block.tool?.command : undefined;
+          return {
+            id,
+            title: cellTitle(cell),
+            preview: (command ?? cell.text)
+              .slice(0, 180)
+              .replaceAll(/\s+/gu, ' ')
+              .trim(),
+            search: [cell.text, cell.block.tool?.command ?? ''],
+            copyAll: cell.kind === 'tool' ? 'o' : 'y',
+            actions: () => actionsFor(cell, actions),
+          };
+        });
+      }
+      return items;
+    },
+    cell: (id: string) => cells.get(id),
+  };
 }
