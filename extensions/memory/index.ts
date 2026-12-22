@@ -1,8 +1,8 @@
 import {
   memoryDatabasePath,
   saveMemory,
+  sessionMask,
   workspaceRoot,
-  redact,
 } from '@devastion/lib';
 import {
   askUser,
@@ -113,7 +113,9 @@ export default function memory(
 ) {
   const path = memoryDatabasePath(configuredPath);
   const mask = (text: string) =>
-    cleanText(redact(sandbox?.redactor.mask(text) ?? text));
+    cleanText(
+      sessionMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text),
+    );
   const browser = memoryBrowser(
     pi,
     path,

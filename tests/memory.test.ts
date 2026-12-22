@@ -10,6 +10,7 @@ import type {
   ExtensionUIContext,
   TerminalInputHandler,
 } from '@earendil-works/pi-coding-agent';
+import { createEventBus } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import memory from '../extensions/memory/index.ts';
@@ -110,8 +111,12 @@ function harness({
   const stored: Array<{ customType: string; content: string }> = [];
   const confirm = vi.fn<ExtensionUIContext['confirm']>();
   const input = vi.fn<ExtensionUIContext['input']>();
-  const api: Pick<ExtensionAPI, 'on' | 'registerCommand' | 'appendEntry'> = {
+  const api: Pick<
+    ExtensionAPI,
+    'on' | 'registerCommand' | 'appendEntry' | 'events'
+  > = {
     on,
+    events: createEventBus(),
     appendEntry,
     registerCommand(name: string, value: Command) {
       expect(name).toBe('memory');
