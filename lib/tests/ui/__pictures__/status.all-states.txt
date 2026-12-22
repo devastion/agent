@@ -1,6 +1,0 @@
-⠹ running
-✓ done
-✗ failed
-⊘ cancelled
-– skipped
-◐ incomplete

@@ -20,7 +20,6 @@ import {
   joinFitting,
   meter,
   middle,
-  outcomeStatus,
   overlay,
   overlaySizes,
   pad,
@@ -31,7 +30,6 @@ import {
   sliceCells,
   split,
   spread,
-  statusMark,
   styles,
   usageTone,
   withGlyphs,
@@ -113,7 +111,7 @@ describe('frame', () => {
   });
 });
 
-describe('status and usage', () => {
+describe('usage tones', () => {
   test('usage tones are normal below 75, warning from 75 and error from 90', () => {
     expect(usageTone(74)).toBe('success');
     expect(usageTone(75)).toBe('warning');
@@ -123,19 +121,6 @@ describe('status and usage', () => {
   test('a missing or non-finite usage value is muted', () => {
     expect(usageTone(undefined)).toBe('muted');
     expect(usageTone(Number.NaN)).toBe('muted');
-  });
-
-  test('every status has a mark that does not depend on the clock', () => {
-    for (const status of [
-      'running',
-      'done',
-      'failed',
-      'cancelled',
-      'skipped',
-      'incomplete',
-    ] as const) {
-      expect(statusMark(theme, status, 0)).toBe(statusMark(theme, status, 0));
-    }
   });
 });
 
@@ -478,18 +463,5 @@ describe('scrolling helpers', () => {
 
   test('scrollOffset leaves the window alone when the row is visible', () => {
     expect(scrollOffset(5, 6, 5, 20)).toBe(5);
-  });
-});
-
-describe('status mapping', () => {
-  test.for([
-    ['running', 'running'],
-    ['ok', 'done'],
-    ['cancelled', 'cancelled'],
-    ['not_executed', 'skipped'],
-    ['incomplete', 'incomplete'],
-    ['anything else', 'failed'],
-  ] as const)('outcome %s maps to %s', ([outcome, status]) => {
-    expect(outcomeStatus(outcome)).toBe(status);
   });
 });

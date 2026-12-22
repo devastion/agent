@@ -7,14 +7,12 @@ import type {
 
 import {
   createInterview,
-  divider,
   fit,
   frame,
   glyphs,
   gradient,
   meter,
   ruleLine,
-  statusMark,
   styles,
   usageTone,
 } from '@devastion/lib/ui';
@@ -67,7 +65,7 @@ export const samples: ReadonlyArray<Sample> = [
     name: 'Frame',
     state: 'Box',
     build: still((width, { theme }) =>
-      frame(theme, width, ['A titled box.', divider, 'With a divider.'], {
+      frame(theme, width, ['A titled box.', 'With two rows.'], {
         title: 'Title',
         badge: 'badge',
         footer: styles(theme).meta('footer'),
@@ -114,31 +112,6 @@ export const samples: ReadonlyArray<Sample> = [
     name: 'Meter',
     state: 'Levels',
     build: still((width, { theme }) => meters(theme, width)),
-  },
-  {
-    name: 'Status',
-    state: 'All states',
-    build: still((width, { theme }) =>
-      (
-        [
-          'running',
-          'done',
-          'failed',
-          'cancelled',
-          'skipped',
-          'incomplete',
-        ] as const
-      ).map((status) => fit(`${statusMark(theme, status)} ${status}`, width)),
-    ),
-  },
-  {
-    name: 'Status',
-    state: 'Running at fixed times',
-    build: still((width, { theme }) =>
-      [0, 1000, 2000, 3000, 4000].map((at) =>
-        fit(`${statusMark(theme, 'running', at)} ${at} ms`, width),
-      ),
-    ),
   },
   {
     name: 'Rule',

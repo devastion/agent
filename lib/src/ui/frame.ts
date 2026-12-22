@@ -8,10 +8,6 @@ import { styles } from './style.ts';
 import type { Tone } from './style.ts';
 import { glyphs } from './tokens.ts';
 
-export const divider = Symbol('divider');
-
-export type FrameRow = string | typeof divider;
-
 export type FrameVariant = 'box' | 'bracket';
 
 export interface FrameOptions {
@@ -41,7 +37,7 @@ export const frameRows = 2;
 export function frame(
   theme: Theme,
   width: number,
-  body: ReadonlyArray<FrameRow>,
+  body: ReadonlyArray<string>,
   options: FrameOptions = {},
 ): Array<string> {
   const size = Math.floor(width);
@@ -49,12 +45,8 @@ export function frame(
     return [];
   }
   const { variant = 'box' } = options;
-  const g = glyphs();
-  const s = styles(theme);
   if (size < minimumWidth[variant]) {
-    return body.map((row) =>
-      row === divider ? s.chrome(g.rule.repeat(size)) : pad(row, size),
-    );
+    return body.map((row) => pad(row, size));
   }
   return variant === 'box'
     ? box(theme, size, body, options)
@@ -94,7 +86,7 @@ export function ruleLine(
 function box(
   theme: Theme,
   width: number,
-  body: ReadonlyArray<FrameRow>,
+  body: ReadonlyArray<string>,
   { title = '', tone, badge = '', footer = '', align, scroll }: FrameOptions,
 ): Array<string> {
   const g = glyphs();
@@ -155,11 +147,6 @@ function box(
       );
 
   const rows = body.map((row, index) => {
-    if (row === divider) {
-      return s.chrome(
-        `${g.corner.teeLeft}${rule(width - 2)}${g.corner.teeRight}`,
-      );
-    }
     const at = scroll ? index - scroll.first : -1;
     const right =
       thumb && at >= thumb[0] && at < thumb[1] ? s.accent(g.thumb) : side;
@@ -173,15 +160,14 @@ function box(
 function bracket(
   theme: Theme,
   width: number,
-  body: ReadonlyArray<FrameRow>,
+  body: ReadonlyArray<string>,
 ): Array<string> {
   const g = glyphs();
   const s = styles(theme);
   const inner = width - chromeCells.bracket;
   const last = body.length - 1;
   return body.map((row, index) => {
-    const text =
-      row === divider ? s.chrome(g.rule.repeat(inner)) : pad(row, inner);
+    const text = pad(row, inner);
     if (last === 0) {
       return `${s.chrome(`${g.rule}${g.rule} `)}${text}${s.chrome(` ${g.rule}${g.rule}`)}`;
     }

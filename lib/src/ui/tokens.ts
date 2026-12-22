@@ -13,8 +13,6 @@ export interface Glyphs {
     readonly topRight: string;
     readonly bottomLeft: string;
     readonly bottomRight: string;
-    readonly teeLeft: string;
-    readonly teeRight: string;
   };
   readonly rule: string;
   readonly side: string;
@@ -28,13 +26,7 @@ export interface Glyphs {
   readonly caret: string;
   readonly block: string;
   readonly check: string;
-  readonly cross: string;
   readonly alert: string;
-  readonly busy: string;
-  readonly busyFrames: ReadonlyArray<string>;
-  readonly cancelled: string;
-  readonly skipped: string;
-  readonly incomplete: string;
   readonly box: { readonly on: string; readonly off: string };
   readonly meter: {
     readonly full: string;
@@ -70,8 +62,6 @@ const unicode: Glyphs = {
     topRight: '╮',
     bottomLeft: '╰',
     bottomRight: '╯',
-    teeLeft: '├',
-    teeRight: '┤',
   },
   rule: '─',
   side: '│',
@@ -84,13 +74,7 @@ const unicode: Glyphs = {
   caret: '▏',
   block: '█',
   check: '✓',
-  cross: '✗',
   alert: '⚠',
-  busy: '⠹',
-  busyFrames: ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'],
-  cancelled: '⊘',
-  skipped: '–',
-  incomplete: '◐',
   box: { on: '[✓]', off: '[ ]' },
   meter: { full: '⣶', half: '⣤', empty: '⣀' },
   arrow: { up: '↑', down: '↓', left: '←', right: '→' },
@@ -134,8 +118,6 @@ const ascii: Glyphs = {
     topRight: '+',
     bottomLeft: '+',
     bottomRight: '+',
-    teeLeft: '+',
-    teeRight: '+',
   },
   rule: '-',
   side: '|',
@@ -148,13 +130,7 @@ const ascii: Glyphs = {
   caret: '_',
   block: '#',
   check: '+',
-  cross: 'x',
   alert: '!',
-  busy: '*',
-  busyFrames: ['|', '/', '-', '\\'],
-  cancelled: '/',
-  skipped: '-',
-  incomplete: '~',
   box: { on: '[x]', off: '[ ]' },
   meter: { full: '#', half: '=', empty: '-' },
   arrow: { up: 'up', down: 'down', left: 'left', right: 'right' },
