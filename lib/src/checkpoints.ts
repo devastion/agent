@@ -15,6 +15,7 @@ import {
 import { dirname, join } from 'node:path';
 import { projectFile } from './path.ts';
 import { hasErrorCode, isRecord } from './record.ts';
+import { replaceAtomically } from './replace.ts';
 
 export interface FileSnapshot {
   path: string;
@@ -127,31 +128,15 @@ export async function restoreFile(
     await unlink(target);
     return;
   }
-  const dir = dirname(target);
-  await mkdir(dir, { recursive: true, mode: 0o700 });
-  const temporary = join(dir, '.agent-restore-' + randomUUID());
-  const file = await open(temporary, 'wx', 0o600);
-  try {
-    try {
-      await file.writeFile(Buffer.from(bytes, 'base64'));
-      if (current.bytes !== null) {
-        const info = await lstat(target);
-        const created = await file.stat();
-        if (created.uid !== info.uid || created.gid !== info.gid) {
-          await file.chown(info.uid, info.gid);
-        }
-      }
-      await file.chmod(mode);
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await commit();
-    await check();
-    await rename(temporary, target);
-  } finally {
-    await rm(temporary, { force: true });
-  }
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  await replaceAtomically(target, Buffer.from(bytes, 'base64'), {
+    mode,
+    owner: current.bytes === null ? undefined : await lstat(target),
+    confirm: async () => {
+      await commit();
+      await check();
+    },
+  });
 }
 
 let lastTimestamp = 0;

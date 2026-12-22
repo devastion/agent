@@ -1,4 +1,5 @@
 export * from './path.ts';
+export * from './replace.ts';
 export * from './record.ts';
 export * from './secrets.ts';
 export * from './events.ts';

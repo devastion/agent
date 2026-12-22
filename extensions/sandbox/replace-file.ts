@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import type { BigIntStats } from 'node:fs';
-import { lstat, open, realpath, rename, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { lstat, open, realpath } from 'node:fs/promises';
+
+import { replaceAtomically } from '@devastion/lib';
 
 // Keep nanosecond precision across the worker JSON boundary.
 function version(info: BigIntStats) {
@@ -45,33 +45,20 @@ export async function replaceFile(
     );
   }
 
-  const temporary = join(dirname(target), `.agent-write-${randomUUID()}`);
-  const file = await open(temporary, 'wx', 0o600);
-  try {
-    try {
-      await file.writeFile(content);
-      const created = await file.stat({ bigint: true });
-      if (created.uid !== info.uid || created.gid !== info.gid) {
-        await file.chown(Number(info.uid), Number(info.gid));
+  await replaceAtomically(target, content, {
+    mode: Number(info.mode & 0o777n),
+    owner: { uid: Number(info.uid), gid: Number(info.gid) },
+    confirm: async () => {
+      await commit();
+      const current = await lstat(target, { bigint: true });
+      if (
+        version(current) !== version(info) ||
+        (await realpath(path)) !== target
+      ) {
+        throw new Error(
+          'The destination changed before the write. Read the file again.',
+        );
       }
-      await file.chmod(Number(info.mode & 0o777n));
-      await file.sync();
-    } finally {
-      await file.close();
-    }
-    await commit();
-    const current = await lstat(target, { bigint: true });
-    if (
-      version(current) !== version(info) ||
-      (await realpath(path)) !== target
-    ) {
-      throw new Error(
-        'The destination changed before the write. Read the file again.',
-      );
-    }
-    await rename(temporary, target);
-  } catch (error) {
-    await rm(temporary, { force: true });
-    throw error;
-  }
+    },
+  });
 }
