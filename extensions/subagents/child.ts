@@ -1,9 +1,6 @@
-import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
 import {
   executeChild,
-  hasErrorCode,
-  privatePath,
+  projectFile,
   projectPath,
   resolveToolPath,
 } from '@devastion/lib';
@@ -17,30 +14,16 @@ import type { Sandbox } from '../sandbox/runtime.ts';
 import { startChildTelemetry } from '../telemetry/index.ts';
 import { isTestRole } from './roles.ts';
 
-// Check each component before allowing edits, including absent files under symlinks.
 export async function testTarget(cwd: string, path: string) {
   const relative = projectPath(cwd, resolveToolPath(path, cwd));
   if (
     !relative ||
-    relative.split('/').some((part) => part.toLowerCase() === '.git') ||
-    privatePath(relative) ||
     !/(?:^|\/)(?:tests?|__tests__)\/.+|\.(?:test|spec)\.[^/]+$/u.test(relative)
   ) {
     return false;
   }
-  let current = cwd;
-  for (const part of relative.split('/')) {
-    current = join(current, part);
-    try {
-      const stat = await lstat(current);
-      if (stat.isSymbolicLink() || (stat.isFile() && stat.nlink !== 1)) {
-        return false;
-      }
-    } catch (error) {
-      return hasErrorCode(error, 'ENOENT');
-    }
-  }
-  return true;
+  const state = await projectFile(cwd, relative);
+  return state === 'file' || state === 'missing';
 }
 
 function restrictTests(pi: ExtensionAPI, name: string) {

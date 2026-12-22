@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { isRecord } from '@devastion/lib';
+import { credentialPaths, isRecord } from '@devastion/lib';
 
 type Decision = 'ask' | 'deny' | 'allow';
 
@@ -354,11 +354,10 @@ export function seatbeltProfile(
     ...policy.deniedPaths,
     ...(policy.redactionFile === null ? [] : [policy.redactionFile]),
   ]);
-  const credentials =
-    String.raw`(^|/)(\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|\.env[^/]*|keychains|auth\.json|credentials(\.json|\.db)?|application_default_credentials\.json|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|[^/]*\.(pem|key|p12|pfx|keychain(-db)?)|sops|[^/]*\.sops(\.[^/]*)?|secrets?\.ya?ml)(/|$)|(^|/)\.config/(gh|op)(/|$)`.replaceAll(
-      /[a-z]/gu,
-      (letter) => `[${letter}${letter.toUpperCase()}]`,
-    );
+  const credentials = credentialPaths.replaceAll(
+    /[a-z]/gu,
+    (letter) => `[${letter}${letter.toUpperCase()}]`,
+  );
   return [
     '(version 1)',
     '(deny default)',

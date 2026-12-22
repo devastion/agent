@@ -1,6 +1,9 @@
-import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { privatePath, projectPath, resolveToolPath } from '@devastion/lib';
+import {
+  privatePath,
+  projectFile,
+  projectPath,
+  resolveToolPath,
+} from '@devastion/lib';
 
 export type RoutingOptions = {
   enable?: boolean;
@@ -18,31 +21,7 @@ const path = String.raw`[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9_-]+`;
 
 export async function safeReviewTarget(cwd: string, input: string) {
   const relative = projectPath(cwd, resolveToolPath(input, cwd));
-  if (
-    !relative ||
-    relative.split('/').some((part) => part.toLowerCase() === '.git') ||
-    privatePath(relative) ||
-    /[\p{Cc}\p{Cf}]/u.test(relative)
-  ) {
-    return false;
-  }
-  let current = cwd;
-  const parts = relative.split('/');
-  for (const [index, part] of parts.entries()) {
-    current = join(current, part);
-    try {
-      const info = await lstat(current);
-      if (
-        info.isSymbolicLink() ||
-        (index === parts.length - 1 && (!info.isFile() || info.nlink !== 1))
-      ) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
-  return true;
+  return (await projectFile(cwd, relative).catch(() => undefined)) === 'file';
 }
 
 export function matchRoute(

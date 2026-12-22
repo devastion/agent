@@ -12,8 +12,8 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
-import { isPathWithin, privatePath } from './path.ts';
+import { dirname, join } from 'node:path';
+import { projectFile } from './path.ts';
 import { hasErrorCode, isRecord } from './record.ts';
 
 export interface FileSnapshot {
@@ -58,43 +58,16 @@ export function validSnapshot(value: unknown): value is FileSnapshot {
   );
 }
 
-async function destination(cwd: string, path: string, createParents = false) {
+async function destination(cwd: string, path: string) {
   const root = await realpath(cwd);
-  const target = resolve(root, path);
-  if (
-    !isPathWithin(root, target) ||
-    relative(root, target) !== path ||
-    !path ||
-    privatePath(path) ||
-    path.split('/').includes('.git') ||
-    /[\p{Cc}\p{Cf}]/u.test(path)
-  ) {
+  const state = await projectFile(root, path);
+  if (state === 'refused') {
     throw new Error('Unsupported checkpoint path.');
   }
-  let current = root;
-  for (const part of path.split('/')) {
-    current = join(current, part);
-    let info = await lstat(current).catch((error: unknown) => {
-      if (hasErrorCode(error, 'ENOENT')) {
-        return undefined;
-      }
-      throw error;
-    });
-    if (!info && createParents && current !== target) {
-      await mkdir(current, { mode: 0o700 });
-      info = await lstat(current);
-    }
-    if (!info) {
-      break;
-    }
-    if (
-      info.isSymbolicLink() ||
-      (current === target && (!info.isFile() || info.nlink !== 1))
-    ) {
-      throw new Error('Checkpoints require regular files without links.');
-    }
+  if (state === 'linked') {
+    throw new Error('Checkpoints require regular files without links.');
   }
-  return target;
+  return join(root, path);
 }
 
 export async function captureFile(cwd: string, path: string) {
@@ -147,7 +120,7 @@ export async function restoreFile(
   if (original.digest === expected) {
     return;
   }
-  const target = await destination(cwd, path, bytes !== null);
+  const target = await destination(cwd, path);
   if (bytes === null) {
     await commit();
     await check();
@@ -155,6 +128,7 @@ export async function restoreFile(
     return;
   }
   const dir = dirname(target);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const temporary = join(dir, '.agent-restore-' + randomUUID());
   const file = await open(temporary, 'wx', 0o600);
   try {

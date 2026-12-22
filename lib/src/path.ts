@@ -1,6 +1,9 @@
+import { lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { hasErrorCode } from './record.ts';
 
 export function bundledDirectory(resource: 'prompts' | 'roles' | 'skills') {
   // The CLI bundles this module into dist/ alongside the copied resources.
@@ -43,20 +46,55 @@ export function isPathWithin(parent: string, child: string) {
   );
 }
 
-export function privateComponent(part: string) {
-  return /^(?!\.sops\.ya?ml$)(?:\.env.*|\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|auth\.json|credentials(?:\.json|\.db)?|application_default_credentials\.json|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*\.(?:pem|key|p12|pfx|keychain(?:-db)?)|keychains|sops|.*\.sops(?:\..*)?|secrets?\.ya?ml)$/iu.test(
-    part,
-  );
-}
+/** Matches paths that can hold credentials. Seatbelt also reads this, so it can use only plain groups. */
+export const credentialPaths = String.raw`(^|/)(\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|\.env[^/]*|keychains|auth\.json|credentials(\.json|\.db)?|application_default_credentials\.json|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|[^/]*\.(pem|key|p12|pfx|keychain(-db)?)|sops|[^/]*\.sops(\.[^/]*)?|secrets?\.ya?ml)(/|$)|(^|/)\.config/(gh|op)(/|$)`;
+
+const credentialPattern = new RegExp(credentialPaths, 'iu');
 
 export function privatePath(path: string) {
-  return (
-    path.split(/[\\/]/u).some(privateComponent) ||
-    /(?:^|[\\/])\.config[\\/](?:gh|op)(?:[\\/]|$)/iu.test(path) ||
-    /(?:^|\/)gcloud\/(?:application_default_credentials\.json|credentials\.db)$/iu.test(
-      path,
-    )
-  );
+  return credentialPattern.test(path.replaceAll('\\', '/'));
+}
+
+/**
+ * Checks a path relative to the project before a tool reads or writes it.
+ * `refused` paths are outside the project, private, in `.git` or contain
+ * control characters. `linked` paths cross a symlink or are not regular files
+ * with one name.
+ */
+export async function projectFile(
+  cwd: string,
+  path: string | undefined,
+): Promise<'file' | 'missing' | 'linked' | 'refused'> {
+  const parts = path?.split('/') ?? [];
+  if (
+    !path ||
+    projectPath(cwd, path) !== path ||
+    parts.some((part) => part.toLowerCase() === '.git') ||
+    privatePath(path) ||
+    /[\p{Cc}\p{Cf}]/u.test(path)
+  ) {
+    return 'refused';
+  }
+  let current = cwd;
+  for (const [index, part] of parts.entries()) {
+    current = join(current, part);
+    const info = await lstat(current).catch((error: unknown) => {
+      if (hasErrorCode(error, 'ENOENT')) {
+        return undefined;
+      }
+      throw error;
+    });
+    if (!info) {
+      return 'missing';
+    }
+    if (
+      info.isSymbolicLink() ||
+      (index === parts.length - 1 && (!info.isFile() || info.nlink !== 1))
+    ) {
+      return 'linked';
+    }
+  }
+  return 'file';
 }
 
 export function pathInput(input: unknown): string | undefined {
