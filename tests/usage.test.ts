@@ -1,6 +1,7 @@
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { expect, test } from 'vite-plus/test';
-import { usageSummary, sessionRetries } from '@devastion/lib';
+import { sessionRetries } from '@devastion/lib';
+import { usageSummary } from '../extensions/usage.ts';
 
 test('accounts for model, memory, child and compaction usage and finds slowest tools', () => {
   const manager = SessionManager.inMemory();

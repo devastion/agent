@@ -14,7 +14,7 @@ import type {
   BashOperations,
   TerminalInputHandler,
 } from '@earendil-works/pi-coding-agent';
-import { saveMemory } from '@devastion/lib';
+import { saveMemory } from '../extensions/memory/store.ts';
 import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import {

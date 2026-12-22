@@ -3,12 +3,8 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import {
-  exactRedactor,
-  isPathWithin,
-  isRecord,
-  errorMessage,
-} from '@devastion/lib';
+import { isPathWithin, isRecord, errorMessage } from '@devastion/lib';
+import { exactRedactor } from './redactor.ts';
 import type { ApprovalSubject } from '@devastion/telemetry';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type {

@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { installWorkspaceTrust, isTrustedWorkspace } from '@devastion/lib';
 import {
-  installWorkspaceTrust,
-  isTrustedWorkspace,
   changeMemory,
   memoryMatchScore,
   searchMemories,
   workspaceRoot,
   wordsIn,
-} from '@devastion/lib';
-import type { SavedMemory } from '@devastion/lib';
+} from './store.ts';
+import type { SavedMemory } from './store.ts';
 import { displayLabel, queueUserDialog } from '@devastion/lib/ui';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import type {

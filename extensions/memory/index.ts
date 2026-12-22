@@ -1,10 +1,5 @@
-import {
-  memoryDatabasePath,
-  saveMemory,
-  sessionMask,
-  workspaceRoot,
-  errorMessage,
-} from '@devastion/lib';
+import { memoryDatabasePath, sessionMask, errorMessage } from '@devastion/lib';
+import { saveMemory, workspaceRoot } from './store.ts';
 import {
   askUser,
   cancelOnInterrupt,

@@ -17,7 +17,7 @@ import {
   parseSkillCommand,
   parseSkillSource,
   stageProjectSkills,
-} from '@devastion/lib';
+} from '../../extensions/skills/project.ts';
 import { resolveSource } from 'skills';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 

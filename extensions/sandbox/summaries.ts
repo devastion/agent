@@ -1,4 +1,4 @@
-import type { exactRedactor } from '@devastion/lib';
+import type { exactRedactor } from './redactor.ts';
 import type {
   SessionBeforeCompactEvent,
   SessionBeforeTreeEvent,

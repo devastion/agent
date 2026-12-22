@@ -3,10 +3,8 @@ import { access } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import {
   captureFile,
-  changedFiles,
   installWorkspaceTrust,
   isTrustedWorkspace,
-  checkpointStore,
   isSshRouted,
   pathInput,
   resolveToolPath,
@@ -14,6 +12,8 @@ import {
   sessionMask,
   validSnapshot,
 } from '@devastion/lib';
+import { changedFiles } from './changes.ts';
+import { checkpointStore } from './store.ts';
 import type { FileSnapshot } from '@devastion/lib';
 import {
   choose,
@@ -36,7 +36,7 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-import type { Sandbox } from './sandbox/runtime.ts';
+import type { Sandbox } from '../sandbox/runtime.ts';
 import { recordAction } from '@devastion/telemetry';
 
 const parents = new WeakMap<ExtensionContext['sessionManager'], ExtensionAPI>();

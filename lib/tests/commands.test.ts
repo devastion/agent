@@ -1,17 +1,5 @@
-import { mkdirSync, mkdtempDisposableSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, test } from 'vite-plus/test';
-import { runCommand, workspaceRoot } from '@devastion/lib';
-
-test('workspace identity is canonical and shared by Git subdirectories', () => {
-  using project = mkdtempDisposableSync(join(tmpdir(), 'agent-project-'));
-  const child = join(project.path, 'src');
-  mkdirSync(child);
-  expect(workspaceRoot(child)).toBe(realpathSync(child));
-  mkdirSync(join(project.path, '.git'));
-  expect(workspaceRoot(child)).toBe(realpathSync(project.path));
-});
+import { runCommand } from '@devastion/lib';
 
 test('bounds command output, propagates exit codes and honors cancellation', async () => {
   const controller = new AbortController();

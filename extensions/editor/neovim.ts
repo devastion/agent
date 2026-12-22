@@ -5,9 +5,9 @@ import { join } from 'node:path';
 
 import type { TUI } from '@earendil-works/pi-tui';
 
-import { isPathWithin, privatePath, resolveToolPath } from '../path.ts';
-import { hasErrorCode } from '../record.ts';
-import { redactionMarker } from '../secrets.ts';
+import { isPathWithin, privatePath, resolveToolPath } from '@devastion/lib';
+import { hasErrorCode } from '@devastion/lib';
+import { redactionMarker } from '@devastion/lib';
 
 export type EditorTarget =
   | { path: string; line: number }

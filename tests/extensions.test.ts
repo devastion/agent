@@ -3,7 +3,7 @@ import { selectedSkills } from '../extensions/bundle.ts';
 import { bundledExtensions, readExtensionConfig } from '../extensions/index.ts';
 import interviewer from '../extensions/interviewer.ts';
 import telemetry from '../extensions/telemetry/index.ts';
-import skills from '../extensions/skills.ts';
+import skills from '../extensions/skills/index.ts';
 
 test('registers all bundled extensions by default', () => {
   const extensions = bundledExtensions(readExtensionConfig(undefined));

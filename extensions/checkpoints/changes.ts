@@ -2,10 +2,10 @@ import type {
   BashOperations,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-import { privatePath } from './path.ts';
-import { redactionMarker } from './secrets.ts';
-import { runCommand } from './commands.ts';
-export type GitChange = {
+import { privatePath } from '@devastion/lib';
+import { redactionMarker } from '@devastion/lib';
+import { runCommand } from '@devastion/lib';
+type GitChange = {
   path: string;
   kind: 'Staged' | 'Unstaged' | 'Untracked';
   code: string;

@@ -1,32 +1,16 @@
+import { mkdirSync, mkdtempDisposableSync, realpathSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
-  memoryDatabasePath,
   changeMemory,
   saveMemory,
   searchMemories,
-} from '@devastion/lib';
+  workspaceRoot,
+} from '../../extensions/memory/store.ts';
 
 import { expect, test } from 'vite-plus/test';
-
-test('prefers the configured path, then an absolute XDG data home, then the home default', () => {
-  expect(memoryDatabasePath('/custom/memory.db', '/data', '/home')).toBe(
-    '/custom/memory.db',
-  );
-  expect(memoryDatabasePath(null, '/data', '/home')).toBe(
-    '/data/agent/memory.db',
-  );
-  for (const dataHome of ['', 'relative/data']) {
-    expect(memoryDatabasePath(null, dataHome, '/home')).toBe(
-      '/home/.local/share/agent/memory.db',
-    );
-  }
-  expect(() => memoryDatabasePath('relative.db', '/data', '/home')).toThrow(
-    'absolute',
-  );
-});
 
 test('migrates existing records and maintains search across updates and removals', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'memory-db-'));
@@ -101,4 +85,13 @@ test('rejects unknown schema versions and leaves rows intact', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('workspace identity is canonical and shared by Git subdirectories', () => {
+  using project = mkdtempDisposableSync(join(tmpdir(), 'agent-project-'));
+  const child = join(project.path, 'src');
+  mkdirSync(child);
+  expect(workspaceRoot(child)).toBe(realpathSync(child));
+  mkdirSync(join(project.path, '.git'));
+  expect(workspaceRoot(child)).toBe(realpathSync(project.path));
 });

@@ -1,4 +1,5 @@
-import { checkpointStore, isRecord } from '@devastion/lib';
+import { isRecord } from '@devastion/lib';
+import { checkpointStore } from '../extensions/checkpoints/store.ts';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { bundle } from '../extensions/bundle.ts';

@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { saveMemory, workspaceRoot } from '@devastion/lib';
+import { saveMemory, workspaceRoot } from '../extensions/memory/store.ts';
 import { expect, test } from 'vite-plus/test';
 import { localAgent } from './harness/agent-cli.ts';
 

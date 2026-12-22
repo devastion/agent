@@ -1,23 +1,18 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-export function memoryDatabasePath(
-  configuredPath: string | null | undefined,
-  dataHome = process.env['XDG_DATA_HOME'],
-  home = homedir(),
-): string {
-  if (configuredPath !== null && configuredPath !== undefined) {
-    if (!isAbsolute(configuredPath)) {
-      throw new Error('Memory database path must be absolute.');
+export function workspaceRoot(cwd: string): string {
+  const start = realpathSync(cwd);
+  for (let directory = start; ; directory = dirname(directory)) {
+    if (existsSync(join(directory, '.git'))) {
+      return directory;
     }
-    return configuredPath;
+    if (dirname(directory) === directory) {
+      return start;
+    }
   }
-  const directory =
-    dataHome && isAbsolute(dataHome) ? dataHome : join(home, '.local', 'share');
-  return join(directory, 'agent', 'memory.db');
 }
 
 export interface SavedMemory {

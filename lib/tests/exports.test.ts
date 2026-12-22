@@ -31,7 +31,6 @@ describe('@devastion/lib exports', () => {
     expect(shared).toHaveProperty('pathInput');
     expect(ui).toHaveProperty('frame');
     expect(ui).toHaveProperty('overlay');
-    expect(ui).toHaveProperty('openNeovim');
-    expect(shared).not.toHaveProperty('openNeovim');
+    expect(shared).not.toHaveProperty('frame');
   });
 });

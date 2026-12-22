@@ -1,5 +1,10 @@
 import { recordAction } from '@devastion/telemetry';
 import {
+  errorMessage,
+  installWorkspaceTrust,
+  isTrustedWorkspace,
+} from '@devastion/lib';
+import {
   changeProjectSkills,
   fetchSkillSource,
   listProjectSkills,
@@ -10,16 +15,13 @@ import {
   searchSkillCatalog,
   skillCommands,
   stageProjectSkills,
-  errorMessage,
-  installWorkspaceTrust,
-  isTrustedWorkspace,
-} from '@devastion/lib';
+} from './project.ts';
 import type {
   ProjectSkill,
   SkillChange,
   SkillReference,
   StagedSkill,
-} from '@devastion/lib';
+} from './project.ts';
 import { displayLabel, openSkillBrowser } from '@devastion/lib/ui';
 import type { SkillBrowser, SkillBrowserPage } from '@devastion/lib/ui';
 import type {

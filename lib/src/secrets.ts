@@ -5,7 +5,8 @@ import { stripTerminalSequences } from '@earendil-works/pi-tui';
 export const redactionMarker = /\[REDACTED:[A-Z_]+\]/u;
 const field =
   /(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|(?:access|refresh|auth|session|id|bearer)?[_-]?token|password|passwd|(?:client[_-]?)?secret(?:[_-]?access[_-]?key)?|private[_-]?key|authorization)/iu;
-const credential = new RegExp(`(?:^|[_-])${field.source}$`, 'iu');
+/** Matches names of fields that hold a credential. */
+export const credentialField = new RegExp(`(?:^|[_-])${field.source}$`, 'iu');
 const incompleteAssignment = new RegExp(
   String.raw`((?:\b|_)${field.source}["']?[ \t]*(?::|=(?![=>]))[ \t]*)(?:"(?:[^"\\]|\\.)*|'[^']*)$`,
   'iu',
@@ -44,48 +45,6 @@ export function redact(text: string): string {
       }
       return `${prefix}${quote}[REDACTED:SECRET]${quote}`;
     });
-}
-
-export function redactData<T>(data: T, mask = redact): T {
-  const copy = structuredClone(data);
-  const seen = new WeakSet<object>();
-  function visit(value: unknown, depth: number) {
-    if (depth > 64) {
-      throw new Error('Unsupported redaction depth');
-    }
-    if (!Array.isArray(value) && !isRecord(value)) {
-      return;
-    }
-    if (seen.has(value)) {
-      return;
-    }
-    seen.add(value);
-    for (const [key, item] of Object.entries(value)) {
-      if (mask(key) !== key) {
-        throw new Error('Unsafe field name');
-      }
-      if (
-        credential.test(key) &&
-        item !== null &&
-        item !== undefined &&
-        item !== ''
-      ) {
-        Object.defineProperty(value, key, { value: '[REDACTED:SECRET]' });
-        continue;
-      }
-      if (typeof item !== 'string') {
-        visit(item, depth + 1);
-        continue;
-      }
-      const masked = mask(item);
-      if (masked !== item) {
-        Object.defineProperty(value, key, { value: masked });
-      }
-    }
-  }
-  const root = { copy };
-  visit(root, 0);
-  return root.copy;
 }
 
 export function installMask(events: EventBus) {
@@ -144,99 +103,4 @@ export function sessionMask(events: EventBus) {
     result.multiline = multiline;
   });
   return result;
-}
-
-export function exactRedactor(values: ReadonlyArray<string>) {
-  const unique = [...new Set(values.filter(Boolean))].sort(
-    (left, right) => right.length - left.length,
-  );
-  const pattern = unique.length
-    ? new RegExp(unique.map((value) => RegExp.escape(value)).join('|'), 'gu')
-    : undefined;
-  const marker = '[REDACTED:EXACT]';
-  const mask = (text: string) =>
-    pattern ? text.replaceAll(pattern, marker) : text;
-
-  // Copy containers and leave everything else alone. A request can hold an
-  // AbortSignal, which only works as the original object.
-  function data<T>(value: T): T {
-    if (!pattern) {
-      return value;
-    }
-    const copies = new WeakMap<object, object>();
-    function put(target: object, name: string, item: unknown) {
-      const set = (copy: unknown) =>
-        Object.defineProperty(target, name, {
-          value: copy,
-          enumerable: true,
-          configurable: true,
-          writable: true,
-        });
-      if (typeof item === 'string') {
-        set(mask(item));
-        return;
-      }
-      const list = Array.isArray(item);
-      if (
-        (!list && !isRecord(item)) ||
-        ArrayBuffer.isView(item) ||
-        (!list && Object.keys(item).length === 0)
-      ) {
-        set(item);
-        return;
-      }
-      const known = copies.get(item);
-      if (known) {
-        set(known);
-        return;
-      }
-      const copy = list ? [] : {};
-      copies.set(item, copy);
-      set(copy);
-      for (const [key, child] of Object.entries(item)) {
-        const field = mask(key);
-        if (Object.hasOwn(copy, field)) {
-          throw new Error('Exact redaction field-name collision.');
-        }
-        put(copy, field, child);
-      }
-    }
-    const root = { value };
-    put(root, 'value', value);
-    return root.value;
-  }
-
-  function stream(emit: (text: string) => void) {
-    let pending = '';
-    function consume(chunk: string, retain: number) {
-      pending += chunk;
-      let end = Math.max(0, pending.length - retain);
-      if (end > 0 && /[\uD800-\uDBFF]/u.test(pending.charAt(end - 1))) {
-        end--;
-      }
-      let output = '';
-      let offset = 0;
-      if (pattern) {
-        for (const match of pending.matchAll(pattern)) {
-          if (match.index >= end) {
-            break;
-          }
-          output += pending.slice(offset, match.index) + marker;
-          offset = match.index + match[0].length;
-        }
-      }
-      end = Math.max(end, offset);
-      output += pending.slice(offset, end);
-      pending = pending.slice(end);
-      if (output) {
-        emit(output);
-      }
-    }
-    return {
-      push: (chunk: string) =>
-        consume(chunk, Math.max(0, (unique[0]?.length ?? 0) - 1)),
-      finish: () => consume('', 0),
-    };
-  }
-  return { mask, data, stream };
 }

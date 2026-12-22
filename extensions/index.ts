@@ -5,7 +5,7 @@ import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
 
 import { bundle, selectedSkills } from './bundle.ts';
-import checkpoints from './checkpoints.ts';
+import checkpoints from './checkpoints/index.ts';
 import doctor from './doctor.ts';
 import editor from './editor/index.ts';
 import header from './header.ts';
@@ -14,7 +14,7 @@ import memory from './memory/index.ts';
 import followup from './followup.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
-import skills from './skills.ts';
+import skills from './skills/index.ts';
 import statusline from './statusline.ts';
 import subagents from './subagents/index.ts';
 import tasks from './tasks.ts';

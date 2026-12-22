@@ -1,6 +1,3 @@
-import { existsSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-
 import {
   getAgentDir,
   parseArgs,
@@ -10,18 +7,6 @@ import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-
-export function workspaceRoot(cwd: string): string {
-  const start = realpathSync(cwd);
-  for (let directory = start; ; directory = dirname(directory)) {
-    if (existsSync(join(directory, '.git'))) {
-      return directory;
-    }
-    if (dirname(directory) === directory) {
-      return start;
-    }
-  }
-}
 
 // Pi may assume trust when no project resource needs approval and save that
 // decision on reload. Preserve the first explicit decision across replacements.

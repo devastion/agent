@@ -4,7 +4,7 @@ import type {
   listProjectSkills,
   searchSkillCatalog,
   stageProjectSkills,
-} from '@devastion/lib';
+} from '../../extensions/skills/project.ts';
 import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -13,14 +13,14 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { isFocusable } from '@earendil-works/pi-tui';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import skills from '../extensions/skills.ts';
+import skills from '../../extensions/skills/index.ts';
 import {
   createTui,
   keys,
   plain,
   problems,
   theme,
-} from '../lib/tests/ui/harness.ts';
+} from '../../lib/tests/ui/harness.ts';
 
 const mock = vi.hoisted(() => ({
   changeProjectSkills: vi.fn<typeof changeProjectSkills>(),
@@ -32,8 +32,11 @@ const mock = vi.hoisted(() => ({
 
 vi.mock('@devastion/lib', async (original) => ({
   ...(await original<object>()),
-  ...mock,
   isTrustedWorkspace: () => true,
+}));
+vi.mock('../../extensions/skills/project.ts', async (original) => ({
+  ...(await original<object>()),
+  ...mock,
 }));
 
 const enter = '\r';

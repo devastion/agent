@@ -2,7 +2,8 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { isRecord, saveMemory, workspaceRoot } from '@devastion/lib';
+import { isRecord } from '@devastion/lib';
+import { saveMemory, workspaceRoot } from '../../extensions/memory/store.ts';
 import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -13,17 +14,17 @@ import type {
 import { createEventBus } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import memory from '../extensions/memory/index.ts';
-import { runChild } from '../extensions/subagents/child.ts';
+import memory from '../../extensions/memory/index.ts';
+import { runChild } from '../../extensions/subagents/child.ts';
 import {
   createTui,
   keys,
   plain,
   problems,
   theme,
-} from '../lib/tests/ui/harness.ts';
+} from '../../lib/tests/ui/harness.ts';
 
-vi.mock(import('../extensions/subagents/child.ts'), { spy: true });
+vi.mock(import('../../extensions/subagents/child.ts'), { spy: true });
 
 const response = (text: string) => ({
   text,

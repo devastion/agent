@@ -12,8 +12,8 @@ import {
   redactionMarker,
   sessionMask,
 } from '@devastion/lib';
-import { openNeovim } from '@devastion/lib/ui';
-import type { EditorTarget } from '@devastion/lib/ui';
+import { openNeovim } from './neovim.ts';
+import type { EditorTarget } from './neovim.ts';
 import { ActionMenu } from './action-menu.ts';
 import { actionsFor } from './actions.ts';
 import { attach } from './adapter.ts';

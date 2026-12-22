@@ -2,15 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { childPrompt, localAgent } from './harness/agent-cli.ts';
+import { childPrompt, localAgent } from '../harness/agent-cli.ts';
 import { expect, test } from 'vite-plus/test';
+import { captureFile } from '@devastion/lib';
+import { checkpointStore } from '../../extensions/checkpoints/store.ts';
 import {
-  captureFile,
-  checkpointStore,
   changedFiles,
   parseChanges,
-} from '@devastion/lib';
-import { restorePreview } from '../extensions/checkpoints.ts';
+} from '../../extensions/checkpoints/changes.ts';
+import { restorePreview } from '../../extensions/checkpoints/index.ts';
 
 test('distinguishes staged and unstaged with spaces, filters private paths', () => {
   expect(

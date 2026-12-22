@@ -13,8 +13,8 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { expect, test, vi } from 'vite-plus/test';
-import { openNeovim } from '@devastion/lib/ui';
-import { createTui } from './harness.ts';
+import { openNeovim } from '../../extensions/editor/neovim.ts';
+import { createTui } from '../../lib/tests/ui/harness.ts';
 
 vi.mock(import('node:child_process'), { spy: true });
 

@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { exactRedactor } from '@devastion/lib';
+import { exactRedactor } from '../../extensions/sandbox/redactor.ts';
 import { expect, test, vi } from 'vite-plus/test';
 import {
   isDestructive,
