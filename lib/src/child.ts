@@ -171,7 +171,11 @@ export async function executeChild(
       return context.modelRegistry.streamSimple(model, transcript, request);
     },
   });
-  const settingsManager = SettingsManager.inMemory({ images: { blockImages } });
+  // A child ends with its task, so keeping its cache warm only costs money.
+  const settingsManager = SettingsManager.inMemory({
+    images: { blockImages },
+    cacheWarming: 'off',
+  });
   const resourceLoader = childResources(
     cwd,
     agentDir,
