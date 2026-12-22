@@ -19,7 +19,7 @@ import type {
 import { memoryBrowser } from './browser.ts';
 import type { Sandbox } from '../sandbox/runtime.ts';
 import { runChild } from '../subagents/child.ts';
-import { recordAction } from '../telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 import type { Role } from '../subagents/roles.ts';
 
 const writer: Role = {

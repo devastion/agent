@@ -13,7 +13,7 @@ import {
 } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { Sandbox } from './sandbox/runtime.ts';
-import { startVerification } from './telemetry/index.ts';
+import { startVerification } from '@devastion/telemetry';
 
 const files = [
   'package.json',

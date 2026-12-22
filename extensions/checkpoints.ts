@@ -37,7 +37,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 
 import type { Sandbox } from './sandbox/runtime.ts';
-import { recordAction } from './telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 
 const parents = new WeakMap<ExtensionContext['sessionManager'], ExtensionAPI>();
 

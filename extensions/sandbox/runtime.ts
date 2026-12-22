@@ -15,7 +15,7 @@ import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
-import { recordApproval } from '../telemetry/index.ts';
+import { recordApproval } from '@devastion/telemetry';
 import { deniedBy, isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
 import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';

@@ -15,7 +15,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { TSchema } from 'typebox';
-import { recordAction } from '../telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 import type { Sandbox } from './runtime.ts';
 import { redactBranchSummary, redactCompaction } from './summaries.ts';
 

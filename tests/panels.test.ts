@@ -28,12 +28,12 @@ import {
 import doctor, { sandboxStatus } from '../extensions/doctor.ts';
 import followup, { lastFollowups } from '../extensions/followup.ts';
 import verify from '../extensions/verify.ts';
-import { startVerification } from '../extensions/telemetry/index.ts';
+import { startVerification } from '@devastion/telemetry';
 import tasks, { readTasks } from '../extensions/tasks.ts';
 import type { Sandbox } from '../extensions/sandbox/runtime.ts';
 
 afterEach(() => vi.unstubAllEnvs());
-vi.mock(import('../extensions/telemetry/index.ts'), { spy: true });
+vi.mock(import('@devastion/telemetry'), { spy: true });
 
 function harness(
   cwd: string,

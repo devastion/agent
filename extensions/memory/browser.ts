@@ -20,7 +20,7 @@ import type {
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
 import type { Sandbox } from '../sandbox/runtime.ts';
-import { recordAction } from '../telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 
 const sessionKey = 'agent.memory';
 const recallLimit = 5;

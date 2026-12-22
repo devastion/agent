@@ -1,4 +1,4 @@
-import { recordAction } from './telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 import { displayLabel, askUser } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';

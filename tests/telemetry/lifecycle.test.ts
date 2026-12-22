@@ -1,5 +1,10 @@
 import { executeChild } from '@devastion/lib';
-import { openTelemetry } from '@devastion/telemetry';
+import {
+  openTelemetry,
+  recordApproval,
+  startChildTelemetry,
+  startVerification,
+} from '@devastion/telemetry';
 import type { Operation, Recorder } from '@devastion/telemetry';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type {
@@ -7,11 +12,7 @@ import type {
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import { expect, test, vi } from 'vite-plus/test';
-import telemetry, {
-  recordApproval,
-  startChildTelemetry,
-  startVerification,
-} from '../../extensions/telemetry/index.ts';
+import telemetry from '../../extensions/telemetry/index.ts';
 import usage from '../../extensions/usage.ts';
 import { runChild } from '../../extensions/subagents/child.ts';
 

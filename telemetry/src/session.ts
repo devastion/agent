@@ -11,7 +11,7 @@ import type {
   Recorder,
   UsageSource,
   UsedModel,
-} from '@devastion/telemetry';
+} from './recorder.ts';
 import type {
   AgentSessionEvent,
   SessionEntry,

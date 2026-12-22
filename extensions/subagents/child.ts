@@ -11,7 +11,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { sandboxExtension } from '../sandbox/index.ts';
 import type { Sandbox } from '../sandbox/runtime.ts';
-import { startChildTelemetry } from '../telemetry/index.ts';
+import { startChildTelemetry } from '@devastion/telemetry';
 import { isTestRole } from './roles.ts';
 
 export async function testTarget(cwd: string, path: string) {

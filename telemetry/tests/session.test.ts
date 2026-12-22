@@ -1,7 +1,7 @@
-import type { Operation, Recorder } from '@devastion/telemetry';
+import type { Operation, Recorder } from '../src/recorder.ts';
 import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import { expect, test, vi } from 'vite-plus/test';
-import { SessionTelemetry } from '../../extensions/telemetry/session.ts';
+import { SessionTelemetry } from '../src/session.ts';
 
 type Message = Extract<
   Extract<AgentSessionEvent, { type: 'message_end' }>['message'],

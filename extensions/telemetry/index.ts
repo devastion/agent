@@ -1,58 +1,11 @@
 import { onRestartAfterError } from '@devastion/lib';
-import type {
-  Action,
-  ActionResult,
-  ApprovalDecider,
-  ApprovalResult,
-  ApprovalSubject,
+import {
+  openTelemetry,
+  registerSession,
+  SessionTelemetry,
+  unregisterSession,
 } from '@devastion/telemetry';
-import { openTelemetry } from '@devastion/telemetry';
-import type {
-  ExtensionAPI,
-  ExtensionContext,
-} from '@earendil-works/pi-coding-agent';
-import { SessionTelemetry } from './session.ts';
-import type { ChildTelemetryOptions } from './session.ts';
-
-const sessions = new WeakMap<
-  ExtensionContext['sessionManager'],
-  SessionTelemetry
->();
-
-export function recordAction(
-  context: Partial<Pick<ExtensionContext, 'sessionManager'>>,
-  action: Action,
-  result: ActionResult,
-) {
-  if (context.sessionManager) {
-    sessions.get(context.sessionManager)?.action(action, result);
-  }
-}
-
-export function recordApproval(
-  context: Partial<Pick<ExtensionContext, 'sessionManager'>>,
-  subject: ApprovalSubject,
-  result: ApprovalResult,
-  decider: ApprovalDecider,
-) {
-  if (context.sessionManager) {
-    sessions.get(context.sessionManager)?.approval(subject, result, decider);
-  }
-}
-
-export function startChildTelemetry(
-  context: ExtensionContext,
-  options: ChildTelemetryOptions,
-) {
-  return sessions.get(context.sessionManager)?.child(options);
-}
-
-export function startVerification(
-  context: ExtensionContext,
-  startedAt: number,
-) {
-  return sessions.get(context.sessionManager)?.startVerification(startedAt);
-}
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
 /**
  * Connects Pi's events to the recorder. Register this extension last: its
@@ -73,7 +26,7 @@ export default function telemetry(pi: ExtensionAPI) {
       });
       session.useModel(context.model);
       session.skipEntries(context.sessionManager.getEntries());
-      sessions.set(context.sessionManager, session);
+      registerSession(context, session);
     }
   });
   onRestartAfterError(pi, () => session?.restart());
@@ -110,7 +63,7 @@ export default function telemetry(pi: ExtensionAPI) {
   pi.on('session_shutdown', async (_event, context) => {
     session?.cacheWarming(context.sessionManager.getEntries());
     await session?.shutdown();
-    sessions.delete(context.sessionManager);
+    unregisterSession(context);
     session = undefined;
     await runtime?.close();
     runtime = undefined;

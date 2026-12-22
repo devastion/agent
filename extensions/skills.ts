@@ -1,4 +1,4 @@
-import { recordAction } from './telemetry/index.ts';
+import { recordAction } from '@devastion/telemetry';
 import {
   changeProjectSkills,
   fetchSkillSource,
