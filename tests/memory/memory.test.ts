@@ -15,7 +15,6 @@ import { createEventBus } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import memory from '../../extensions/memory/index.ts';
-import { runChild } from '../../extensions/subagents/child.ts';
 import {
   createTui,
   keys,
@@ -24,15 +23,13 @@ import {
   theme,
 } from '../../lib/tests/ui/harness.ts';
 
-vi.mock(import('../../extensions/subagents/child.ts'), { spy: true });
-
 const response = (text: string) => ({
   text,
   outcome: 'success' as const,
   usage: [],
   durationMs: 1,
 });
-const draft = vi.mocked(runChild);
+const draft = vi.fn<Parameters<typeof memory>[1]>();
 const original = 'remember the exact label';
 const proposed = 'Use the label “Pending”.';
 const enter = '\r';
@@ -125,7 +122,10 @@ function harness({
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only command and shutdown registration are used.
-  memory(api as ExtensionAPI, path, undefined, { autoRecall, maxRecallTokens });
+  memory(api as ExtensionAPI, draft, path, undefined, {
+    autoRecall,
+    maxRecallTokens,
+  });
   if (!command) {
     throw new Error('Memory command was not registered.');
   }

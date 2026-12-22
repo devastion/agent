@@ -11,7 +11,6 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import type { Sandbox } from '../sandbox/runtime.ts';
 import {
   resolveModel,
   installWorkspaceTrust,
@@ -19,13 +18,18 @@ import {
   redact,
   errorMessage,
 } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib';
 import { runChild } from './child.ts';
 import { discoverRoles } from './roles.ts';
 import { matchRoute, safeReviewTarget } from './router.ts';
 import type { Route } from './router.ts';
 
 type SubagentOptions = {
-  childExtension?: (context: ExtensionContext) => InlineExtension;
+  /** Extensions for each child session. */
+  childExtensions?: (
+    context: ExtensionContext,
+    canWrite: boolean,
+  ) => Array<InlineExtension>;
   rolesDir?: string | null;
   taskLimit?: number;
   parallelLimit?: number;
@@ -168,7 +172,7 @@ export default function subagents(
   sandbox?: Sandbox,
   {
     rolesDir,
-    childExtension,
+    childExtensions = () => [],
     taskLimit = 8,
     parallelLimit = 4,
     routing,
@@ -330,7 +334,7 @@ export default function subagents(
             task,
             kind: 'subagent',
             signal,
-            sandbox,
+            extensions: childExtensions(context, false),
             includeContextFiles: isTrustedWorkspace(context) && !noContextFiles,
             skills: roleSkills(pi, context, role.skills),
           });
@@ -514,10 +518,7 @@ export default function subagents(
               skills: roleSkills(pi, context, role.skills),
               includeContextFiles: trusted && !noContextFiles,
               signal,
-              sandbox,
-              childExtension: role.canWrite
-                ? childExtension?.(context)
-                : undefined,
+              extensions: childExtensions(context, role.canWrite),
               onTool(tool) {
                 statuses[index] = { agent: role.name, status: 'running', tool };
                 update();

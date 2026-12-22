@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createEventBus,
+  getAgentDir,
   SessionManager,
 } from '@earendil-works/pi-coding-agent';
 import type {
@@ -30,7 +31,9 @@ import followup, { lastFollowups } from '../extensions/followup.ts';
 import verify from '../extensions/verify.ts';
 import { startVerification } from '@devastion/telemetry';
 import tasks, { readTasks } from '../extensions/tasks.ts';
-import type { Sandbox } from '../extensions/sandbox/runtime.ts';
+import { discoverRoles } from '../extensions/subagents/roles.ts';
+import { isTrustedWorkspace } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib';
 
 afterEach(() => vi.unstubAllEnvs());
 vi.mock(import('@devastion/telemetry'), { spy: true });
@@ -107,14 +110,20 @@ function harness(
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only sandbox shell operations are exercised.
   const sandbox = stub as Sandbox;
   if (name === 'doctor') {
-    doctor(
-      pi,
-      ['doctor', 'memory', 'subagents', 'telemetry'],
+    doctor(pi, {
+      enabled: ['doctor', 'memory', 'subagents', 'telemetry'],
       sandbox,
-      join(cwd, 'memory.db'),
-      cwd,
-      join(cwd, 'nvim'),
-    );
+      database: join(cwd, 'memory.db'),
+      neovim: join(cwd, 'nvim'),
+      listRoles: (context) =>
+        discoverRoles(
+          getAgentDir(),
+          context.cwd,
+          isTrustedWorkspace(context),
+          () => true,
+          cwd,
+        ),
+    });
   }
   if (name === 'followup') {
     followup(pi);

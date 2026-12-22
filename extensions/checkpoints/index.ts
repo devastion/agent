@@ -14,7 +14,7 @@ import {
 } from '@devastion/lib';
 import { changedFiles } from './changes.ts';
 import { checkpointStore } from './store.ts';
-import type { FileSnapshot } from '@devastion/lib';
+import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
   choose,
   cleanText,
@@ -36,7 +36,6 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-import type { Sandbox } from '../sandbox/runtime.ts';
 import { recordAction } from '@devastion/telemetry';
 
 const parents = new WeakMap<ExtensionContext['sessionManager'], ExtensionAPI>();

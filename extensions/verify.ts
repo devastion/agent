@@ -5,6 +5,7 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
 } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib';
 import {
   cancelOnInterrupt,
   choose,
@@ -12,7 +13,6 @@ import {
   openSkillBrowser,
 } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import type { Sandbox } from './sandbox/runtime.ts';
 import { startVerification } from '@devastion/telemetry';
 
 const files = [

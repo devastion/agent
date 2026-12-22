@@ -403,9 +403,11 @@ test('installs the writer restriction before the child checkpoint hook', async (
     kind: 'subagent',
     task: 'add tests',
     signal: app.controller.signal,
-    childExtension: (pi) => {
-      pi.on('tool_call', checkpoint);
-    },
+    extensions: [
+      (pi) => {
+        pi.on('tool_call', checkpoint);
+      },
+    ],
   });
   expect(result.text).toBe('done');
 });

@@ -332,3 +332,5 @@ export async function executeChild(
     session.dispose();
   }
 }
+
+export type ChildResult = Awaited<ReturnType<typeof executeChild>>;

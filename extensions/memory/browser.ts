@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { installWorkspaceTrust, isTrustedWorkspace } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib';
 import {
   changeMemory,
   memoryMatchScore,
@@ -18,7 +19,6 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
-import type { Sandbox } from '../sandbox/runtime.ts';
 import { recordAction } from '@devastion/telemetry';
 
 const sessionKey = 'agent.memory';

@@ -9,8 +9,6 @@ import type {
   ExtensionAPI,
   InlineExtension,
 } from '@earendil-works/pi-coding-agent';
-import { sandboxExtension } from '../sandbox/index.ts';
-import type { Sandbox } from '../sandbox/runtime.ts';
 import { startChildTelemetry } from '@devastion/telemetry';
 import { isTestRole } from './roles.ts';
 
@@ -47,34 +45,19 @@ function restrictTests(pi: ExtensionAPI, name: string) {
 
 export async function runChild(
   request: ChildRequest & {
-    sandbox?: Sandbox | undefined;
     toolCallId?: string;
     queuedAt?: number;
-    childExtension?: InlineExtension | undefined;
+    extensions?: ReadonlyArray<InlineExtension>;
   },
 ) {
-  const {
-    sandbox,
-    context,
-    signal,
-    role,
-    childExtension,
-    kind,
-    toolCallId,
-    queuedAt,
-  } = request;
-  const extensions: Array<InlineExtension> = [];
-  if (sandbox) {
-    extensions.push(
-      sandboxExtension(sandbox, context, childExtension !== undefined),
-    );
-  }
-  if (isTestRole(role.name)) {
-    extensions.push((pi) => restrictTests(pi, role.name));
-  }
-  if (childExtension) {
-    extensions.push(childExtension);
-  }
+  const { context, signal, role, kind, toolCallId, queuedAt } = request;
+  // Refuse a write before other extensions act on it.
+  const extensions: Array<InlineExtension> = [
+    ...(isTestRole(role.name)
+      ? [(pi: ExtensionAPI) => restrictTests(pi, role.name)]
+      : []),
+    ...(request.extensions ?? []),
+  ];
   const telemetry = startChildTelemetry(context, {
     kind,
     tools: role.tools,

@@ -8,11 +8,12 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
 } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib';
 import { cleanText, modelLabel, openSkillBrowser } from '@devastion/lib/ui';
-import { getAgentDir } from '@earendil-works/pi-coding-agent';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import type { Sandbox } from './sandbox/runtime.ts';
-import { discoverRoles } from './subagents/roles.ts';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from '@earendil-works/pi-coding-agent';
 
 /** Describes how far tools are confined, for the diagnostics panel. */
 export function sandboxStatus(
@@ -40,13 +41,21 @@ function databaseHealth(path: string) {
   }
 }
 
+type DoctorOptions = {
+  /** Names of the enabled extensions. */
+  enabled: Array<string>;
+  listRoles: (context: ExtensionContext) => Promise<{
+    roles: ReadonlyMap<string, { name: string; source?: string } | undefined>;
+    diagnostics: Array<string>;
+  }>;
+  sandbox?: Sandbox | undefined;
+  database?: string | null | undefined;
+  neovim?: string | null | undefined;
+};
+
 export default function doctor(
   pi: ExtensionAPI,
-  enabled: Array<string>,
-  sandbox?: Sandbox,
-  database?: string | null,
-  rolesDir?: string | null,
-  nvim?: string | null,
+  { enabled, listRoles, sandbox, database, neovim }: DoctorOptions,
 ) {
   installWorkspaceTrust(pi);
   pi.registerCommand('doctor', {
@@ -83,19 +92,13 @@ export default function doctor(
       } catch {
         lines.push('Probe unavailable');
       }
-      if (nvim) {
+      if (neovim) {
         lines.push(
-          'Configured Neovim  ' + (existsSync(nvim) ? 'present' : 'missing'),
+          'Configured Neovim  ' + (existsSync(neovim) ? 'present' : 'missing'),
         );
       }
       if (enabled.includes('subagents')) {
-        const { roles, diagnostics } = await discoverRoles(
-          getAgentDir(),
-          ctx.cwd,
-          isTrustedWorkspace(ctx),
-          () => true,
-          rolesDir,
-        );
+        const { roles, diagnostics } = await listRoles(ctx);
         lines.push(
           '',
           'Roles',

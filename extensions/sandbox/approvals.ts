@@ -1,18 +1,10 @@
 import { confirmCommandPreview } from '@devastion/lib/ui';
-import type { OverlayHost } from '@devastion/lib/ui';
+import type { Approver } from '@devastion/lib';
 import type { ApprovalDecider } from '@devastion/telemetry';
-import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { SandboxPolicy } from './policy.ts';
 
-export type Approval = {
-  sessionManager?: ExtensionContext['sessionManager'];
-  hasUI: boolean;
-  mode?: ExtensionContext['mode'];
-  ui: Pick<ExtensionContext['ui'], 'confirm'> & Partial<OverlayHost['ui']>;
-};
-
 function confirmCommand(
-  approver: Approval,
+  approver: Approver,
   title: string,
   preview: string,
   signal: AbortSignal | undefined,
@@ -143,7 +135,7 @@ export function deniedBy(error: unknown): ApprovalDecider {
 /** Resolves with who approved the operation, or throws. */
 export async function requireApproval(
   decision: SandboxPolicy['network'],
-  approver: Approval,
+  approver: Approver,
   title: string,
   description: string,
   signal?: AbortSignal,

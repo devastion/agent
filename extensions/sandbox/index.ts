@@ -16,11 +16,11 @@ import type {
 import { Type } from 'typebox';
 import type { TSchema } from 'typebox';
 import { recordAction } from '@devastion/telemetry';
-import type { Sandbox } from './runtime.ts';
+import type { SandboxRuntime } from './runtime.ts';
 import { redactBranchSummary, redactCompaction } from './summaries.ts';
 
 export function sandboxExtension(
-  sandbox: Sandbox,
+  sandbox: SandboxRuntime,
   parent?: ExtensionContext,
   checkpointMutations = false,
 ) {

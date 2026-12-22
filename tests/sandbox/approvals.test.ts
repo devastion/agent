@@ -2,14 +2,14 @@ import type { Component } from '@earendil-works/pi-tui';
 import { KeybindingsManager, TUI_KEYBINDINGS } from '@earendil-works/pi-tui';
 import { expect, test, vi } from 'vite-plus/test';
 import { requireApproval } from '../../extensions/sandbox/approvals.ts';
-import type { Approval } from '../../extensions/sandbox/approvals.ts';
+import type { Approver } from '@devastion/lib';
 import { createTui, keys, plain, theme } from '../../lib/tests/ui/harness.ts';
 
 async function openPreview(bindings = keys) {
   const tui = createTui(14);
   let component: Component | undefined;
   const confirm = vi.fn(async () => false);
-  const ui: Approval['ui'] = {
+  const ui: Approver['ui'] = {
     custom(factory) {
       return new Promise((resolve) => {
         void Promise.resolve(factory(tui, theme, bindings, resolve)).then(

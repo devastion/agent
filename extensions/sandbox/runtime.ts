@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { isPathWithin, isRecord, errorMessage } from '@devastion/lib';
+import type { Approver } from '@devastion/lib';
 import { exactRedactor } from './redactor.ts';
 import type { ApprovalSubject } from '@devastion/telemetry';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
@@ -13,7 +14,6 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { recordApproval } from '@devastion/telemetry';
 import { deniedBy, isDestructive, requireApproval } from './approvals.ts';
-import type { Approval } from './approvals.ts';
 import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
@@ -213,7 +213,7 @@ export async function createSandbox(
 
   let approvalQueue = Promise.resolve();
   function approve(
-    approver: Approval,
+    approver: Approver,
     subject: ApprovalSubject,
     description: string,
     signal?: AbortSignal,
@@ -249,7 +249,7 @@ export async function createSandbox(
     return next;
   }
 
-  function shell(approver: Approval, network = false): BashOperations {
+  function shell(approver: Approver, network = false): BashOperations {
     return {
       async exec(command, cwd, { onData, timeout, signal }) {
         try {
@@ -386,7 +386,7 @@ export async function createSandbox(
     name: string,
     args: unknown,
     cwd: string,
-    approver: Approval,
+    approver: Approver,
     signal?: AbortSignal,
     readOptions?: ReadOptions,
   ): Promise<AgentToolResult<Details>> {
@@ -465,4 +465,4 @@ export async function createSandbox(
   };
 }
 
-export type Sandbox = Awaited<ReturnType<typeof createSandbox>>;
+export type SandboxRuntime = Awaited<ReturnType<typeof createSandbox>>;
