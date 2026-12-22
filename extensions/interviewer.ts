@@ -87,6 +87,9 @@ export default function interviewer(pi: ExtensionAPI) {
         'Ask the user one or more questions in the interactive terminal. Use kind "text" for free text, "single" for one choice, or "multiple" for one or more choices. Each question needs a unique ID and a prompt. Give each choice option an ID and label. Set optional to let the user skip a question, allowCustom to accept an answer outside the choices, and recommendedOptionId to mark a suggested option.',
       parameters,
       executionMode: 'sequential',
+      // Scripts must not prompt the user.
+      exposure: 'model-only',
+      promptSnippet: 'Ask the user one or more questions in the terminal',
       async execute(_id, args, callSignal, _update, context) {
         validate(args);
         const signal = AbortSignal.any([

@@ -58,6 +58,7 @@ export default function tasks(pi: ExtensionAPI) {
   pi.registerTool({
     name: 'tasks',
     label: 'Tasks',
+    promptSnippet: 'Track progress on multi-step work in this session branch',
     executionMode: 'sequential',
     description:
       'List tasks with {}. Create with title and optional state. Supply id to change title or state, including completed or cancelled.',

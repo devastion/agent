@@ -107,7 +107,7 @@ If you set a custom `programs.agent.package` and change any extension option fro
 | `subagents.rolesDir`                                            | `null`     | Use Markdown roles from this Nix path in place of the shipped roles.                                                       |
 | `subagents.taskLimit`                                           | `8`        | Limit the number of tasks per batch.                                                                                       |
 | `subagents.parallelLimit`                                       | `4`        | Limit how many read-only tasks run at once. If any role can write, the batch runs one task at a time.                      |
-| `subagents.routing.enable`                                      | `false`    | Enable deterministic automatic routing and parent delegation guidance.                                                     |
+| `subagents.routing.enable`                                      | `false`    | Enable deterministic automatic routing.                                                                                    |
 | `subagents.routing.trace`                                       | `scout`    | Role for exact symbol-investigation requests, or `null` to disable.                                                        |
 | `subagents.routing.review`                                      | `reviewer` | Role for exact file-review requests, or `null` to disable.                                                                 |
 | `subagents.routing.timeoutMs`                                   | `60000`    | Cancel automatic children after this many milliseconds (1,000–300,000).                                                    |
@@ -317,7 +317,7 @@ Each skill lives under `skills/<name>/SKILL.md`. Keep templates in `assets/`, ru
 
 ### Project skills
 
-Run `/skill` to search skills.sh. Open a result to read its `SKILL.md` and see the files that come with it. You can also use `/skill add owner/repo@skill` or paste a GitHub or skills.sh link into `Add source`.
+Run `/skill` to search skills.sh. Open a result to read its `SKILL.md`. Before you install, the review shows every file, apart from binary files and files over 64 KB. You can also use `/skill add owner/repo@skill` or paste a GitHub or skills.sh link into `Add source`.
 
 The installer copies approved skills into `.agents/skills` in the current project. Use `Manage installed` or `/skill list` to see which copies `/skill` can update or remove. A directory without a regular `SKILL.md` is local even if an old install record exists. After a successful change, choose `Reload now` to load the new project skills in Pi.
 
@@ -333,7 +333,7 @@ The database is `$XDG_DATA_HOME/agent/memory.db` when `XDG_DATA_HOME` is an abso
 
 New memories default to the project containing the current directory. Agent uses the nearest Git root, falling back to the current directory. Prefix the text with `--global`, `--session` or `--project` to choose a scope. Older entries retain their IDs and timestamps and appear as legacy memories.
 
-Use `/memory list`, `/memory search <terms>` or `/memory recall` to browse, select or dismiss entries. Use `/memory edit`, `/memory forget` or `/memory export` to manage one entry. Export writes a new JSON file in the current directory. Session memories use append-only branch history, so editing or forgetting one leaves its previous entries in that history.
+Use `/memory list`, `/memory search <terms>` or `/memory recall` to browse, select or dismiss entries. `/memory list` takes no other words, so `/memory list of endpoints` drafts a memory. Use `/memory edit`, `/memory forget` or `/memory export` to manage one entry. Export writes a new JSON file in the current directory. Session memories use append-only branch history, so editing or forgetting one leaves its previous entries in that history.
 
 In explicitly trusted projects Agent can include matching project memories in model requests. Global and legacy entries require manual selection. A project memory matches when it shares two topic words with your prompt, or one word of at least seven letters. Common words such as `file` and `change` do not count. For each prompt, selected entries, session memories and matching project entries share a limit of five new items and the configured token budget.
 
@@ -354,7 +354,7 @@ The [bundled roles](agents/) have different tool permissions.
 | Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.                                          |
 | Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                                                         |
 
-Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. Incomplete child responses are labeled truncated or deferred, with available partial output preserved.
+Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. If a skill is unavailable, only the task that needs it fails. Incomplete child responses are labeled truncated or deferred, with available partial output preserved. Each task returns at most 16 KB and a batch shares about 45 KB. Longer output keeps its start.
 
 Set `subagents.rolesDir` to use your own set of packaged roles. To add or override one role in your profile, save a Markdown file in the `agents/` subdirectory of your pi configuration directory. If you use `--agent-dir`, put `agents/` inside that directory. For example, save this as `agents/scout.md` to override the shipped `scout`.
 
@@ -367,7 +367,7 @@ description: Finds relevant code and reports file paths.
 Find the files relevant to the task. Summarize your findings with file paths.
 ```
 
-By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication.
+By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication, and your settings for the shell, retries, compaction, thinking budgets and images.
 
 The names `tester` and `test-writer` are reserved for test-only roles. This restriction also applies to profile, project, and custom `rolesDir` definitions. Agent rejects these roles if they request `bash` and allows edits and writes only to test files. Rename an existing role if it needs broader access.
 
@@ -396,7 +396,7 @@ Automatic routing is disabled by default. Enable it under `programs.agent.extens
 
 The first version recognizes only the exact requests `Trace <symbol>`, `Where is <symbol> defined?`, and `Review <relative-file-path>`. It starts at most one read-only specialist for an explicitly trusted workspace, then adds bounded, redacted evidence after your prompt for the parent to verify. The evidence stays in the session. The parent retains responsibility for the answer. Automatic routing requires the `subagent` tool to be active and skips unavailable, writable, or model-overriding roles. `trace` and `review` can each be set to `null` to disable that route.
 
-When enabled, prompt guidance also helps the parent decide whether independent subagent investigation, analysis or review would benefit other requests. This model-directed delegation is separate from the deterministic patterns above and does not add a classifier request. Both routes can add child latency and model usage. A failed, incomplete or timed-out automatic child is ignored and the parent continues with its original request. Explicit instructions not to delegate are respected by the parent.
+Prompt guidance helps the parent decide whether to delegate other requests. This works with or without automatic routing. Both can add child latency and model usage. If an automatic child fails or times out, Agent shows a warning and the parent continues with its original request.
 
 To disable automatic routing:
 

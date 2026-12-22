@@ -151,9 +151,10 @@ export default function memory(
       const { ui } = context;
       const input = cleanText(args).trim();
       const action =
-        /^(list|search|recall|edit|forget|export)(?:\s+([\s\S]*))?$/u.exec(
+        /^(?:(list)|(search|recall|edit|forget|export)(?:\s+([\s\S]*))?)$/u.exec(
           input,
         );
+      const command = action?.[1] ?? action?.[2];
       const scope = /^--(global|session|project)(?:\s+|$)/u.exec(input);
       const kind = scope?.[1] ?? 'project';
       const original = mask(input.slice(scope?.[0].length ?? 0)).trim();
@@ -182,8 +183,8 @@ export default function memory(
         draftMemory(pi, original, context, controller, signal, sandbox);
 
       try {
-        if (action?.[1]) {
-          await browser.manage(context, action[1], action[2] ?? '', signal);
+        if (command) {
+          await browser.manage(context, command, action?.[3] ?? '', signal);
           return;
         }
         let draft: string | undefined = await rewrite();
@@ -251,13 +252,13 @@ export default function memory(
           if (signal.aborted) {
             ui.notify('Memory cancelled.', 'info');
           } else {
-            if (!action) {
+            if (!command) {
               recordAction(context, 'memory_save', 'error');
             }
             const message =
               error instanceof Error ? error.message : String(error);
             ui.notify(
-              `${action ? 'Memory operation failed.' : 'Memory could not be saved.'} ${mask(message)}`,
+              `${command ? 'Memory operation failed.' : 'Memory could not be saved.'} ${mask(message)}`,
               'error',
             );
           }

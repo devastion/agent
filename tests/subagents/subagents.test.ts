@@ -872,13 +872,21 @@ test('rejects project skills without trust and refuses write-enabled review over
   const app = harness();
   await expect(
     app.call({ tasks: [{ agent: 'scout', task: 'Find this' }] }),
-  ).rejects.toThrow('Unavailable role skill');
+  ).resolves.toMatchObject({
+    isError: true,
+    details: [
+      {
+        status: 'failed',
+        output: expect.stringContaining('Unavailable role skill'),
+      },
+    ],
+  });
   await expect(runReview(app.context, 'review')).rejects.toThrow('read-only');
   expect(create).not.toHaveBeenCalled();
 });
 
 test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
-  'flags locally truncated successful replies (%#)',
+  'keeps the start of long successful replies (%#)',
   async (reply) => {
     const app = harness();
     stubChildren(async () => reply);
@@ -886,11 +894,11 @@ test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
       tasks: [{ agent: 'scout', task: 'find' }],
     });
     expect(result).toMatchObject({
-      isError: true,
+      isError: false,
       details: [
         {
-          status: 'truncated',
-          output: expect.stringMatching(/^\[Output truncated\]\n/u),
+          status: 'completed',
+          output: expect.stringMatching(/^[xl].*\[Output truncated/su),
         },
       ],
     });

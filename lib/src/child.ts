@@ -38,7 +38,6 @@ export type ChildRequest = {
   model?: Model;
   signal: AbortSignal;
   includeContextFiles?: boolean;
-  blockImages?: boolean;
   onTool?: (tool: string) => void;
   skills?: Array<Skill>;
 };
@@ -102,6 +101,27 @@ function childResources(
   };
 }
 
+/** Selects the user's settings that also make sense for a delegated task. */
+function childSettings({
+  compaction,
+  images,
+  retry,
+  shellCommandPrefix,
+  shellPath,
+  thinkingBudgets,
+}: ReturnType<ExtensionAPI['getSettings']>) {
+  return {
+    ...(compaction && { compaction }),
+    ...(images && { images }),
+    ...(retry && { retry }),
+    ...(shellCommandPrefix !== undefined && { shellCommandPrefix }),
+    ...(shellPath !== undefined && { shellPath }),
+    ...(thinkingBudgets && { thinkingBudgets }),
+    // A child ends with its task, so keeping its cache warm only costs money.
+    cacheWarming: 'off' as const,
+  };
+}
+
 export async function executeChild(
   {
     role,
@@ -112,7 +132,6 @@ export async function executeChild(
     model = resolveModel(role, context),
     signal,
     includeContextFiles = false,
-    blockImages = true,
     onTool,
     skills = [],
   }: ChildRequest,
@@ -171,11 +190,9 @@ export async function executeChild(
       return context.modelRegistry.streamSimple(model, transcript, request);
     },
   });
-  // A child ends with its task, so keeping its cache warm only costs money.
-  const settingsManager = SettingsManager.inMemory({
-    images: { blockImages },
-    cacheWarming: 'off',
-  });
+  const settingsManager = SettingsManager.inMemory(
+    childSettings(pi.getSettings()),
+  );
   const resourceLoader = childResources(
     cwd,
     agentDir,

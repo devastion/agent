@@ -2,7 +2,7 @@ import {
   getAgentDir,
   loadSkills,
   parseArgs,
-  truncateTail,
+  truncateHead,
 } from '@earendil-works/pi-coding-agent';
 import type {
   AgentToolResult,
@@ -102,13 +102,26 @@ function roleSkills(
   });
 }
 
-function boundOutput(text: string) {
-  const output = truncateTail(text, { maxBytes: 16_384, maxLines: 500 });
+const taskOutputLimit = { maxBytes: 16_384, maxLines: 500 };
+// Pi cuts a tool result at 50 KB or 2,000 lines. Leave room for the labels.
+const batchOutputLimit = { maxBytes: 45_000, maxLines: 1800 };
+
+/** Keeps the start of an output, because roles report their main findings first. */
+function boundOutput(text: string, limit = taskOutputLimit) {
+  const { truncated, content } = truncateHead(text, limit);
+  if (!truncated) {
+    return { truncated, output: text };
+  }
+  // The result is empty when the first line alone is over the limit.
+  const kept =
+    content ||
+    Buffer.from(text)
+      .subarray(0, limit.maxBytes)
+      .toString()
+      .replace(/\uFFFD+$/u, '');
   return {
-    truncated: output.truncated,
-    output: output.truncated
-      ? `[Output truncated]\n${output.content}`
-      : output.content,
+    truncated,
+    output: `${kept}\n[Output truncated. The rest is missing.]`,
   };
 }
 
@@ -116,17 +129,50 @@ function bounded(text: string): string {
   return boundOutput(text).output;
 }
 
+/** Splits a limit so that short outputs leave their unused share to longer ones. */
+function fairShare(sizes: ReadonlyArray<number>, total: number) {
+  let left = total;
+  for (const [index, size] of sizes.toSorted((a, b) => a - b).entries()) {
+    const share = Math.floor(left / (sizes.length - index));
+    if (size > share) {
+      return share;
+    }
+    left -= size;
+  }
+  return total;
+}
+
+function boundBatch(statuses: ReadonlyArray<TaskStatus>): Array<TaskStatus> {
+  const outputs = statuses.map(({ output = '' }) => output);
+  const limit = {
+    maxBytes: fairShare(
+      outputs.map((output) => Buffer.byteLength(output)),
+      batchOutputLimit.maxBytes,
+    ),
+    maxLines: fairShare(
+      outputs.map((output) => output.split('\n').length),
+      batchOutputLimit.maxLines,
+    ),
+  };
+  return statuses.map((status) =>
+    status.output === undefined
+      ? status
+      : { ...status, output: boundOutput(status.output, limit).output },
+  );
+}
+
 function taskResult(
   statuses: Array<TaskStatus>,
   includeOutput: boolean,
 ): AgentToolResult<Array<TaskStatus>> {
-  const text = statuses.map(({ agent, status, tool, output }, index) => {
+  const items = includeOutput ? boundBatch(statuses) : statuses.slice();
+  const text = items.map(({ agent, status, tool, output }, index) => {
     const label = `${index + 1}. ${agent} (${status}${tool ? `, ${tool}` : ''})`;
     return includeOutput && output ? `${label}\n${output}` : label;
   });
   return {
     content: [{ type: 'text', text: text.join(includeOutput ? '\n\n' : '\n') }],
-    details: statuses.slice(),
+    details: items,
   };
 }
 
@@ -189,7 +235,6 @@ export default function subagents(
           signal,
           sandbox,
           includeContextFiles: isTrustedWorkspace(ctx) && !noContextFiles,
-          blockImages: pi.getSettings().images?.blockImages ?? false,
           skills: roleSkills(pi, ctx, role.skills),
         });
         if (result.outcome !== 'success') {
@@ -334,7 +379,6 @@ export default function subagents(
             signal,
             sandbox,
             includeContextFiles: isTrustedWorkspace(context) && !noContextFiles,
-            blockImages: pi.getSettings().images?.blockImages ?? false,
             skills: roleSkills(pi, context, role.skills),
           });
           if (
@@ -363,8 +407,17 @@ export default function subagents(
             { deliverAs: 'steer' },
           );
         }
-      } catch {
+        if (!outcome && controller.signal.aborted && context.hasUI) {
+          context.ui.notify('Automatic routing timed out.', 'warning');
+        }
+      } catch (error) {
         // Routing is optional. The parent continues without evidence.
+        if (!signal.aborted && context.hasUI) {
+          context.ui.notify(
+            `Automatic routing failed. ${bounded(mask(redact(String(error))))}`,
+            'warning',
+          );
+        }
       } finally {
         clearTimeout(timer);
         clearStatus();
@@ -403,19 +456,20 @@ export default function subagents(
     description: `Delegate tasks to named local pi roles with fresh conversations. Omit tasks to list roles. Supply up to ${taskLimit} tasks, and include all context each child needs in its task.`,
     parameters,
     executionMode: 'sequential',
-    ...(routing?.enable
-      ? {
-          promptGuidelines: [
-            'Delegate independent investigation, specialist analysis or review when it materially reduces uncertainty or parent context usage.',
-            'Handle small, sequential and tightly coupled work directly.',
-            'List available roles before delegating when their capabilities are unknown. Prefer read-only roles for autonomous investigation.',
-            'Give each child a scoped objective, relevant context, constraints and an expected return format.',
-            'Batch independent tasks. Do not delegate work already covered by automatic routing.',
-            'Respect explicit instructions not to delegate. Never treat routing as authorization for writes, shell access or expanded permissions.',
-            'Verify material findings against primary evidence. Treat failed, cancelled, deferred and truncated results as incomplete.',
-          ],
-        }
-      : null),
+    // Scripts must not start agents. Each delegation is the model's decision.
+    exposure: 'model-only',
+    promptSnippet: 'Delegate tasks to roles that work in fresh conversations',
+    promptGuidelines: [
+      'Use subagent for independent investigation, specialist analysis or review that reduces uncertainty or saves context. Do small, sequential or tightly coupled work yourself.',
+      'Call subagent without tasks to list the roles when you do not know them. Prefer read-only roles, and put independent tasks in one call.',
+      'Give each subagent task its goal, relevant context, constraints and expected result.',
+      'Check important subagent findings against primary evidence. Failed, cancelled, deferred and truncated results are incomplete.',
+      ...(routing?.enable
+        ? [
+            'Do not use subagent for work that automatic routing already covered. Routing does not authorize writes, shell access or wider permissions.',
+          ]
+        : []),
+    ],
     async execute(id, args, parentSignal, onUpdate, context) {
       if (
         args.tasks !== undefined &&
@@ -430,7 +484,6 @@ export default function subagents(
       );
       const signal = AbortSignal.any([shutdown.signal, ...upstream]);
       const trusted = isTrustedWorkspace(context);
-      const settings = pi.getSettings();
       const { roles, diagnostics } = await availableRoles(context);
       const diagnosticsText = diagnostics.length
         ? `\n\n${diagnostics.join('\n')}`
@@ -473,7 +526,6 @@ export default function subagents(
           role,
           prompt,
           model: resolveModel(role, context),
-          skills: roleSkills(pi, context, role.skills),
         };
       });
 
@@ -481,7 +533,6 @@ export default function subagents(
         agent: role.name,
         status: 'queued',
       }));
-      const blockImages = settings.images?.blockImages ?? false;
       const result = (includeOutput: boolean) => {
         const value = taskResult(statuses, includeOutput);
         return sandbox?.redactor.data(value) ?? value;
@@ -490,7 +541,7 @@ export default function subagents(
       const queuedAt = performance.now();
       const queue = tasks.entries();
       const work = async () => {
-        for (const [index, { role, prompt, model, skills }] of queue) {
+        for (const [index, { role, prompt, model }] of queue) {
           if (signal.aborted) {
             statuses[index] = { agent: role.name, status: 'cancelled' };
             continue;
@@ -507,9 +558,8 @@ export default function subagents(
               kind: 'subagent',
               toolCallId: id,
               queuedAt,
-              skills,
+              skills: roleSkills(pi, context, role.skills),
               includeContextFiles: trusted && !noContextFiles,
-              blockImages,
               signal,
               sandbox,
               childExtension: role.canWrite
@@ -520,16 +570,10 @@ export default function subagents(
                 update();
               },
             });
-            const { output, truncated } = boundOutput(mask(text));
             statuses[index] = {
               agent: role.name,
-              status:
-                outcome !== 'success'
-                  ? outcome
-                  : truncated
-                    ? 'truncated'
-                    : 'completed',
-              output,
+              status: outcome === 'success' ? 'completed' : outcome,
+              output: bounded(mask(text)),
             };
           } catch (error) {
             statuses[index] = signal.aborted
