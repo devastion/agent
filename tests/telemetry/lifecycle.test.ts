@@ -395,7 +395,7 @@ test('installs the writer restriction before the child checkpoint hook', async (
     pi: app.pi,
     context: app.context,
     role: {
-      name: 'test-writer',
+      name: 'tester',
       tools: ['read', 'edit', 'write'],
       prompt: 'tests',
       model: undefined,

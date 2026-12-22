@@ -237,51 +237,47 @@ test.each([
   20_000,
 );
 
-test.each(['tester', 'test-writer'])(
-  '%s blocks production writes and allows test edits through the built CLI',
-  async (role) => {
-    let turn = 0;
-    await using agent = await localAgent(() => {
-      turn++;
-      if (turn === 1) {
-        return {
-          name: 'subagent',
-          input: { tasks: [{ agent: role, task: childPrompt }] },
-        };
-      }
-      if (turn === 2) {
-        return {
-          name: 'write',
-          input: { path: 'production.ts', content: 'invalid' },
-        };
-      }
-      if (turn === 3) {
-        return {
-          name: 'write',
-          input: { path: 'tests/demo.ts', content: 'valid' },
-        };
-      }
-      if (turn === 4 || turn === 5) {
-        return {
-          name: 'edit',
-          input: {
-            path: turn === 4 ? 'existing.ts' : 'tests/demo.ts',
-            edits: [{ oldText: 'valid', newText: 'edited' }],
-          },
-        };
-      }
-      return undefined;
-    });
-    const existing = join(agent.cwd, 'existing.ts');
-    writeFileSync(existing, 'valid');
-    await agent.run();
-    await expect(
-      readFile(join(agent.cwd, 'production.ts'), 'utf8'),
-    ).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await readFile(existing, 'utf8')).toBe('valid');
-    expect(await readFile(join(agent.cwd, 'tests', 'demo.ts'), 'utf8')).toBe(
-      'edited',
-    );
-  },
-  15_000,
-);
+test('tester blocks production writes and allows test edits through the built CLI', async () => {
+  let turn = 0;
+  await using agent = await localAgent(() => {
+    turn++;
+    if (turn === 1) {
+      return {
+        name: 'subagent',
+        input: { tasks: [{ agent: 'tester', task: childPrompt }] },
+      };
+    }
+    if (turn === 2) {
+      return {
+        name: 'write',
+        input: { path: 'production.ts', content: 'invalid' },
+      };
+    }
+    if (turn === 3) {
+      return {
+        name: 'write',
+        input: { path: 'tests/demo.ts', content: 'valid' },
+      };
+    }
+    if (turn === 4 || turn === 5) {
+      return {
+        name: 'edit',
+        input: {
+          path: turn === 4 ? 'existing.ts' : 'tests/demo.ts',
+          edits: [{ oldText: 'valid', newText: 'edited' }],
+        },
+      };
+    }
+    return undefined;
+  });
+  const existing = join(agent.cwd, 'existing.ts');
+  writeFileSync(existing, 'valid');
+  await agent.run();
+  await expect(
+    readFile(join(agent.cwd, 'production.ts'), 'utf8'),
+  ).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(existing, 'utf8')).toBe('valid');
+  expect(await readFile(join(agent.cwd, 'tests', 'demo.ts'), 'utf8')).toBe(
+    'edited',
+  );
+}, 15_000);

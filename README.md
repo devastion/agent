@@ -345,14 +345,14 @@ Ask the agent to list subagent roles or to delegate work to a named role. For ex
 
 The [bundled roles](agents/) have different tool permissions.
 
-| Tools                          | Roles                                                                                                                                                                                                      |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and search                | `scout` traces code, `analyst` defines acceptance criteria, `architect` designs interfaces, and `planner` orders implementation steps.                                                                     |
-| Read and search                | `reviewer` checks changes, `security-auditor` examines trust boundaries and dependencies, and `docs-reviewer` checks documentation against the code.                                                       |
-| Edit and write without a shell | `implementer` makes scoped changes, `simplifier` removes complexity, `documentarian` maintains documentation, and `agent-engineer` improves agent tools and workflows.                                     |
-| Edit and write test files only | `tester` covers expected behavior, edge cases, and failures. `test-writer` adds focused regression tests. Both are restricted to test directories and `.test.*` or `.spec.*` files and cannot use a shell. |
-| Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.                                          |
-| Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                                                         |
+| Tools                          | Roles                                                                                                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and search                | `scout` traces code, `analyst` defines acceptance criteria, `architect` designs interfaces, and `planner` orders implementation steps.                                 |
+| Read and search                | `reviewer` checks changes, `security-auditor` examines trust boundaries and dependencies, and `docs-reviewer` checks documentation against the code.                   |
+| Edit and write without a shell | `implementer` makes scoped changes, `simplifier` removes complexity, `documentarian` maintains documentation, and `agent-engineer` improves agent tools and workflows. |
+| Edit and write test files only | `tester` covers expected behavior, edge cases, and failures. It is restricted to test directories and `.test.*` or `.spec.*` files and cannot use a shell.             |
+| Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.      |
+| Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                     |
 
 Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. If a skill is unavailable, only the task that needs it fails. Incomplete child responses are labeled truncated or deferred, with available partial output preserved. Each task returns at most 16 KB and a batch shares about 45 KB. Longer output keeps its start.
 
@@ -369,7 +369,7 @@ Find the files relevant to the task. Summarize your findings with file paths.
 
 By default, the child can use `read`, `grep`, `find`, and `ls`. Set `tools` to a YAML list such as `[read, edit, write]` to select tools for a role. You can also include `bash`. An empty list disables all tools. Set `model` to a `provider/model-id` to select a different model. The child uses the pi profile's credentials and environment variables for authentication, and your settings for the shell, retries, compaction, thinking budgets and images.
 
-The names `tester` and `test-writer` are reserved for test-only roles. This restriction also applies to profile, project, and custom `rolesDir` definitions. Agent rejects these roles if they request `bash` and allows edits and writes only to test files. Rename an existing role if it needs broader access.
+The name `tester` is reserved for a test-only role. This restriction also applies to profile, project, and custom `rolesDir` definitions. Agent rejects the role if it requests `bash` and allows edits and writes only to test files. Rename your role if it needs broader access.
 
 Put project roles in `.agents/agents/`. These override legacy `.pi/agents/` roles, which override profile and then bundled defaults. Review those files before granting project trust. For a workspace with only role files, start the CLI with `--approve` or use saved project trust. A trusted project role takes precedence over a user role with the same name.
 

@@ -498,7 +498,6 @@ test('lists the shipped roles in an empty profile without a model request', asyn
     'scout',
     'security-auditor',
     'simplifier',
-    'test-writer',
     'tester',
     'verifier',
   ]) {
@@ -529,38 +528,35 @@ test('lists roles without a model request and reports invalid or duplicate defin
   expect(create).not.toHaveBeenCalled();
 });
 
-test.each(['tester', 'test-writer'])(
-  'rejects shell access for %s',
-  async (name) => {
-    await writeRole(name, 'Write tests', { extra: 'tools: [read, bash]\n' });
-    const result = await harness().call({});
-    expect(JSON.stringify(result.content)).toContain(`${name} cannot use bash`);
-    expect(JSON.stringify(result.content)).not.toContain(`- ${name} (`);
+test('rejects shell access for tester', async () => {
+  await writeRole('tester', 'Write tests', { extra: 'tools: [read, bash]\n' });
+  const result = await harness().call({});
+  expect(JSON.stringify(result.content)).toContain('tester cannot use bash');
+  expect(JSON.stringify(result.content)).not.toContain('- tester (');
+});
+
+test.each(['custom', 'project'])(
+  'rejects shell requests in a %s test role before filtering tools',
+  async (source) => {
+    const rolesDir = join(root, 'custom');
+    await mkdir(rolesDir, { recursive: true });
+    await writeRole('tester', 'Own tester', {
+      location: source === 'custom' ? rolesDir : join(cwd, '.agents', 'agents'),
+      extra: 'tools: [read, bash]\n',
+    });
+    const { roles, diagnostics } = await discoverRoles(
+      profile,
+      cwd,
+      true,
+      (name) => name !== 'bash',
+      rolesDir,
+    );
+    expect(roles.get('tester')).toBeUndefined();
+    expect(diagnostics).toContainEqual(
+      expect.stringContaining('tester cannot use bash'),
+    );
   },
 );
-
-test('rejects shell requests in custom and trusted test roles before filtering tools', async () => {
-  const rolesDir = join(root, 'custom');
-  const extra = 'tools: [read, bash]\n';
-  await writeRole('tester', 'Custom tester', { location: rolesDir, extra });
-  await writeRole('test-writer', 'Project writer', {
-    location: join(cwd, '.agents', 'agents'),
-    extra,
-  });
-  const { roles, diagnostics } = await discoverRoles(
-    profile,
-    cwd,
-    true,
-    (name) => name !== 'bash',
-    rolesDir,
-  );
-  for (const name of ['tester', 'test-writer']) {
-    expect(roles.get(name)).toBeUndefined();
-    expect(diagnostics).toContainEqual(
-      expect.stringContaining(`${name} cannot use bash`),
-    );
-  }
-});
 
 test('keeps project roles disabled when files appear after implicit trust', async () => {
   await writeRole('scout', 'User scout');

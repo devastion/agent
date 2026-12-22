@@ -13,7 +13,7 @@ const writeTools = ['edit', 'write', 'bash'];
 const allowedTools = new Set([...readOnlyTools, ...writeTools]);
 
 export function isTestRole(name: string) {
-  return name === 'tester' || name === 'test-writer';
+  return name === 'tester';
 }
 
 export type Role = {
