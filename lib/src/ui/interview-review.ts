@@ -1,4 +1,5 @@
 import type { Keybinding } from '@earendil-works/pi-tui';
+import { displayGuard } from './display-guard.ts';
 import { cleanText, displayLabel } from './display-label.ts';
 import { frame, frameRows, innerWidth } from './frame.ts';
 import type {
@@ -21,19 +22,17 @@ export function reviewChoice(
   let selected = 0;
   let offset = 0;
   let bodyRows = 1;
-  let displayed:
-    | { selected: number; offset: number; rows: number; columns: number }
-    | undefined;
+  const guard = displayGuard<{ selected: number; offset: number }>(env);
   const choices = question.options.map(({ label }) => displayLabel(label));
 
   return {
     capturesViewportInput: true,
     invalidate() {
-      displayed = undefined;
+      guard.clear();
     },
     render(width) {
       const height = env.rows();
-      displayed = undefined;
+      guard.clear();
       if (width <= 0) {
         return [];
       }
@@ -61,12 +60,7 @@ export function reviewChoice(
       );
       bodyRows = available - menuRows - hints.length;
       offset = Math.max(0, Math.min(offset, lines.length - bodyRows));
-      displayed = {
-        selected,
-        offset,
-        rows: height,
-        columns: env.terminal().columns,
-      };
+      guard.show({ selected, offset });
       const body = [
         ...lines.slice(offset, offset + bodyRows),
         ...options
@@ -91,11 +85,7 @@ export function reviewChoice(
         done({ status: 'cancelled' });
         return;
       }
-      if (
-        !displayed ||
-        env.rows() !== displayed.rows ||
-        env.terminal().columns !== displayed.columns
-      ) {
+      if (!guard.current()) {
         env.redraw();
         return;
       }
@@ -111,8 +101,7 @@ export function reviewChoice(
         );
       } else if (
         matches('tui.select.confirm') &&
-        displayed.selected === selected &&
-        displayed.offset === offset
+        guard.shows({ selected, offset })
       ) {
         const option = original ? undefined : question.options[selected];
         if (option) {
@@ -129,7 +118,7 @@ export function reviewChoice(
           return;
         }
         original = !original;
-        displayed = undefined;
+        guard.clear();
         selected = 0;
         offset = 0;
       }

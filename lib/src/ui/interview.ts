@@ -1,5 +1,6 @@
 import { Input, matchesKey } from '@earendil-works/pi-tui';
 import type { Keybinding } from '@earendil-works/pi-tui';
+import { displayGuard } from './display-guard.ts';
 import { cleanText, displayLabel } from './display-label.ts';
 import { frame, frameRows, innerWidth } from './frame.ts';
 import { fit, wrapLines } from './layout.ts';
@@ -64,15 +65,11 @@ export function createInterview(
   let offset = 0;
   let totalRows = 0;
   let bodyRows = 1;
-  let displayed:
-    | {
-        selected: number;
-        offset: number;
-        visible: boolean;
-        rows: number;
-        columns: number;
-      }
-    | undefined;
+  const guard = displayGuard<{
+    selected: number;
+    offset: number;
+    visible: boolean;
+  }>(env);
   let reveal = false;
   let warning = '';
 
@@ -80,7 +77,7 @@ export function createInterview(
     index = next;
     selected = action;
     offset = 0;
-    displayed = undefined;
+    guard.clear();
     reveal = action !== 0;
     warning = '';
     input = undefined;
@@ -98,7 +95,7 @@ export function createInterview(
   }
 
   function startInput(value: string, submit: (value: string) => void) {
-    displayed = undefined;
+    guard.clear();
     input = new Input();
     input.focused = focused;
     input.setValue(value);
@@ -128,7 +125,7 @@ export function createInterview(
     if (page && input) {
       if (page.question.kind !== 'text') {
         input = undefined;
-        displayed = undefined;
+        guard.clear();
         reveal = true;
         warning = '';
         return;
@@ -206,7 +203,7 @@ export function createInterview(
               }
               page.custom = text;
               input = undefined;
-              displayed = undefined;
+              guard.clear();
               reveal = true;
               warning = '';
             } else if (text) {
@@ -275,11 +272,11 @@ export function createInterview(
       }
     },
     invalidate() {
-      displayed = undefined;
+      guard.clear();
       input?.invalidate();
     },
     render(width) {
-      displayed = undefined;
+      guard.clear();
       if (width <= 0) {
         return [];
       }
@@ -356,16 +353,14 @@ export function createInterview(
       }
       reveal = false;
       offset = Math.max(0, Math.min(offset, totalRows - bodyRows));
-      displayed = {
+      guard.show({
         selected,
         offset,
         visible:
           selectedRow !== undefined &&
           selectedRow >= offset &&
           selectedRow < offset + bodyRows,
-        rows: height,
-        columns: env.terminal().columns,
-      };
+      });
       const body = [
         ...lines.slice(offset, offset + bodyRows),
         ...entry,
@@ -386,12 +381,7 @@ export function createInterview(
         done({ status: 'cancelled' });
         return;
       }
-      const height = env.rows();
-      if (
-        !displayed ||
-        height !== displayed.rows ||
-        env.terminal().columns !== displayed.columns
-      ) {
+      if (!guard.current()) {
         env.redraw();
         return;
       }
@@ -440,14 +430,10 @@ export function createInterview(
             selected < page.question.options.length &&
             matchesKey(data, 'space'))
         ) {
-          if (
-            !displayed.visible ||
-            displayed.selected !== selected ||
-            displayed.offset !== offset
-          ) {
-            reveal = true;
-          } else {
+          if (guard.shows({ selected, offset, visible: true })) {
             entries[selected]?.run();
+          } else {
+            reveal = true;
           }
         }
       }

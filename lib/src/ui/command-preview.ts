@@ -1,4 +1,5 @@
 import { matchesKey } from '@earendil-works/pi-tui';
+import { displayGuard } from './display-guard.ts';
 import { frame, frameRows, innerWidth } from './frame.ts';
 import { fit, hardWrap } from './layout.ts';
 import { overlay, overlaySizes } from './overlay.ts';
@@ -39,13 +40,11 @@ export function confirmCommandPreview(
       let columns = 0;
       let pageSize = 0;
       let page = 0;
-      let displayed:
-        | { page: number; last: boolean; columns: number }
-        | undefined;
+      const guard = displayGuard<{ page: number; last: boolean }>(env);
       return {
         capturesViewportInput: true,
         invalidate() {
-          displayed = undefined;
+          guard.clear();
         },
         render(width) {
           const room = env.rows() - frameRows;
@@ -55,14 +54,14 @@ export function confirmCommandPreview(
             page = 0;
           }
           if (width < 30 || room < 1) {
-            displayed = undefined;
+            guard.clear();
             return width > 0 ? [fit('Resize to review', width)] : [];
           }
           const lines = preview
             .split('\n')
             .flatMap((line) => hardWrap(line, innerWidth(width)));
           const last = page === Math.ceil(lines.length / pageSize) - 1;
-          displayed = { page, last, columns: env.terminal().columns };
+          guard.show({ page, last });
           const action = last ? 'approve' : 'next';
           const key = last ? approve : (next ?? fallbackNext);
           return frame(
@@ -80,21 +79,17 @@ export function confirmCommandPreview(
         handleInput(data) {
           if (declines(data)) {
             done(false);
-          } else if (
-            displayed?.page === page &&
-            displayed.columns === env.terminal().columns &&
-            pageSize === env.rows() - frameRows
-          ) {
-            if (displayed.last && data === approve) {
+          } else if (guard.shows({ page, last: true })) {
+            if (data === approve) {
               done(true);
-            } else if (
-              !displayed.last &&
-              (env.keys.matches(data, 'tui.select.confirm') ||
-                data === fallbackNext)
-            ) {
-              page++;
-              env.redraw();
             }
+          } else if (
+            guard.shows({ page, last: false }) &&
+            (env.keys.matches(data, 'tui.select.confirm') ||
+              data === fallbackNext)
+          ) {
+            page++;
+            env.redraw();
           }
         },
       };

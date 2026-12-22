@@ -1,5 +1,6 @@
 import type { KeyId } from '@earendil-works/pi-tui';
 import { Input, matchesKey } from '@earendil-works/pi-tui';
+import { displayGuard } from './display-guard.ts';
 import { cleanText, displayLabel } from './display-label.ts';
 import { frame, innerWidth } from './frame.ts';
 import {
@@ -80,20 +81,16 @@ export function openSkillBrowser(
       let focused = false;
       let disposed = false;
       let pageSize = 1;
-      let displayed:
-        | {
-            page: SkillBrowserPage;
-            action: number;
-            columns: number;
-            rows: number;
-            scroll: number;
-          }
-        | undefined;
+      const guard = displayGuard<{
+        page: SkillBrowserPage;
+        action: number;
+        scroll: number;
+      }>(env);
       const active = () => stack.at(-1);
       const remove = () => stack.pop()?.page.close?.();
       const browser: SkillBrowser = {
         push(page) {
-          displayed = undefined;
+          guard.clear();
           const input = page.input
             ? new Input({
                 placeholder: page.input.placeholder,
@@ -120,7 +117,7 @@ export function openSkillBrowser(
           browser.push(page);
         },
         back() {
-          displayed = undefined;
+          guard.clear();
           if (stack.length > 1) {
             remove();
             env.redraw();
@@ -140,7 +137,7 @@ export function openSkillBrowser(
       browser.push(start(browser));
 
       function render(width: number) {
-        displayed = undefined;
+        guard.clear();
         const current = active();
         if (!current) {
           return [];
@@ -297,13 +294,7 @@ export function openSkillBrowser(
         if (actions[action]?.requiresReview && (room < 24 || available < 2)) {
           return [fit('Resize to review', width)];
         }
-        displayed = {
-          page,
-          action,
-          columns: env.terminal().columns,
-          rows,
-          scroll: current.scroll,
-        };
+        guard.show({ page, action, scroll: current.scroll });
         const content = [...fixed, ...body, ...actionLines].slice(0, available);
         if (rows < 3) {
           const condensed = input
@@ -335,7 +326,7 @@ export function openSkillBrowser(
         },
         render,
         invalidate() {
-          displayed = undefined;
+          guard.clear();
           active()?.input?.invalidate();
         },
         dispose() {
@@ -417,11 +408,11 @@ export function openSkillBrowser(
               const action = page.actions?.[current.action];
               if (
                 !action?.requiresReview ||
-                (displayed?.page === page &&
-                  displayed.action === current.action &&
-                  displayed.rows === env.rows() &&
-                  displayed.columns === env.terminal().columns &&
-                  displayed.scroll === current.scroll)
+                guard.shows({
+                  page,
+                  action: current.action,
+                  scroll: current.scroll,
+                })
               ) {
                 action?.run();
               }
