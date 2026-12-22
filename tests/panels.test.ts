@@ -500,13 +500,6 @@ test('verify runs only approved selections and records masked failures', async (
     expect.any(Number),
   );
   expect(finish).toHaveBeenCalledExactlyOnceWith('error');
-  expect(app.appendEntry).toHaveBeenCalledWith(
-    'agent.verify',
-    expect.objectContaining({
-      code: 1,
-      failure: expect.stringContaining('[REDACTED:'),
-    }),
-  );
   app.close();
   await done;
   expect(app.release).toHaveBeenCalledOnce();

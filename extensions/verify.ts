@@ -181,7 +181,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
               }
               const durationMs = Math.round(performance.now() - started);
               finish?.(result.code === 0 ? 'success' : 'error');
-              const summary = {
+              results.push({
                 command,
                 code: result.code,
                 durationMs,
@@ -189,9 +189,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
                   result.code === 0
                     ? ''
                     : mask(cleanText(result.output)).slice(-3000),
-              };
-              results.push(summary);
-              pi.appendEntry('agent.verify', summary);
+              });
             }
           } finally {
             off();
