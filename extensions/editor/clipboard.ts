@@ -1,5 +1,6 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 
+import { copyToClipboard } from '@earendil-works/pi-coding-agent';
 import { getNativeClipboard } from '@earendil-works/pi-tui';
 
 import { cleanText } from '@devastion/lib/ui';
@@ -17,17 +18,15 @@ export function plainText(value: string) {
   return sourceText(value).replaceAll('\t', '    ');
 }
 
-function command(write: boolean): [string, Array<string>] | undefined {
+function readerCommand(): [string, Array<string>] | undefined {
   if (process.platform === 'darwin') {
-    return [write ? 'pbcopy' : 'pbpaste', []];
+    return ['pbpaste', []];
   }
   if (process.env['WAYLAND_DISPLAY']) {
-    return write
-      ? ['wl-copy', ['-t', 'text/plain']]
-      : ['wl-paste', ['--no-newline', '--type', 'text']];
+    return ['wl-paste', ['--no-newline', '--type', 'text']];
   }
   if (process.env['DISPLAY']) {
-    return ['xclip', ['-selection', 'clipboard', write ? '-in' : '-out']];
+    return ['xclip', ['-selection', 'clipboard', '-out']];
   }
   return undefined;
 }
@@ -51,30 +50,6 @@ function readCommand(
     );
     child.stdin?.on('error', reject);
     child.stdin?.end();
-  });
-}
-
-function writeCommand(
-  [program, args]: [string, Array<string>],
-  signal: AbortSignal,
-  input: string,
-) {
-  return new Promise<void>((resolve, reject) => {
-    const child = spawn(program, args, {
-      signal,
-      killSignal: 'SIGKILL',
-      stdio: ['pipe', 'ignore', 'ignore'],
-    });
-    child.once('error', reject);
-    child.once('exit', (code) => {
-      if (code === 0) {
-        resolve();
-      } else {
-        reject(new Error(unavailable));
-      }
-    });
-    child.stdin.on('error', reject);
-    child.stdin.end(input);
   });
 }
 
@@ -108,7 +83,7 @@ export function clipboard(
       try {
         const signal = deadline();
         signal.throwIfAborted();
-        const local = command(false);
+        const local = readerCommand();
         const readNative = async () => {
           signal.throwIfAborted();
           return getNativeClipboard()?.getText();
@@ -152,16 +127,7 @@ export function clipboard(
         if (Buffer.byteLength(value) > limit) {
           throw new Error(unavailable);
         }
-        const local = command(true);
-        if (local) {
-          await bounded(writeCommand(local, signal, value), signal);
-        } else {
-          const native = getNativeClipboard();
-          if (!native?.setText) {
-            throw new Error(unavailable);
-          }
-          await bounded(native.setText(value), signal);
-        }
+        await bounded(copyToClipboard(value), signal);
         return true;
       } catch {
         warn();

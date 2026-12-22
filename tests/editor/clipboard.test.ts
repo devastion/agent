@@ -1,57 +1,37 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { copyToClipboard } from '@earendil-works/pi-coding-agent';
 import { getNativeClipboard } from '@earendil-works/pi-tui';
 import { expect, test, vi } from 'vite-plus/test';
 import { clipboard } from '../../extensions/editor/clipboard.ts';
 
 vi.mock(import('@earendil-works/pi-tui'), { spy: true });
+vi.mock(import('@earendil-works/pi-coding-agent'), async (original) => ({
+  ...(await original()),
+  copyToClipboard: vi.fn(),
+}));
 
-test.skipIf(process.platform === 'win32')(
-  'a clipboard writer can leave an owner running and still finish the write',
-  async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'agent-clipboard-test-'));
-    const output = join(directory, 'content');
-    const pidfile = join(directory, 'owner');
-    let owner: number | undefined;
-    try {
-      vi.stubEnv('PATH', directory);
-      vi.stubEnv('WAYLAND_DISPLAY', 'test-wayland');
-      vi.stubEnv('AGENT_TEST_CLIPBOARD_CONTENT', output);
-      vi.stubEnv('AGENT_TEST_CLIPBOARD_OWNER', pidfile);
-      const command = process.platform === 'darwin' ? 'pbcopy' : 'wl-copy';
-      await writeFile(
-        join(directory, command),
-        `#!${process.execPath}
-const { spawn } = require('node:child_process');
-const { readFileSync, writeFileSync } = require('node:fs');
-writeFileSync(process.env.AGENT_TEST_CLIPBOARD_CONTENT, readFileSync(0));
-const owner = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], {
-  stdio: ['ignore', 1, 2],
-});
-writeFileSync(process.env.AGENT_TEST_CLIPBOARD_OWNER, String(owner.pid));
-owner.unref();
-`,
-        { mode: 0o700 },
-      );
-      const notify = vi.fn();
-      const result = await clipboard(notify).write({
-        shape: 'char',
-        parts: ['copied text'],
-      });
-      owner = Number(await readFile(pidfile, 'utf8'));
-      expect(Number.isSafeInteger(owner) && owner > 0).toBe(true);
-      process.kill(owner, 0);
-      expect(result).toBe(true);
-      expect(notify).not.toHaveBeenCalled();
-      expect(await readFile(output, 'utf8')).toBe('copied text');
-    } finally {
-      if (owner && Number.isSafeInteger(owner) && owner > 0) {
-        process.kill(owner, 'SIGTERM');
+const mask = (text: string) => text.replaceAll('hidden', '[masked]');
+
+test.for([{ fails: false }, { fails: true }])(
+  "writes masked text through pi's clipboard (fails=$fails)",
+  async ({ fails }) => {
+    // Never let the real function run: it would replace the user's clipboard.
+    const copy = vi.mocked(copyToClipboard).mockImplementation(async () => {
+      if (fails) {
+        throw new Error('Clipboard unavailable');
       }
-      vi.unstubAllEnvs();
-      await rm(directory, { recursive: true, force: true });
-    }
+    });
+    const notify = vi.fn();
+    const result = await clipboard(notify, mask).write({
+      shape: 'line',
+      parts: ['copied', 'hidden'],
+    });
+    expect(copy).toHaveBeenCalledExactlyOnceWith('copied\n[masked]\n');
+    expect(result).toBe(!fails);
+    expect(notify).toHaveBeenCalledTimes(fails ? 1 : 0);
+    copy.mockReset();
   },
 );
 
