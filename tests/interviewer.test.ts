@@ -39,6 +39,7 @@ function harness({
   signal?: AbortSignal;
 } = {}) {
   let tool: ToolDefinition | undefined;
+  let start: (() => void) | undefined;
   let shutdown: (() => void) | undefined;
   let component: OverlayView | undefined;
   const tui = createTui(rows);
@@ -74,14 +75,19 @@ function harness({
       expect(tool).toBeUndefined();
       tool = definition;
     },
-    on(name: string, handler: () => void) {
+    on(name: string, handler: (event: object, context: object) => void) {
+      if (name === 'session_start') {
+        start = () => handler({}, { mode, hasUI });
+      }
       if (name === 'session_shutdown') {
-        shutdown = handler;
+        shutdown = () => handler({}, {});
       }
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only the registration hooks used by the interviewer are needed.
   interviewer(api as ExtensionAPI);
+  expect(tool).toBeUndefined();
+  start?.();
   if (!tool || !shutdown) {
     throw new Error(
       'The interviewer extension did not register a tool and shutdown handler.',
@@ -429,13 +435,11 @@ test.each([
 });
 
 test.each(['rpc', 'print', 'json', 'tui'] as const)(
-  'reports unavailable without a terminal dialog in %s mode',
-  async (mode) => {
-    const app = harness({ mode, hasUI: mode === 'rpc' });
-    await expect(app.call({ questions: [text] })).resolves.toMatchObject({
-      details: { status: 'unavailable' },
-    });
-    expect(app.open).not.toHaveBeenCalled();
+  'does not offer ask_user without a terminal dialog in %s mode',
+  (mode) => {
+    expect(() => harness({ mode, hasUI: mode === 'rpc' })).toThrow(
+      'did not register a tool',
+    );
   },
 );
 

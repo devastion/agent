@@ -44,7 +44,7 @@ Read the relevant code, tests, and documentation before asking the user. Ask whe
 
 Use `text` for free text, `single` for one choice, and `multiple` for one or more choices. Give each question a unique ID and a clear prompt. Give each choice an ID and label. Use `optional` for questions the user can skip and `allowCustom` when an answer outside the choices is valid. Use `recommendedOptionId` to suggest a choice. Only a submitted answer records the user's selection.
 
-If `ask_user` returns `cancelled` or `unavailable` and you still need an answer, ask in chat. Wait for explicit approval before taking any action that requires it.
+If `ask_user` returns `cancelled` or is not available and you still need an answer, ask in chat. Wait for explicit approval before taking any action that requires it.
 
 ## Subagents
 

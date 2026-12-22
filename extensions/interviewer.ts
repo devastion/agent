@@ -75,41 +75,39 @@ export default function interviewer(pi: ExtensionAPI) {
   const shutdown = new AbortController();
   pi.on('session_shutdown', () => shutdown.abort());
 
-  pi.registerTool({
-    name: 'ask_user',
-    label: 'Ask user',
-    description:
-      'Ask the user one or more questions in the interactive terminal. Use kind "text" for free text, "single" for one choice, or "multiple" for one or more choices. Each question needs a unique ID and a prompt. Give each choice option an ID and label. Set optional to let the user skip a question, allowCustom to accept an answer outside the choices, and recommendedOptionId to mark a suggested option.',
-    parameters,
-    executionMode: 'sequential',
-    async execute(_id, args, callSignal, _update, context) {
-      validate(args);
-      if (context.mode !== 'tui' || !context.hasUI) {
-        recordAction(context, 'interview', 'unavailable');
-        const details = { status: 'unavailable' } as const;
+  // Without the terminal UI the model could only waste a turn on this tool.
+  pi.on('session_start', (_event, { mode, hasUI }) => {
+    if (mode !== 'tui' || !hasUI) {
+      return;
+    }
+    pi.registerTool({
+      name: 'ask_user',
+      label: 'Ask user',
+      description:
+        'Ask the user one or more questions in the interactive terminal. Use kind "text" for free text, "single" for one choice, or "multiple" for one or more choices. Each question needs a unique ID and a prompt. Give each choice option an ID and label. Set optional to let the user skip a question, allowCustom to accept an answer outside the choices, and recommendedOptionId to mark a suggested option.',
+      parameters,
+      executionMode: 'sequential',
+      async execute(_id, args, callSignal, _update, context) {
+        validate(args);
+        const signal = AbortSignal.any([
+          shutdown.signal,
+          ...[callSignal, context.signal].filter(
+            (source) => source !== undefined,
+          ),
+        ]);
+        const details = await askUser(context, args.questions, signal);
+        recordAction(context, 'interview', details.status);
+        if (
+          details.status === 'submitted' &&
+          details.answers.some((answer) => answer.kind === 'skipped')
+        ) {
+          recordAction(context, 'interview', 'skipped');
+        }
         return {
           content: [{ type: 'text', text: JSON.stringify(details) }],
           details,
         };
-      }
-      const signal = AbortSignal.any([
-        shutdown.signal,
-        ...[callSignal, context.signal].filter(
-          (source) => source !== undefined,
-        ),
-      ]);
-      const details = await askUser(context, args.questions, signal);
-      recordAction(context, 'interview', details.status);
-      if (
-        details.status === 'submitted' &&
-        details.answers.some((answer) => answer.kind === 'skipped')
-      ) {
-        recordAction(context, 'interview', 'skipped');
-      }
-      return {
-        content: [{ type: 'text', text: JSON.stringify(details) }],
-        details,
-      };
-    },
+      },
+    });
   });
 }

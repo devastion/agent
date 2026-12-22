@@ -318,7 +318,7 @@ The installer copies approved skills into `.agents/skills` in the current projec
 
 ### Interviewer
 
-Ask the agent to use `ask_user` to collect answers in the interactive terminal. Use the arrow keys to move through choices. Press `Shift+Tab` to go back, or press `Alt+S` to skip an optional question. On the review screen, select an answer to edit it or select `Submit answers` to send the batch. Press `Esc` to cancel the batch.
+Ask the agent to use `ask_user` to collect answers in the interactive terminal. Other modes, such as print and RPC, do not offer the tool to the model. Use the arrow keys to move through choices. Press `Shift+Tab` to go back, or press `Alt+S` to skip an optional question. On the review screen, select an answer to edit it or select `Submit answers` to send the batch. Press `Esc` to cancel the batch.
 
 ### Memory
 
