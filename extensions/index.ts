@@ -50,6 +50,7 @@ const extensionConfig = Type.Object({
       neovimExecutable: optionalPath,
     }),
   ),
+  followup: optionalToggle,
   header: optionalToggle,
   interviewer: optionalToggle,
   memory: Type.Optional(
@@ -205,7 +206,9 @@ export function bundledExtensions(
       ),
     );
   }
-  extensions.push(followup);
+  if (config.followup?.enable !== false) {
+    extensions.push(followup);
+  }
   if (config.telemetry?.enable !== false) {
     extensions.push(telemetry);
   }

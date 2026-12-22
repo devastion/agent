@@ -28,6 +28,7 @@ let
     "allow"
   ];
   strings = types.listOf types.str;
+  absolutePath = types.strMatching "/.*";
 
   policy = pkgs.writeText "agent-sandbox-policy.json" (
     builtins.toJSON (builtins.removeAttrs sandbox [ "enable" ])
@@ -128,13 +129,13 @@ in
       };
 
       extraReadPaths = mkOption {
-        type = strings;
+        type = types.listOf absolutePath;
         default = [ ];
         description = "Additional absolute paths that the sandbox can read.";
       };
 
       deniedPaths = mkOption {
-        type = strings;
+        type = types.listOf absolutePath;
         default = [ ];
         description = "Additional absolute paths that the sandbox cannot read or write.";
       };
@@ -158,7 +159,7 @@ in
       };
 
       redactionFile = mkOption {
-        type = types.nullOr types.str;
+        type = types.nullOr absolutePath;
         default = null;
         description = "Absolute runtime path to a private JSON file with an array of secret strings.";
       };

@@ -21,6 +21,7 @@ test.each([
   'doctor',
   'prompts',
   'editor',
+  'followup',
   'header',
   'interviewer',
   'memory',

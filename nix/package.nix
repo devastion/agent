@@ -28,6 +28,7 @@ let
       neovimExecutable =
         if cfg.editor.neovimPackage == null then null else lib.getExe' cfg.editor.neovimPackage "nvim";
     };
+    followup.enable = cfg.followup.enable;
     header.enable = cfg.header.enable;
     interviewer.enable = cfg.interviewer.enable;
     inherit (cfg)

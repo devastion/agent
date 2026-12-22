@@ -130,6 +130,7 @@ The following options also work in Home Manager under `programs.agent.extensions
 | `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. |
 | `prompts.enable`         | `true`  | Load bundled prompt templates.                              |
 | `doctor.enable`          | `true`  | Enable interactive diagnostics.                             |
+| `followup.enable`        | `true`  | Enable the `/followup` command.                             |
 
 OTLP timeouts default to 2,000 ms and are capped at 5,000 ms. Nix accepts 1–5,000 ms.
 
@@ -165,7 +166,8 @@ secrets. `/doctor` shows which mode is active.
 
 The example paths are optional. If you set `redactionFile`, create a private
 JSON file that contains an array of strings to mask. Use absolute paths for
-`redactionFile`, `extraReadPaths`, and `deniedPaths`. The Nix store contains
+`redactionFile`, `extraReadPaths`, and `deniedPaths`. The build rejects
+relative paths. The Nix store contains
 the policy, variable names, and the path to the redaction file. Agent reads
 the secret values at startup.
 

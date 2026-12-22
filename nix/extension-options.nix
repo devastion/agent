@@ -57,6 +57,7 @@ in
     neovimPackage = optional types.package "Package that provides bin/nvim. The editor uses nvim from PATH by default.";
   };
 
+  followup.enable = enabled "Whether to register the /followup command.";
   header.enable = enabled "Whether to show the custom startup header.";
   interviewer.enable = enabled "Whether to register the ask_user tool for interactive terminal sessions.";
   memory = {
