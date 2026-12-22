@@ -29,8 +29,9 @@ test('keeps a recovered model error on the failed call and records each response
       recordLatency,
       recordRetry,
       recordAction,
+      recordApproval: vi.fn(),
     },
-    'main',
+    { agent: 'main', isTool: () => true },
   );
   const message: Message = {
     role: 'assistant',
@@ -78,6 +79,7 @@ test('keeps a recovered model error on the failed call and records each response
   );
   session.observe({ type: 'message_end', message });
   session.observe({ type: 'message_end', message });
+  session.restart();
   session.start();
   session.observe({ type: 'turn_start' });
   session.observe({
@@ -101,12 +103,12 @@ test('keeps a recovered model error on the failed call and records each response
   );
   expect(recordUsage).toHaveBeenLastCalledWith(
     'main',
-    'unknown',
     'compaction',
+    { provider: 'fixture', model: 'test' },
     message.usage,
   );
-  expect(recordAction).toHaveBeenCalledWith('compaction', 'success');
-  const child = session.child('memory');
+  expect(recordAction).not.toHaveBeenCalled();
+  const child = session.child({ kind: 'memory', tools: [] });
   child?.observe({ type: 'turn_start' });
   child?.observe({
     type: 'message_end',
@@ -115,8 +117,8 @@ test('keeps a recovered model error on the failed call and records each response
   child?.finish();
   expect(recordUsage).toHaveBeenLastCalledWith(
     'memory',
-    'fixture',
-    'test',
+    'message',
+    { provider: 'fixture', model: 'test' },
     message.usage,
   );
   expect(start.mock.results.at(-1)?.value?.finish).toHaveBeenCalledWith(
@@ -141,11 +143,12 @@ test('waits for cancelled child telemetry before session shutdown completes', as
       recordLatency: vi.fn(),
       recordRetry: vi.fn(),
       recordAction: vi.fn(),
+      recordApproval: vi.fn(),
     },
-    'main',
+    { agent: 'main', isTool: () => true },
   );
   session.start();
-  const child = session.child('memory');
+  const child = session.child({ kind: 'memory', tools: [] });
   let settled = false;
   const shutdown = session.shutdown().then(() => {
     settled = true;
@@ -186,8 +189,9 @@ test('attributes routed responses and tool-result usage without exporting tool n
       recordLatency: vi.fn(),
       recordRetry: vi.fn(),
       recordAction: vi.fn(),
+      recordApproval: vi.fn(),
     },
-    'main',
+    { agent: 'main', isTool: () => true },
   );
   session.start();
   session.observe({ type: 'turn_start' });
@@ -228,9 +232,19 @@ test('attributes routed responses and tool-result usage without exporting tool n
   });
 
   expect(recordUsage.mock.calls).toEqual([
-    ['main', 'fixture', 'served', tokens],
-    ['main', 'unknown', 'tool_result', tokens],
-    ['main', 'unknown', 'branch_summary', tokens],
+    [
+      'main',
+      'message',
+      { provider: 'fixture', model: 'requested', responseModel: 'served' },
+      tokens,
+    ],
+    ['main', 'tool', { provider: 'fixture', model: 'requested' }, tokens],
+    [
+      'main',
+      'branch_summary',
+      { provider: 'fixture', model: 'requested' },
+      tokens,
+    ],
   ]);
   expect(start).toHaveBeenLastCalledWith(
     {
@@ -238,6 +252,7 @@ test('attributes routed responses and tool-result usage without exporting tool n
       agent: 'main',
       provider: 'fixture',
       model: 'requested',
+      responseModel: 'served',
     },
     expect.anything(),
     expect.any(Number),

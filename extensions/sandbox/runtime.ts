@@ -4,13 +4,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { exactRedactor, isPathWithin, isRecord } from '@devastion/lib';
+import type { ApprovalSubject } from '@devastion/telemetry';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
-import { recordAction } from '../telemetry/index.ts';
-import { isDestructive, requireApproval } from './approvals.ts';
+import { recordApproval } from '../telemetry/index.ts';
+import { deniedBy, isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
 import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
@@ -214,11 +215,14 @@ export async function createSandbox(
   let approvalQueue = Promise.resolve();
   function approve(
     approver: Approval,
-    decision: typeof policy.network,
-    title: string,
+    subject: ApprovalSubject,
     description: string,
     signal?: AbortSignal,
   ) {
+    const decision =
+      subject === 'network' ? policy.network : policy.destructiveCommands;
+    const title =
+      subject === 'network' ? 'Network access' : 'Destructive operation';
     const prompt = () =>
       requireApproval(
         decision,
@@ -227,12 +231,13 @@ export async function createSandbox(
         redactor.mask(description),
         signal,
       ).then(
-        () => recordAction(approver, 'approval', 'approved'),
+        (decider) => recordApproval(approver, subject, 'approved', decider),
         (error: unknown) => {
-          recordAction(
+          recordApproval(
             approver,
-            'approval',
+            subject,
             signal?.aborted ? 'cancelled' : 'denied',
+            deniedBy(error),
           );
           throw error;
         },
@@ -251,22 +256,10 @@ export async function createSandbox(
         try {
           const directory = workingDirectory(cwd);
           if (isDestructive(command)) {
-            await approve(
-              approver,
-              policy.destructiveCommands,
-              'Destructive operation',
-              command,
-              signal,
-            );
+            await approve(approver, 'command', command, signal);
           }
           if (network) {
-            await approve(
-              approver,
-              policy.network,
-              'Network access',
-              command,
-              signal,
-            );
+            await approve(approver, 'network', command, signal);
           }
           const cleaned = redactor.stream((text) => onData(Buffer.from(text)));
           const normalize = (text: string) =>
@@ -410,8 +403,7 @@ export async function createSandbox(
           }
           await approve(
             approver,
-            policy.destructiveCommands,
-            'Destructive operation',
+            'restore',
             'Restore ' + args['original']['path'],
             signal,
           );
@@ -433,8 +425,7 @@ export async function createSandbox(
           const path = isRecord(args) ? args['path'] : undefined;
           await approve(
             approver,
-            policy.destructiveCommands,
-            'Destructive operation',
+            'overwrite',
             `Overwrite ${String(path)}`,
             signal,
           );

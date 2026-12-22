@@ -1,4 +1,4 @@
-import { exportOptions } from '@devastion/telemetry';
+import { exportStatus } from '@devastion/telemetry';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -66,25 +66,9 @@ export default function doctor(
             ? databaseHealth(memoryDatabasePath(database))
             : 'disabled'),
       ];
-      const env = process.env;
       for (const signal of ['TRACES', 'METRICS'] as const) {
-        const prefix = 'OTEL_EXPORTER_OTLP_';
-        const endpoint =
-          env[prefix + signal + '_ENDPOINT'] || env[prefix + 'ENDPOINT'];
-        const off =
-          !enabled.includes('telemetry') ||
-          env['OTEL_SDK_DISABLED']?.toLowerCase() === 'true';
-        const valid = exportOptions(signal);
         lines.push(
-          signal +
-            '  ' +
-            (off
-              ? 'disabled'
-              : !endpoint
-                ? 'no endpoint'
-                : valid
-                  ? 'configured'
-                  : 'invalid configuration'),
+          `${signal}  ${enabled.includes('telemetry') ? exportStatus(signal) : 'disabled'}`,
         );
       }
       lines.push('', 'Executables');

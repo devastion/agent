@@ -1,6 +1,11 @@
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-import { resourceFromAttributes } from '@opentelemetry/resources';
+import {
+  detectResources,
+  envDetector,
+  resourceFromAttributes,
+  serviceInstanceIdDetector,
+} from '@opentelemetry/resources';
 import {
   MeterProvider,
   PeriodicExportingMetricReader,
@@ -12,9 +17,14 @@ export type {
   Action,
   ActionResult,
   AgentKind,
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
   Operation,
   Outcome,
   Recorder,
+  UsageSource,
+  UsedModel,
 } from './recorder.ts';
 
 export function exportOptions(signal: 'METRICS' | 'TRACES') {
@@ -45,8 +55,25 @@ export function exportOptions(signal: 'METRICS' | 'TRACES') {
   };
 }
 
+const sdkDisabled = () =>
+  process.env['OTEL_SDK_DISABLED']?.toLowerCase() === 'true';
+
+/** Describes the export configuration of a signal without contacting the endpoint. */
+export function exportStatus(signal: 'METRICS' | 'TRACES') {
+  if (sdkDisabled()) {
+    return 'disabled';
+  }
+  if (exportOptions(signal)) {
+    return 'configured';
+  }
+  return process.env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`] ||
+    process.env['OTEL_EXPORTER_OTLP_ENDPOINT']
+    ? 'invalid configuration'
+    : 'no endpoint';
+}
+
 export function openTelemetry() {
-  if (process.env['OTEL_SDK_DISABLED']?.toLowerCase() === 'true') {
+  if (sdkDisabled()) {
     return undefined;
   }
   const traceOptions = exportOptions('TRACES');
@@ -56,9 +83,10 @@ export function openTelemetry() {
   }
 
   try {
-    const resource = resourceFromAttributes({
-      'service.name': process.env['OTEL_SERVICE_NAME'] || 'agent',
-    });
+    // Collectors tell concurrent agents apart by instance ID. Later sources win.
+    const resource = resourceFromAttributes({ 'service.name': 'agent' }).merge(
+      detectResources({ detectors: [serviceInstanceIdDetector, envDetector] }),
+    );
     const tracer = new TracerProvider({
       resource,
       spanProcessors: traceOptions

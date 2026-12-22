@@ -96,13 +96,14 @@ export default function interviewer(pi: ExtensionAPI) {
           ),
         ]);
         const details = await askUser(context, args.questions, signal);
-        recordAction(context, 'interview', details.status);
-        if (
+        recordAction(
+          context,
+          'interview',
           details.status === 'submitted' &&
-          details.answers.some((answer) => answer.kind === 'skipped')
-        ) {
-          recordAction(context, 'interview', 'skipped');
-        }
+            details.answers.some((answer) => answer.kind === 'skipped')
+            ? 'partial'
+            : details.status,
+        );
         return {
           content: [{ type: 'text', text: JSON.stringify(details) }],
           details,

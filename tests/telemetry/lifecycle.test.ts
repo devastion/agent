@@ -8,7 +8,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { expect, test, vi } from 'vite-plus/test';
 import telemetry, {
-  recordAction,
+  recordApproval,
   startChildTelemetry,
   startVerification,
 } from '../../extensions/telemetry/index.ts';
@@ -40,9 +40,17 @@ function fixture() {
   const recordLatency = vi.fn();
   const recordUsage = vi.fn();
   const recordRetry = vi.fn();
+  const recordApproval = vi.fn();
   const close = vi.fn(async () => {});
   vi.mocked(openTelemetry).mockReturnValue({
-    recorder: { start, recordAction, recordUsage, recordLatency, recordRetry },
+    recorder: {
+      start,
+      recordAction,
+      recordApproval,
+      recordUsage,
+      recordLatency,
+      recordRetry,
+    },
     close,
   });
   const sessionManager = SessionManager.inMemory();
@@ -71,6 +79,7 @@ function fixture() {
     >
   >();
   const api: object = {
+    getAllTools: () => [{ name: 'read' }, { name: 'subagent' }],
     on(
       type: string,
       callback: (
@@ -108,6 +117,7 @@ function fixture() {
     recordUsage,
     recordLatency,
     recordRetry,
+    recordApproval,
     close,
     commands,
     context,
@@ -136,12 +146,12 @@ test('closes open spans, flushes once and detaches the old session on shutdown',
     result.type === 'return' ? result.value : undefined,
   );
   expect(app.start.mock.calls[2]?.[1]).toBe(tool);
-  const child = startChildTelemetry(
-    app.context,
-    'subagent',
-    'first',
-    performance.now(),
-  );
+  const child = startChildTelemetry(app.context, {
+    kind: 'subagent',
+    tools: [],
+    toolCallId: 'first',
+    queuedAt: performance.now(),
+  });
   expect(app.start.mock.calls[3]?.[1]).toBe(tool);
   expect(app.recordLatency).toHaveBeenCalledWith(
     'queue',
@@ -165,7 +175,6 @@ test('closes open spans, flushes once and detaches the old session on shutdown',
   });
   child?.finish('cancelled');
   expect(app.recordRetry).toHaveBeenCalledWith('subagent');
-  expect(app.recordAction).toHaveBeenCalledWith('compaction', 'cancelled');
   await app.emit('tool_execution_end', {
     toolName: 'read',
     toolCallId: 'nested',
@@ -174,8 +183,12 @@ test('closes open spans, flushes once and detaches the old session on shutdown',
   });
   expect(nested?.finish).toHaveBeenCalledExactlyOnceWith('success', 35);
   await app.emit('session_before_compact');
-  recordAction(app.context, 'approval', 'denied');
-  expect(app.recordAction).toHaveBeenCalledWith('approval', 'denied');
+  recordApproval(app.context, 'network', 'denied', 'policy');
+  expect(app.recordApproval).toHaveBeenCalledWith(
+    'network',
+    'denied',
+    'policy',
+  );
   const startedAt = performance.now();
   const finishCheck = startVerification(app.context, startedAt);
   expect(app.start).toHaveBeenLastCalledWith(
@@ -195,7 +208,9 @@ test('closes open spans, flushes once and detaches the old session on shutdown',
   expect(tool?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
   expect(run?.finish).toHaveBeenCalledExactlyOnceWith('cancelled');
   expect(app.close).toHaveBeenCalledOnce();
-  expect(startChildTelemetry(app.context, 'memory')).toBeUndefined();
+  expect(
+    startChildTelemetry(app.context, { kind: 'memory', tools: [] }),
+  ).toBeUndefined();
 });
 
 test('records compaction, recovered requests and fallback tool durations and renders local usage', async () => {
@@ -220,11 +235,10 @@ test('records compaction, recovered requests and fallback tool durations and ren
   await app.emit('session_compact', { compactionEntry: { usage: tokens } });
   await app.emit('session_before_compact');
   await app.emit('session_compact_failed', { aborted: false });
-  expect(app.recordAction).toHaveBeenCalledWith('compaction', 'error');
   expect(app.recordUsage).toHaveBeenCalledWith(
     'main',
-    'unknown',
     'compaction',
+    { provider: 'fixture', model: 'test' },
     tokens,
   );
   await app.emit('tool_execution_end', {
@@ -344,8 +358,8 @@ test('records nested tool usage from child sessions exactly once', async () => {
   });
   expect(app.recordUsage).toHaveBeenCalledExactlyOnceWith(
     'subagent',
-    'unknown',
-    'tool_result',
+    'tool',
+    undefined,
     tokens,
   );
   expect(JSON.stringify(app.recordUsage.mock.calls)).not.toContain('private');

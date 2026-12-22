@@ -19,6 +19,7 @@ import type {
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
 import type { Sandbox } from '../sandbox/runtime.ts';
+import { recordAction } from '../telemetry/index.ts';
 
 const sessionKey = 'agent.memory';
 const recallLimit = 5;
@@ -194,10 +195,13 @@ export function memoryBrowser(
     }
     try {
       const content = recall(ctx, event.prompt);
-      return content === undefined
-        ? undefined
-        : { message: { customType: sessionKey, content, display: false } };
+      if (content === undefined) {
+        return undefined;
+      }
+      recordAction(ctx, 'memory_recall', 'success');
+      return { message: { customType: sessionKey, content, display: false } };
     } catch {
+      recordAction(ctx, 'memory_recall', 'error');
       ctx.ui.notify(
         'Memory recall unavailable. Continuing without saved context.',
         'warning',
@@ -316,6 +320,7 @@ export function memoryBrowser(
             signal,
           });
         }
+        recordAction(ctx, 'memory_export', 'success');
         ui.notify('Memory exported.', 'info');
       } else if (action === 'Edit' || action === 'Forget') {
         const edited =
@@ -340,6 +345,11 @@ export function memoryBrowser(
         } else {
           changeMemory(path, item, next);
         }
+        recordAction(
+          ctx,
+          next === null ? 'memory_forget' : 'memory_edit',
+          'success',
+        );
         ui.notify(
           next === null ? 'Memory forgotten.' : 'Memory saved.',
           'info',

@@ -1,5 +1,6 @@
 import { confirmCommandPreview } from '@devastion/lib/ui';
 import type { OverlayHost } from '@devastion/lib/ui';
+import type { ApprovalDecider } from '@devastion/telemetry';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { SandboxPolicy } from './policy.ts';
 
@@ -126,35 +127,54 @@ export function isDestructive(command: string): boolean {
   });
 }
 
+class ApprovalError extends Error {
+  readonly decider: ApprovalDecider;
+  constructor(message: string, decider: ApprovalDecider) {
+    super(message);
+    this.decider = decider;
+  }
+}
+
+/** Tells who refused an approval. */
+export function deniedBy(error: unknown): ApprovalDecider {
+  return error instanceof ApprovalError ? error.decider : 'user';
+}
+
+/** Resolves with who approved the operation, or throws. */
 export async function requireApproval(
   decision: SandboxPolicy['network'],
   approver: Approval,
   title: string,
   description: string,
   signal?: AbortSignal,
-) {
+): Promise<ApprovalDecider> {
   signal?.throwIfAborted();
   if (decision === 'allow') {
-    return;
+    return 'policy';
   }
   if (decision === 'deny') {
-    throw new Error(`${title} denied by sandbox policy.`);
+    throw new ApprovalError(`${title} denied by sandbox policy.`, 'policy');
   }
   if (!approver.hasUI) {
-    throw new Error(`${title} requires an interactive approver.`);
+    throw new ApprovalError(
+      `${title} requires an interactive approver.`,
+      'no_approver',
+    );
   }
   const preview = description.replaceAll(
     /[^\P{Cc}\n]|\p{Cf}|\p{Zl}|\p{Zp}/gu,
     (character) => `\\u{${character.codePointAt(0)?.toString(16)}}`,
   );
   if (preview.length > 2048) {
-    throw new Error(
+    throw new ApprovalError(
       `${title} requires a command preview of at most 2,048 characters.`,
+      'preview_limit',
     );
   }
   const approved = await confirmCommand(approver, title, preview, signal);
   signal?.throwIfAborted();
   if (!approved) {
-    throw new Error(`${title} declined.`);
+    throw new ApprovalError(`${title} declined.`, 'user');
   }
+  return 'user';
 }

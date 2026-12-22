@@ -92,7 +92,12 @@ export async function runChild(
   if (childExtension) {
     extensions.push(childExtension);
   }
-  const telemetry = startChildTelemetry(context, kind, toolCallId, queuedAt);
+  const telemetry = startChildTelemetry(context, {
+    kind,
+    tools: role.tools,
+    toolCallId,
+    queuedAt,
+  });
   try {
     const result = await executeChild(request, extensions, (event) =>
       telemetry?.observe(event, signal.aborted),

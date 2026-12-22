@@ -27,6 +27,7 @@ test('exports related spans and counts completed operations and model usage', as
       tracer.getTracer('test'),
       meter.getMeter('test'),
     );
+    const used = { provider: 'fixture', model: 'test' };
     const run = recorder.start({ kind: 'run', agent: 'main' });
     const tool = recorder.start(
       { kind: 'tool', agent: 'main', tool: 'subagent' },
@@ -47,21 +48,21 @@ test('exports related spans and counts completed operations and model usage', as
     );
     model.finish('error');
     model.finish('success');
-    recorder.recordUsage('main', 'fixture', 'test', {
+    recorder.recordUsage('main', 'message', used, {
       input: 7,
       output: 0,
       cacheRead: 0,
       cacheWrite: 0,
       cost: { total: 0.07 },
     });
-    recorder.recordUsage('subagent', 'fixture', 'test', {
+    recorder.recordUsage('subagent', 'message', used, {
       input: 5,
       output: 3,
       cacheRead: 2,
       cacheWrite: 1,
       cost: { total: 0.1 },
     });
-    recorder.recordUsage('subagent', 'fixture', 'test', {
+    recorder.recordUsage('subagent', 'message', used, {
       input: 2,
       output: 1,
       cacheRead: 0,

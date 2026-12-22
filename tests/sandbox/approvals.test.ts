@@ -88,7 +88,7 @@ test.each(['approve', 'decline'] as const)(
     expect(lastPage).toContain('a approve   y decline');
     if (action === 'approve') {
       press('a');
-      await expect(approval).resolves.toBeUndefined();
+      await expect(approval).resolves.toBe('user');
     } else {
       press('y');
       await expect(approval).rejects.toThrow('Network access declined.');

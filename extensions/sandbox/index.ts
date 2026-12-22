@@ -15,6 +15,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { TSchema } from 'typebox';
+import { recordAction } from '../telemetry/index.ts';
 import type { Sandbox } from './runtime.ts';
 import { redactBranchSummary, redactCompaction } from './summaries.ts';
 
@@ -71,9 +72,10 @@ export function sandboxExtension(
       }
       return undefined;
     });
-    pi.on('user_bash', (_event, context) => ({
-      operations: sandbox.shell(parent ?? context),
-    }));
+    pi.on('user_bash', (_event, context) => {
+      recordAction(parent ?? context, 'user_command', 'submitted');
+      return { operations: sandbox.shell(parent ?? context) };
+    });
 
     pi.on('session_start', (_event, context) => {
       if (!parent && context.hasUI && sandbox.gitWarning !== undefined) {

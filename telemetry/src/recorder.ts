@@ -3,21 +3,44 @@ import type { Attributes, Context, Meter, Tracer } from '@opentelemetry/api';
 
 export type AgentKind = 'main' | 'subagent' | 'memory';
 export type Action =
-  | 'approval'
   | 'interview'
   | 'skill_install'
   | 'skill_update'
   | 'skill_remove'
-  | 'compaction';
+  | 'branch_summary'
+  | 'checkpoint_auto'
+  | 'checkpoint_manual'
+  | 'checkpoint_restore'
+  | 'memory_save'
+  | 'memory_edit'
+  | 'memory_forget'
+  | 'memory_export'
+  | 'memory_recall'
+  | 'user_command';
 export type ActionResult =
-  | 'approved'
-  | 'denied'
   | 'cancelled'
   | 'submitted'
+  /** An interview with at least one skipped question. */
+  | 'partial'
   | 'unavailable'
   | 'success'
-  | 'error'
-  | 'skipped';
+  | 'error';
+/** What a sandbox approval was for. */
+export type ApprovalSubject = 'network' | 'command' | 'overwrite' | 'restore';
+export type ApprovalResult = 'approved' | 'denied' | 'cancelled';
+/** Who or what settled an approval. */
+export type ApprovalDecider =
+  | 'user'
+  | 'policy'
+  | 'no_approver'
+  | 'preview_limit';
+/** The kind of request that used the tokens. */
+export type UsageSource =
+  | 'message'
+  | 'tool'
+  | 'compaction'
+  | 'branch_summary'
+  | 'cache_warm';
 export type Outcome =
   | 'success'
   | 'error'
@@ -25,9 +48,16 @@ export type Outcome =
   | 'truncated'
   | 'deferred';
 
+export type UsedModel = {
+  provider: string;
+  model: string;
+  /** The model that answered, when the provider reports it. */
+  responseModel?: string | undefined;
+};
+
 type OperationDetails =
   | { kind: 'run' | 'compaction' | 'verification'; agent: AgentKind }
-  | { kind: 'model'; agent: AgentKind; provider: string; model: string }
+  | ({ kind: 'model'; agent: AgentKind } & UsedModel)
   | { kind: 'tool'; agent: AgentKind; tool: string };
 
 export type ModelUsage = {
@@ -44,6 +74,16 @@ export type Operation = {
 };
 
 const wallTime = (time: number) => performance.timeOrigin + time;
+
+function modelAttributes(used: UsedModel | undefined): Attributes {
+  return {
+    'gen_ai.provider.name': used?.provider ?? 'unknown',
+    'gen_ai.request.model': used?.model ?? 'unknown',
+    ...(used?.responseModel === undefined
+      ? null
+      : { 'gen_ai.response.model': used.responseModel }),
+  };
+}
 
 export function createRecorder(tracer: Tracer, meter: Meter) {
   const operations = meter.createCounter('agent.operation.count', {
@@ -63,8 +103,20 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
   });
   const retries = meter.createCounter('agent.model.retries');
   const actions = meter.createCounter('agent.action.count');
+  const approvals = meter.createCounter('agent.approval.count');
   function recordAction(action: Action, outcome: ActionResult) {
     actions.add(1, { 'agent.action': action, 'agent.outcome': outcome });
+  }
+  function recordApproval(
+    subject: ApprovalSubject,
+    outcome: ApprovalResult,
+    decider: ApprovalDecider,
+  ) {
+    approvals.add(1, {
+      'agent.approval.subject': subject,
+      'agent.approval.decider': decider,
+      'agent.outcome': outcome,
+    });
   }
   function recordRetry(agent: AgentKind) {
     retries.add(1, {
@@ -92,8 +144,7 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
       'agent.operation': details.kind,
     };
     if (details.kind === 'model') {
-      attributes['gen_ai.provider.name'] = details.provider;
-      attributes['gen_ai.request.model'] = details.model;
+      Object.assign(attributes, modelAttributes(details));
     } else if (details.kind === 'tool') {
       attributes['gen_ai.tool.name'] = details.tool;
     }
@@ -131,14 +182,14 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
 
   function recordUsage(
     agent: AgentKind,
-    provider: string,
-    model: string,
+    source: UsageSource,
+    used: UsedModel | undefined,
     usage: ModelUsage,
   ) {
     const attributes = {
       'agent.kind': agent,
-      'gen_ai.provider.name': provider,
-      'gen_ai.request.model': model,
+      'agent.usage.source': source,
+      ...modelAttributes(used),
     };
     for (const [type, value] of [
       ['input', usage.input],
@@ -162,7 +213,14 @@ export function createRecorder(tracer: Tracer, meter: Meter) {
     }
   }
 
-  return { start, recordUsage, recordLatency, recordAction, recordRetry };
+  return {
+    start,
+    recordUsage,
+    recordLatency,
+    recordAction,
+    recordApproval,
+    recordRetry,
+  };
 }
 
 export type Recorder = ReturnType<typeof createRecorder>;

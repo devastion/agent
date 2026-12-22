@@ -18,6 +18,7 @@ import type {
 import { memoryBrowser } from './browser.ts';
 import type { Sandbox } from '../sandbox/runtime.ts';
 import { runChild } from '../subagents/child.ts';
+import { recordAction } from '../telemetry/index.ts';
 import type { Role } from '../subagents/roles.ts';
 
 const writer: Role = {
@@ -220,6 +221,7 @@ export default function memory(
                 kind === 'project' ? workspaceRoot(context.cwd) : null,
               );
             }
+            recordAction(context, 'memory_save', 'success');
             ui.notify('Memory saved.', 'info');
             return;
           }
@@ -240,6 +242,7 @@ export default function memory(
             break;
           }
         }
+        recordAction(context, 'memory_save', 'cancelled');
         if (!shutdown.signal.aborted) {
           ui.notify('Memory cancelled.', 'info');
         }
@@ -248,6 +251,9 @@ export default function memory(
           if (signal.aborted) {
             ui.notify('Memory cancelled.', 'info');
           } else {
+            if (!action) {
+              recordAction(context, 'memory_save', 'error');
+            }
             const message =
               error instanceof Error ? error.message : String(error);
             ui.notify(

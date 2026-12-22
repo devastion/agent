@@ -1,10 +1,18 @@
-import type { Action, ActionResult } from '@devastion/telemetry';
+import { onRestartAfterError } from '@devastion/lib';
+import type {
+  Action,
+  ActionResult,
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
+} from '@devastion/telemetry';
 import { openTelemetry } from '@devastion/telemetry';
 import type {
   ExtensionAPI,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { SessionTelemetry } from './session.ts';
+import type { ChildTelemetryOptions } from './session.ts';
 
 const sessions = new WeakMap<
   ExtensionContext['sessionManager'],
@@ -21,15 +29,22 @@ export function recordAction(
   }
 }
 
+export function recordApproval(
+  context: Partial<Pick<ExtensionContext, 'sessionManager'>>,
+  subject: ApprovalSubject,
+  result: ApprovalResult,
+  decider: ApprovalDecider,
+) {
+  if (context.sessionManager) {
+    sessions.get(context.sessionManager)?.approval(subject, result, decider);
+  }
+}
+
 export function startChildTelemetry(
   context: ExtensionContext,
-  kind: 'memory' | 'subagent',
-  toolCallId?: string,
-  queuedAt?: number,
+  options: ChildTelemetryOptions,
 ) {
-  return sessions
-    .get(context.sessionManager)
-    ?.child(kind, toolCallId, queuedAt);
+  return sessions.get(context.sessionManager)?.child(options);
 }
 
 export function startVerification(
@@ -39,6 +54,11 @@ export function startVerification(
   return sessions.get(context.sessionManager)?.startVerification(startedAt);
 }
 
+/**
+ * Connects Pi's events to the recorder. Register this extension last: its
+ * shutdown closes the export, so other extensions must stop their work first,
+ * and model timing starts after their prompt handlers.
+ */
 export default function telemetry(pi: ExtensionAPI) {
   let runtime: ReturnType<typeof openTelemetry>;
   let session: SessionTelemetry | undefined;
@@ -47,11 +67,23 @@ export default function telemetry(pi: ExtensionAPI) {
   pi.on('session_start', (_event, context) => {
     runtime = openTelemetry();
     if (runtime) {
-      session = new SessionTelemetry(runtime.recorder, 'main');
+      session = new SessionTelemetry(runtime.recorder, {
+        agent: 'main',
+        isTool: (name) => pi.getAllTools().some((tool) => tool.name === name),
+      });
+      session.useModel(context.model);
+      session.skipEntries(context.sessionManager.getEntries());
       sessions.set(context.sessionManager, session);
     }
   });
-  pi.on('agent_start', () => session?.start());
+  onRestartAfterError(pi, () => session?.restart());
+  pi.on('model_select', ({ model }) => session?.useModel(model));
+  pi.on('agent_start', (_event, context) => {
+    session?.cacheWarming(context.sessionManager.getEntries());
+    session?.start();
+  });
+  // The sandbox answers this event itself and records its own commands.
+  pi.on('user_bash', () => session?.action('user_command', 'submitted'));
   pi.on('turn_start', (event) => session?.observe(event));
   pi.on('message_update', (event) => session?.observe(event));
   pi.on('session_before_compact', () => session?.startCompaction());
@@ -70,11 +102,13 @@ export default function telemetry(pi: ExtensionAPI) {
   pi.on('agent_before_settle', (event) => {
     failed = event.outcome === 'error';
   });
-  pi.on('agent_settled', ({ aborted }) => {
+  pi.on('agent_settled', ({ aborted }, context) => {
+    session?.cacheWarming(context.sessionManager.getEntries());
     session?.finish(aborted ? 'cancelled' : failed ? 'error' : undefined);
     failed = false;
   });
   pi.on('session_shutdown', async (_event, context) => {
+    session?.cacheWarming(context.sessionManager.getEntries());
     await session?.shutdown();
     sessions.delete(context.sessionManager);
     session = undefined;

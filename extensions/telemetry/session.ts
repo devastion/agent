@@ -3,19 +3,40 @@ import type {
   Action,
   ActionResult,
   AgentKind,
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
   Operation,
   Outcome,
   Recorder,
+  UsageSource,
+  UsedModel,
 } from '@devastion/telemetry';
 import type {
   AgentSessionEvent,
+  SessionEntry,
   SessionTreeEvent,
 } from '@earendil-works/pi-coding-agent';
 
-type ToolResult = Extract<
-  Extract<AgentSessionEvent, { type: 'message_end' }>['message'],
-  { role: 'toolResult' }
->;
+type Usage = Parameters<Recorder['recordUsage']>[3];
+
+export interface ChildTelemetryOptions {
+  kind: 'subagent' | 'memory';
+  /** Names of the tools the child can call. */
+  tools: ReadonlyArray<string>;
+  toolCallId?: string | undefined;
+  queuedAt?: number | undefined;
+}
+
+// A model can name any tool, so only export names that exist.
+const unknownTool = '_other';
+const childShutdownMs = 2000;
+
+interface SessionOptions {
+  agent: AgentKind;
+  isTool: (name: string) => boolean;
+  onFinish?: () => void;
+}
 
 export class SessionTelemetry {
   private readonly tools = new Map<string, Operation>();
@@ -26,26 +47,28 @@ export class SessionTelemetry {
   private lastModelOutcome: Outcome = 'success';
   private readonly recorder: Recorder;
   private readonly agent: AgentKind;
+  private readonly isTool: (name: string) => boolean;
+  private model: UsedModel | undefined;
+  private entriesSeen = 0;
   private receivedToken = false;
   private closing = false;
   private readonly childRuns = new Set<Promise<void>>();
   private readonly onFinish: (() => void) | undefined;
   private finished = false;
 
-  constructor(recorder: Recorder, agent: AgentKind, onFinish?: () => void) {
+  constructor(recorder: Recorder, { agent, isTool, onFinish }: SessionOptions) {
     this.recorder = recorder;
     this.agent = agent;
+    this.isTool = isTool;
     this.onFinish = onFinish;
   }
 
+  /** Sets the model that usage without its own model belongs to. */
+  useModel(model: { provider: string; id: string } | undefined) {
+    this.model = model && { provider: model.provider, model: model.id };
+  }
+
   start(parent?: Operation) {
-    if (
-      this.agent === 'main' &&
-      this.run &&
-      this.lastModelOutcome === 'error'
-    ) {
-      this.recorder.recordRetry('main');
-    }
     this.run ??= this.recorder.start(
       { kind: 'run', agent: this.agent },
       parent,
@@ -54,6 +77,38 @@ export class SessionTelemetry {
 
   action(action: Action, result: ActionResult) {
     this.recorder.recordAction(action, result);
+  }
+
+  approval(
+    subject: ApprovalSubject,
+    result: ApprovalResult,
+    decider: ApprovalDecider,
+  ) {
+    this.recorder.recordApproval(subject, result, decider);
+  }
+
+  restart() {
+    this.recorder.recordRetry(this.agent);
+  }
+
+  /** Records cache warming, which Pi stores as entries without an event. */
+  cacheWarming(entries: ReadonlyArray<SessionEntry>) {
+    for (const entry of entries.slice(this.entriesSeen)) {
+      if (entry.type === 'usage' && entry.kind === 'cache_warm') {
+        this.recorder.recordUsage(
+          this.agent,
+          'cache_warm',
+          { provider: entry.provider, model: entry.model },
+          entry.usage,
+        );
+      }
+    }
+    this.entriesSeen = entries.length;
+  }
+
+  /** Leaves entries from before this session was loaded out of the export. */
+  skipEntries(entries: ReadonlyArray<SessionEntry>) {
+    this.entriesSeen = entries.length;
   }
 
   startVerification(startedAt: number) {
@@ -77,7 +132,15 @@ export class SessionTelemetry {
     }
     this.checks.clear();
     this.finish('cancelled');
-    await Promise.all(this.childRuns);
+    // A child that ignores cancellation must not hold up the export.
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(this.childRuns),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, childShutdownMs);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   startCompaction() {
@@ -88,19 +151,13 @@ export class SessionTelemetry {
     );
   }
 
-  compaction(
-    outcome: 'success' | 'error' | 'cancelled',
-    usage?: Parameters<Recorder['recordUsage']>[3],
-  ) {
+  compaction(outcome: 'success' | 'error' | 'cancelled', usage?: Usage) {
     this.compact?.finish(outcome);
     this.compact = undefined;
-    this.action('compaction', outcome);
-    if (usage) {
-      this.recorder.recordUsage(this.agent, 'unknown', 'compaction', usage);
-    }
+    this.usage('compaction', usage);
   }
 
-  child(kind: 'subagent' | 'memory', toolCallId?: string, queuedAt?: number) {
+  child({ kind, tools, toolCallId, queuedAt }: ChildTelemetryOptions) {
     if (this.closing) {
       return undefined;
     }
@@ -109,15 +166,22 @@ export class SessionTelemetry {
       settle = resolve;
     });
     this.childRuns.add(done);
-    const child = new SessionTelemetry(this.recorder, kind, () => {
-      this.childRuns.delete(done);
-      settle();
+    const child = new SessionTelemetry(this.recorder, {
+      agent: kind,
+      isTool: (name) => tools.includes(name),
+      onFinish: () => {
+        this.childRuns.delete(done);
+        settle();
+      },
     });
     if (queuedAt !== undefined) {
       this.recorder.recordLatency('queue', kind, performance.now() - queuedAt);
     }
+    // Memory drafts come from a command, not from the current run.
     child.start(
-      toolCallId ? (this.tools.get(toolCallId) ?? this.run) : undefined,
+      kind === 'memory'
+        ? undefined
+        : (toolCallId && this.tools.get(toolCallId)) || this.run,
     );
     return child;
   }
@@ -133,7 +197,9 @@ export class SessionTelemetry {
         if (
           !this.receivedToken &&
           this.modelStartedAt !== undefined &&
-          delta.type === 'text_delta' &&
+          (delta.type === 'text_delta' ||
+            delta.type === 'thinking_delta' ||
+            delta.type === 'toolcall_delta') &&
           delta.delta
         ) {
           this.receivedToken = true;
@@ -161,10 +227,16 @@ export class SessionTelemetry {
       case 'message_end': {
         const { message } = event;
         if (message.role === 'toolResult') {
-          this.toolUsage(message);
+          this.usage('tool', message.usage);
           break;
         }
-        if (message.role !== 'assistant' || this.modelStartedAt === undefined) {
+        if (this.modelStartedAt === undefined) {
+          break;
+        }
+        if (message.role !== 'assistant') {
+          // Pi handles the prompt inside the turn, and a routed subagent can
+          // run there. The model request starts after it.
+          this.modelStartedAt = performance.now();
           break;
         }
         const { provider, model, responseModel, stopReason, usage } = message;
@@ -174,24 +246,16 @@ export class SessionTelemetry {
           duration !== undefined && Number.isFinite(duration) && duration >= 0
             ? performance.now() - duration
             : this.modelStartedAt;
+        const used = { provider, model, responseModel };
         this.recorder
           .start(
-            {
-              kind: 'model',
-              agent: this.agent,
-              provider,
-              model,
-            },
+            { kind: 'model', agent: this.agent, ...used },
             this.run,
             startedAt,
           )
           .finish(outcome);
-        this.recorder.recordUsage(
-          this.agent,
-          provider,
-          responseModel ?? model,
-          usage,
-        );
+        this.recorder.recordUsage(this.agent, 'message', used, usage);
+        this.model = { provider, model };
         this.lastModelOutcome = outcome;
         this.modelStartedAt = undefined;
         break;
@@ -200,7 +264,7 @@ export class SessionTelemetry {
         this.tools.set(
           event.toolCallId,
           this.recorder.start(
-            { kind: 'tool', agent: this.agent, tool: event.toolName },
+            this.tool(event.toolName),
             (event.parentToolCallId &&
               this.tools.get(event.parentToolCallId)) ||
               this.run,
@@ -211,7 +275,7 @@ export class SessionTelemetry {
         const tool =
           this.tools.get(event.toolCallId) ??
           this.recorder.start(
-            { kind: 'tool', agent: this.agent, tool: event.toolName },
+            this.tool(event.toolName),
             this.run,
             event.durationMs === undefined
               ? undefined
@@ -230,24 +294,23 @@ export class SessionTelemetry {
   }
 
   branchSummary(entry: SessionTreeEvent['summaryEntry']) {
-    if (entry?.usage) {
-      this.recorder.recordUsage(
-        this.agent,
-        'unknown',
-        'branch_summary',
-        entry.usage,
-      );
+    if (entry) {
+      this.action('branch_summary', 'success');
+      this.usage('branch_summary', entry.usage);
     }
   }
 
-  private toolUsage(message: ToolResult) {
-    if (message.usage) {
-      this.recorder.recordUsage(
-        this.agent,
-        'unknown',
-        'tool_result',
-        message.usage,
-      );
+  private tool(name: string) {
+    return {
+      kind: 'tool',
+      agent: this.agent,
+      tool: this.isTool(name) ? name : unknownTool,
+    } as const;
+  }
+
+  private usage(source: UsageSource, usage: Usage | undefined) {
+    if (usage) {
+      this.recorder.recordUsage(this.agent, source, this.model, usage);
     }
   }
 

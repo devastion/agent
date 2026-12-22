@@ -248,13 +248,13 @@ test('approval requires an interactive decision when policy asks', async () => {
   ).rejects.toThrow('denied');
   await expect(
     requireApproval('allow', { hasUI: false, ui }, title, details),
-  ).resolves.toBeUndefined();
+  ).resolves.toBe('policy');
   await expect(
     requireApproval('ask', { hasUI: true, ui }, title, details),
   ).rejects.toThrow('declined');
   await expect(
     requireApproval('ask', { hasUI: true, ui }, title, details),
-  ).resolves.toBeUndefined();
+  ).resolves.toBe('user');
   expect(confirm).toHaveBeenCalledTimes(2);
 });
 
@@ -264,7 +264,7 @@ test('approval presents complete command text or rejects an oversized preview', 
   const command = 'a'.repeat(2044) + '\nend';
   await expect(
     requireApproval('ask', approver, 'Network access', command),
-  ).resolves.toBeUndefined();
+  ).resolves.toBe('user');
   expect(confirm).toHaveBeenCalledWith('Network access', command, {});
   await expect(
     requireApproval('ask', approver, 'Network access', command + ' tail'),

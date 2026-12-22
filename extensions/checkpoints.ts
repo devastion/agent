@@ -37,6 +37,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 
 import type { Sandbox } from './sandbox/runtime.ts';
+import { recordAction } from './telemetry/index.ts';
 
 const parents = new WeakMap<ExtensionContext['sessionManager'], ExtensionAPI>();
 
@@ -170,7 +171,9 @@ export default function checkpoints(
             ? await editTarget(path, ctx)
             : resolveToolPath(path, ctx.cwd);
         await save(ctx, await capture(ctx, relative(ctx.cwd, target)), true);
+        recordAction(parent ?? ctx, 'checkpoint_auto', 'success');
       } catch (error) {
+        recordAction(parent ?? ctx, 'checkpoint_auto', 'error');
         (parent ?? ctx).ui.notify(
           'Checkpoint skipped. ' + mask(String(error)),
           'warning',
@@ -236,8 +239,10 @@ export default function checkpoints(
           throw new Error('File not found.');
         }
         await save(ctx, original, false);
+        recordAction(ctx, 'checkpoint_manual', 'success');
         count++;
       } catch (error) {
+        recordAction(ctx, 'checkpoint_manual', 'error');
         ctx.ui.notify(mask(`Skipped ${path}. ${String(error)}`), 'warning');
       }
     }
@@ -301,6 +306,23 @@ export default function checkpoints(
     ) {
       return;
     }
+    try {
+      await replace(ctx, current, original);
+    } catch (error) {
+      recordAction(ctx, 'checkpoint_restore', 'error');
+      throw error;
+    }
+    recordAction(ctx, 'checkpoint_restore', 'success');
+    ctx.ui.notify(
+      'Checkpoint restored. The replaced version is saved as a checkpoint.',
+      'info',
+    );
+  }
+  async function replace(
+    ctx: ExtensionContext,
+    current: FileSnapshot,
+    original: FileSnapshot,
+  ) {
     // Keep the replaced version, so a restore can be undone.
     await save(ctx, current, false);
     if (sandbox) {
@@ -318,10 +340,6 @@ export default function checkpoints(
         }),
       );
     }
-    ctx.ui.notify(
-      'Checkpoint restored. The replaced version is saved as a checkpoint.',
-      'info',
-    );
   }
   for (const [command, description] of [
     ['checkpoint', 'Save a private snapshot of a workspace file'],

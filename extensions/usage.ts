@@ -1,4 +1,8 @@
-import { usageSummary, sessionRetries } from '@devastion/lib';
+import {
+  onRestartAfterError,
+  sessionRetries,
+  usageSummary,
+} from '@devastion/lib';
 import { displayLabel, openSkillBrowser } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -44,20 +48,8 @@ export function usageReport(
 }
 
 export default function usage(pi: ExtensionAPI) {
-  let failed = false;
-  pi.on('message_end', ({ message }) => {
-    if (message.role === 'assistant') {
-      failed = message.stopReason === 'error';
-    }
-  });
-  pi.on('agent_start', (_, ctx) => {
-    if (failed) {
-      sessionRetries(ctx.sessionManager).main++;
-    }
-    failed = false;
-  });
-  pi.on('agent_settled', () => {
-    failed = false;
+  onRestartAfterError(pi, (ctx) => {
+    sessionRetries(ctx.sessionManager).main++;
   });
   pi.registerCommand('usage', {
     description:

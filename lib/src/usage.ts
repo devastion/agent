@@ -1,4 +1,8 @@
-import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  SessionEntry,
+} from '@earendil-works/pi-coding-agent';
 
 export function entryUsage(entry: SessionEntry) {
   switch (entry.type) {
@@ -69,8 +73,6 @@ export function usageSummary(entries: ReadonlyArray<SessionEntry>) {
   };
 }
 
-// Pi exposes child auto_retry_start directly. For the main session we can
-// only observe a new agent loop after an error before final settlement.
 type SessionKey = object;
 const retries = new WeakMap<SessionKey, { main: number; child: number }>();
 export function sessionRetries(key: SessionKey) {
@@ -80,4 +82,30 @@ export function sessionRetries(key: SessionKey) {
     retries.set(key, counts);
   }
   return counts;
+}
+
+/**
+ * Reports each time the main session restarts after a model error. Pi only
+ * announces retries inside child sessions, so watch for a new agent loop
+ * between an error and the final settlement.
+ */
+export function onRestartAfterError(
+  pi: Pick<ExtensionAPI, 'on'>,
+  report: (context: ExtensionContext) => void,
+) {
+  let failed = false;
+  pi.on('message_end', ({ message }) => {
+    if (message.role === 'assistant') {
+      failed = message.stopReason === 'error';
+    }
+  });
+  pi.on('agent_start', (_event, context) => {
+    if (failed) {
+      report(context);
+    }
+    failed = false;
+  });
+  pi.on('agent_settled', () => {
+    failed = false;
+  });
 }

@@ -408,7 +408,7 @@ programs.agent.extensions.subagents.routing.enable = false;
 
 The CLI can send metrics and traces for the main agent and its subagents. A trace shows how model calls, tools, and subagents fit within a run. The data includes model and tool names, outcomes, durations, token counts, and cost in USD. Pi uses the provider's billed cost when available and a catalog estimate otherwise. The export excludes prompts, responses, tool inputs and outputs, file paths, and raw errors.
 
-The local session also records usage for delegated tasks and memory drafts, including retries with reported usage. Exported measurements include time to first text, child queue delays, retry sources, compaction, approval decisions, interview outcomes and skill operations. No memory contents or task titles are included.
+The local session also records usage for delegated tasks and memory drafts, including retries with reported usage. Exported measurements include time to first token, child queue delays, retry sources and compaction. Token and cost metrics carry an `agent.usage.source` attribute, which separates messages from tools, compaction, branch summaries and prompt cache warming. Sandbox approvals report what was requested, the result and who decided: you, the policy, a missing approver or the preview limit. Counters also cover interviews, skill changes, checkpoints, restores, memory actions and your own `!` commands. No memory contents, commands or task titles are included. A tool name that no loaded tool uses is exported as `_other`.
 
 Each check started through `/verify` reports its duration and outcome under `agent.verification`. The export excludes the command, working directory and check output.
 
@@ -418,7 +418,7 @@ Start an OpenTelemetry Collector with its OTLP HTTP receiver on port 4318. Set t
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 agent
 ```
 
-For a remote collector, set the same variable to its HTTPS URL. If it requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to the required headers. The exporter uses OTLP over HTTP with Protobuf. The standard per-signal endpoint and header variables can override the shared values.
+For a remote collector, set the same variable to its HTTPS URL. If it requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to the required headers. The exporter uses OTLP over HTTP with Protobuf. The standard per-signal endpoint and header variables can override the shared values. Each process exports a random `service.instance.id`, so a collector can tell agents that run at the same time apart. Set `OTEL_RESOURCE_ATTRIBUTES` to add your own attributes.
 
 Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
 
