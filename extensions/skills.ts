@@ -654,10 +654,16 @@ function skillPreview(staged: StagedSkill, previous: ProjectSkill | undefined) {
     staged.description,
     '',
     `Files (${staged.files.length})`,
-    ...staged.files,
+    ...staged.files.map(({ path }) => path),
     '',
     'SKILL.md',
     staged.markdown,
+    // The markdown can tell the agent to run or follow any of these.
+    ...staged.files.flatMap((file) =>
+      file.path === 'SKILL.md'
+        ? []
+        : ['', file.path, 'text' in file ? file.text : file.note],
+    ),
   ].join('\n');
 }
 

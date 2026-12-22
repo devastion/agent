@@ -56,7 +56,10 @@ const staged = {
   repo,
   description: 'Sample description',
   markdown: '# Exact instructions\n\u001b]0;remote title\u0007Continue here.',
-  files: ['SKILL.md', 'references/example.txt'],
+  files: [
+    { path: 'SKILL.md', text: '' },
+    { path: 'references/example.txt', text: 'Example' },
+  ],
 };
 
 function harness(args = '', width = 80, rows = 30) {

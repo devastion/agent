@@ -108,7 +108,10 @@ test('publishes the same bytes reviewed and removes only managed entries', async
   if (!staged) {
     throw new Error(stage.failed.join('\n') || 'No skill was staged.');
   }
-  expect(staged.files).toEqual(['SKILL.md', 'references/guide.txt']);
+  expect(staged.files.map(({ path }) => path)).toEqual([
+    'SKILL.md',
+    'references/guide.txt',
+  ]);
   await writeFile(join(skill, 'SKILL.md'), 'Changed upstream');
   expect(await changeProjectSkills(cwd, [{ kind: 'install', staged }])).toEqual(
     { changed: ['sample'], failed: [] },

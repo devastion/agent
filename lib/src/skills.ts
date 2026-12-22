@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import {
   cp,
@@ -166,7 +167,8 @@ export interface StagedSkill {
   directory: string;
   description: string;
   markdown: string;
-  files: Array<string>;
+  /** Every file with its text, or a note when it cannot be shown. */
+  files: Array<{ path: string; text: string } | { path: string; note: string }>;
   /** Identifies the reviewed contents, so a later change is caught. */
   digest: string;
 }
@@ -219,6 +221,18 @@ async function digestFiles(directory: string, files: ReadonlyArray<string>) {
     hash.update(bytes);
   }
   return hash.digest('hex');
+}
+
+const previewBytes = 64 * 1024;
+
+async function previewFile(directory: string, path: string) {
+  const bytes = await readFile(join(directory, path));
+  if (bytes.length > previewBytes) {
+    return { path, note: `Not shown: ${bytes.length} bytes` };
+  }
+  return isUtf8(bytes) && !bytes.includes(0)
+    ? { path, text: bytes.toString() }
+    : { path, note: `Not shown: binary, ${bytes.length} bytes` };
 }
 
 export async function stageProjectSkills(
@@ -290,7 +304,9 @@ export async function stageProjectSkills(
             selected.find((item) => item.name === target.skill)?.description ??
             '',
           markdown: await readFile(join(target.path, 'SKILL.md'), 'utf8'),
-          files,
+          files: await Promise.all(
+            files.map((file) => previewFile(target.path, file)),
+          ),
           digest,
         });
       } catch (error) {
