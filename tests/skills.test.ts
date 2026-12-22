@@ -33,6 +33,7 @@ const mock = vi.hoisted(() => ({
 vi.mock('@devastion/lib', async (original) => ({
   ...(await original<object>()),
   ...mock,
+  isTrustedWorkspace: () => true,
 }));
 
 const enter = '\r';
@@ -82,7 +83,8 @@ function harness(args = '', width = 80, rows = 30) {
         }
       }, reject);
     });
-  const api = {
+  const api: object = {
+    on: vi.fn(),
     registerCommand(name: string, value: Pick<RegisteredCommand, 'handler'>) {
       expect(name).toBe('skill');
       command = value;
@@ -98,7 +100,6 @@ function harness(args = '', width = 80, rows = 30) {
     mode: 'tui' as const,
     hasUI: true,
     isIdle: () => true,
-    isProjectTrusted: () => true,
     ui: { custom, notify: vi.fn() },
     reload,
   };

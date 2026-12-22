@@ -11,6 +11,8 @@ import {
   skillCommands,
   stageProjectSkills,
   errorMessage,
+  installWorkspaceTrust,
+  isTrustedWorkspace,
 } from '@devastion/lib';
 import type {
   ProjectSkill,
@@ -47,7 +49,7 @@ function offline() {
 }
 
 function assertWritable(ctx: ExtensionCommandContext) {
-  if (!ctx.isProjectTrusted()) {
+  if (!isTrustedWorkspace(ctx)) {
     throw new Error('Trust this project in Pi before changing its skills.');
   }
 }
@@ -669,6 +671,7 @@ function skillPreview(staged: StagedSkill, previous: ProjectSkill | undefined) {
 }
 
 export default function skills(pi: ExtensionAPI): void {
+  installWorkspaceTrust(pi);
   pi.registerCommand('skill', {
     description: 'Find, review, and install skills.sh skills for this project',
     getArgumentCompletions(prefix) {
