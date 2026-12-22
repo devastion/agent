@@ -282,12 +282,15 @@ export function seatbeltProfile(
     temporary,
     runtimePaths,
     privatePaths,
+    userFiles,
     network,
   }: {
     readonly workspace: string;
     readonly temporary: string;
     readonly runtimePaths: ReadonlyArray<string>;
     readonly privatePaths: ReadonlyArray<string>;
+    /** Files outside the workspace that common tools need to read. */
+    readonly userFiles: ReadonlyArray<string>;
     readonly network: boolean;
   },
 ): string {
@@ -298,7 +301,7 @@ export function seatbeltProfile(
     ...runtimePaths,
     ...policy.extraReadPaths,
   ]);
-  const readFiles = pathVariants(systemFiles);
+  const readFiles = pathVariants([...systemFiles, ...userFiles]);
   const denied = pathVariants([
     ...privatePaths,
     ...policy.deniedPaths,

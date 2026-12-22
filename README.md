@@ -181,6 +181,12 @@ private temporary directory are writable. System tools and packaged
 dependencies are readable, as are the paths listed in `extraReadPaths`.
 The sandbox also applies to interactive `!` and `!!` commands.
 
+Sandboxed Git can read `~/.gitconfig` and the `config`, `ignore` and
+`attributes` files in `~/.config/git`. Add files that your Git config includes
+from elsewhere to `extraReadPaths`. Git needs its data inside the workspace, so
+Agent warns at startup when you launch it from a repository subdirectory or a
+linked worktree.
+
 Programs outside the sandbox load the workspace's Git config, Git hooks,
 `.agents` and `.pi`, so sandboxed tools cannot change them. Committing,
 branching and stashing work. `git init` and `git config` fail, and Git reports

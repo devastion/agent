@@ -12,6 +12,7 @@ import type {
 import { recordAction } from '../telemetry/index.ts';
 import { isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
+import { gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
 import type { ReadOptions } from './read-options.ts';
@@ -175,6 +176,7 @@ export async function createSandbox(
     temporary,
     runtimePaths,
     privatePaths,
+    userFiles: gitUserFiles(homedir()),
   };
   const profiles = {
     offline: seatbeltProfile(policy, { ...paths, network: false }),
@@ -464,6 +466,7 @@ export async function createSandbox(
     temporary,
     redactor,
     protectsRepository: policy.protectRepository,
+    gitWarning: gitWarning(root, policy.extraReadPaths),
     shell,
     file,
   };

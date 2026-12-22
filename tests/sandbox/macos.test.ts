@@ -249,6 +249,35 @@ function git(cwd: string, ...args: Array<string>) {
   }
 }
 
+native('sandboxed Git reads the user configuration', async () => {
+  await using fixture = await workspace();
+  const home = join(fixture.cwd, '../home');
+  await mkdir(join(home, '.config/git'), { recursive: true });
+  await writeFile(
+    join(home, '.config/git/config'),
+    '[user]\n\tname = Fixture User\n',
+  );
+  await writeFile(join(home, '.config/git/ignore'), 'ignored.txt\n');
+  await writeFile(join(home, '.config/git/credentials'), 'private');
+  git(fixture.cwd, 'init', '-q');
+  await writeFile(join(fixture.cwd, 'ignored.txt'), '');
+  await writeFile(join(fixture.cwd, 'listed.txt'), '');
+  vi.stubEnv('HOME', home);
+  try {
+    const run = await sandboxShell(fixture);
+    const result = await run('git config user.name && git status --short');
+    expect(result).toMatchObject({ exitCode: 0 });
+    expect(result.output).toContain('Fixture User');
+    expect(result.output).toContain('?? listed.txt');
+    expect(result.output).not.toMatch(/ignored\.txt|unable to access/u);
+    await expect(
+      run('cat "$HOME/.config/git/credentials"'),
+    ).resolves.toMatchObject({ exitCode: 1 });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 native(
   'repository files that run outside the sandbox stay read-only',
   async () => {

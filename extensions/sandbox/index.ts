@@ -58,6 +58,12 @@ export function sandboxExtension(
       operations: sandbox.shell(parent ?? context),
     }));
 
+    pi.on('session_start', (_event, context) => {
+      if (!parent && context.hasUI && sandbox.gitWarning !== undefined) {
+        context.ui.notify(sandbox.gitWarning, 'warning');
+      }
+    });
+
     const cwd = process.cwd();
     function registerFile<Params extends TSchema, Details, State>(
       tool: ToolDefinition<Params, Details, State>,
