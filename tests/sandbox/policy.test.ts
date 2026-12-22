@@ -63,6 +63,7 @@ test('profile quotes paths, denies physical secret paths, and grants IP only on 
       privatePaths: [],
       skillPaths: [],
       userFiles: [],
+      hookPaths: [],
     };
     const deny = seatbeltProfile(policy, { ...paths, network: false });
     const allow = seatbeltProfile(policy, { ...paths, network: true });

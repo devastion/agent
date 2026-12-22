@@ -182,7 +182,7 @@ the secret values at startup.
 | `destructiveCommands`                 | `"ask"` | Require approval for recognized destructive commands and overwrites through `write`. Also accepts `"deny"` or `"allow"`.                            |
 | `extraReadPaths`                      | `[]`    | Add read-only paths for tools and their dependencies.                                                                                               |
 | `deniedPaths`                         | `[]`    | Add paths to the built-in rules that protect credential files.                                                                                      |
-| `protectRepository`                   | `true`  | Keep `.git/config`, `.git/hooks`, `.agents` and `.pi` in the workspace read-only.                                                                   |
+| `protectRepository`                   | `true`  | Keep Git config, Git hooks, `.agents` and `.pi` in the workspace read-only.                                                                         |
 | `allowedEnvironmentVariables`         | `[]`    | Add variables to the environment passed to tools. Credential exclusions take precedence.                                                            |
 | `redactEnvironmentVariables`          | `[]`    | Mask these variables’ values and exclude them from tool environments.                                                                               |
 | `redactionFile`                       | `null`  | Read extra strings to mask from a private file at startup.                                                                                          |
@@ -205,8 +205,11 @@ Programs outside the sandbox load the workspace's Git config, Git hooks,
 `.agents` and `.pi`, so sandboxed tools cannot change them. Committing,
 branching and stashing work. `git init` and `git config` fail, and Git reports
 an error when `git push -u` or a branch checkout tries to save upstream
-tracking. Set `protectRepository = false` to allow these writes. Repositories
-nested in the workspace are not covered.
+tracking. The same rules cover the Git data of submodules and linked worktrees,
+so `git worktree add` and `git submodule add` fail too. If `core.hooksPath`
+points to a directory in the workspace when Agent starts, that directory is
+also read-only. Set `protectRepository = false` to allow these writes. Other
+repositories nested in the workspace are not covered.
 
 When you overwrite an existing file, Agent writes a temporary file in the
 same directory and then replaces the original. The directory must be writable.
@@ -229,7 +232,7 @@ change or delete workspace files without a prompt. Seatbelt enforces filesystem
 and network access directly.
 
 Agent disables external extensions, MCP, and automatic package downloads in
-sandbox mode. Pi still connects to the configured model provider. Agent masks
+sandbox mode. This also turns off Pi's built-in code mode and tool search. Pi still connects to the configured model provider. Agent masks
 known secret strings in tool results, full output files, and text sent to the
 model. Masking matches exact strings. Variables with names such as `*_TOKEN` or
 `AWS_*` are detected automatically when their value has at least 8 characters.

@@ -12,7 +12,7 @@ import type {
 import { recordAction } from '../telemetry/index.ts';
 import { isDestructive, requireApproval } from './approvals.ts';
 import type { Approval } from './approvals.ts';
-import { gitUserFiles, gitWarning } from './git.ts';
+import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
 import type { ReadOptions } from './read-options.ts';
@@ -179,6 +179,7 @@ export async function createSandbox(
     // Pi offers skills from both directories, so the model must be able to open them.
     skillPaths: [join(agentDir, 'skills'), join(homedir(), '.agents/skills')],
     userFiles: gitUserFiles(homedir()),
+    hookPaths: policy.protectRepository ? gitHookPaths(root) : [],
   };
   const profiles = {
     offline: seatbeltProfile(policy, { ...paths, network: false }),

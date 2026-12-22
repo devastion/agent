@@ -283,7 +283,10 @@ function denyAccess(paths: ReadonlyArray<string>): ReadonlyArray<string> {
 }
 
 /** Files in a workspace that programs outside the sandbox load or run. */
-function repositoryRules(workspace: string): ReadonlyArray<string> {
+function repositoryRules(
+  workspace: string,
+  hookPaths: ReadonlyArray<string>,
+): ReadonlyArray<string> {
   const git = join(workspace, '.git');
   const gitFiles = pathVariants([
     git,
@@ -295,11 +298,18 @@ function repositoryRules(workspace: string): ReadonlyArray<string> {
     join(git, 'hooks'),
     join(workspace, '.agents'),
     join(workspace, '.pi'),
+    ...hookPaths,
   ]);
-  const modules = filters('subpath', pathVariants([join(git, 'modules')]));
+  // Submodules and linked worktrees keep their own copies of these files.
+  const nested = filters(
+    'subpath',
+    pathVariants([join(git, 'modules'), join(git, 'worktrees')]),
+  );
   return [
     `(deny file-write* ${filters('literal', gitFiles)} ${filters('subpath', directories)})`,
-    `(deny file-write* (require-all (require-any ${modules}) (regex #"/(hooks|config)(/|$)")))`,
+    `(deny file-write* (require-all (require-any ${nested}) (regex #"/(hooks|config|config\\.worktree|commondir)(/|$)")))`,
+    // Renaming a Git directory away and back would replace these files. Git still removes its own working directories.
+    `(deny file-write-unlink (require-all (require-any ${nested}) (vnode-type DIRECTORY) (require-not (regex #"/(objects|refs|logs|rebase-merge|rebase-apply|sequencer)(/|$)"))))`,
     `(deny file-write-unlink ${filters('path-ancestors', [...gitFiles, ...directories])})`,
   ];
 }
@@ -314,6 +324,7 @@ export function seatbeltProfile(
     privatePaths,
     skillPaths,
     userFiles,
+    hookPaths,
     network,
   }: {
     readonly workspace: string;
@@ -324,6 +335,8 @@ export function seatbeltProfile(
     readonly skillPaths: ReadonlyArray<string>;
     /** Files outside the workspace that common tools need to read. */
     readonly userFiles: ReadonlyArray<string>;
+    /** Directories in the workspace that hold Git hooks outside `.git/hooks`. */
+    readonly hookPaths: ReadonlyArray<string>;
     readonly network: boolean;
   },
 ): string {
@@ -367,7 +380,7 @@ export function seatbeltProfile(
           '(deny syscall-unix (syscall-number SYS_setsid))',
         ]
       : []),
-    ...(policy.protectRepository ? repositoryRules(workspace) : []),
+    ...(policy.protectRepository ? repositoryRules(workspace, hookPaths) : []),
     ...denyAccess(hidden),
     ...(skillPaths.length > 0
       ? [
