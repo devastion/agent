@@ -241,6 +241,7 @@ function harness(
     run: () => command('', context),
     cancel: () => listener?.('\u001b'),
     close: () => view?.handleInput?.('\u001b'),
+    press: (key: string) => view?.handleInput?.(key),
     async ready() {
       await vi.waitFor(() => expect(view).toBeDefined());
       for (const width of [18, 40, 80]) {
@@ -509,6 +510,48 @@ test('verify runs only approved selections and records masked failures', async (
   app.close();
   await done;
   expect(app.release).toHaveBeenCalledOnce();
+});
+
+test.each(['', 'Keep my draft'])(
+  'verify puts failed checks in the editor after the draft %j',
+  async (draft) => {
+    using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+    const app = harness(dir.path, 'verify');
+    discover(app);
+    app.exec.mockImplementationOnce(async (_cmd, _cwd, { onData }) => {
+      onData(Buffer.from('```\ntoken=PRIVATE\nexpected 1 to be 2'));
+      return { exitCode: 1 };
+    });
+    app.select.mockResolvedValueOnce('npm run test');
+    app.confirm.mockResolvedValueOnce(true);
+    app.getEditorText.mockReturnValue(draft);
+    const done = app.run();
+    expect(await app.ready()).toContain('Fix this');
+    app.press('\r');
+    await done;
+    expect(app.setEditorText).toHaveBeenCalledOnce();
+    const text = app.setEditorText.mock.calls[0]?.[0] ?? '';
+    expect(text.startsWith(draft || 'Find the cause')).toBe(true);
+    expect(text).toContain('`npm run test` failed with exit code 1:');
+    expect(text).toContain('expected 1 to be 2\n````');
+    expect(text).not.toContain('PRIVATE');
+  },
+);
+
+test('verify offers no fix when every check passes', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.exec.mockResolvedValueOnce({ exitCode: 0 });
+  app.select.mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(true);
+  const done = app.run();
+  const text = await app.ready();
+  expect(text).toContain('Back');
+  expect(text).not.toContain('Fix this');
+  app.close();
+  await done;
+  expect(app.setEditorText).not.toHaveBeenCalled();
 });
 
 test.each([0, null, 'spawn failure'] as const)(

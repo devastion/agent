@@ -69,6 +69,35 @@ export function validationCommands(
   return commands;
 }
 
+type CheckResult = {
+  readonly command: string;
+  readonly code: number | null;
+  readonly durationMs: number;
+  readonly failure: string;
+};
+
+/** Turns failed checks into a prompt, because the model cannot see /verify results. */
+export function fixPrompt(results: ReadonlyArray<CheckResult>): string {
+  const sections = results
+    .values()
+    .filter(({ code }) => code !== 0)
+    .map(({ command, code, failure }) => {
+      const longest = Math.max(
+        2,
+        ...Array.from(failure.matchAll(/`+/gu), ([run]) => run.length),
+      );
+      const fence = '`'.repeat(longest + 1);
+      const status =
+        code === null ? 'did not finish' : `failed with exit code ${code}`;
+      return `\`${command}\` ${status}:\n\n${fence}text\n${failure.trim() || '(no output)'}\n${fence}`;
+    })
+    .toArray();
+  return [
+    'Find the cause of these failed checks and fix it.',
+    ...sections,
+  ].join('\n\n');
+}
+
 export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
   let active: AbortController | undefined;
   pi.on('session_shutdown', () => active?.abort());
@@ -135,12 +164,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
           if (!isTrustedWorkspace(ctx) || !ctx.isIdle()) {
             return;
           }
-          const results: Array<{
-            command: string;
-            code: number | null;
-            durationMs: number;
-            failure: string;
-          }> = [];
+          const results: Array<CheckResult> = [];
           const off = cancelOnEscape(ctx.ui, controller);
           try {
             for (const command of selected) {
@@ -173,6 +197,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
             off();
             ctx.ui.setStatus('verify', undefined);
           }
+          let fix = false;
           await openSkillBrowser(ctx, (browser) => ({
             title: 'Verification results',
             text: results
@@ -181,8 +206,28 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
                   `${r.command}  ·  exit ${r.code ?? 'unknown'}  ·  ${r.durationMs} ms\n${r.failure}`,
               )
               .join('\n'),
-            actions: [{ label: 'Back', run: () => browser.close() }],
+            actions: [
+              ...(results.some(({ code }) => code !== 0)
+                ? [
+                    {
+                      label: 'Fix this',
+                      run: () => {
+                        fix = true;
+                        browser.close();
+                      },
+                    },
+                  ]
+                : []),
+              { label: 'Back', run: () => browser.close() },
+            ],
           }));
+          if (fix) {
+            const draft = ctx.ui.getEditorText().trimEnd();
+            ctx.ui.setEditorText(
+              (draft ? `${draft}\n\n` : '') + fixPrompt(results),
+            );
+            return;
+          }
         }
       } catch (error) {
         ctx.ui.notify(
