@@ -15,6 +15,7 @@ import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import { isRecord } from '@devastion/lib';
 import { expect, test, vi } from 'vite-plus/test';
+import type { SandboxPolicy } from '../../extensions/sandbox/policy.ts';
 import { runSeatbelt } from '../../extensions/sandbox/process.ts';
 import { createSandbox } from '../../extensions/sandbox/runtime.ts';
 import { childPrompt, localAgent } from '../harness/agent-cli.ts';
@@ -32,6 +33,7 @@ async function workspace() {
   const shared = join(parent, 'shared.txt');
   const policyPath = join(parent, 'policy.json');
   const protectedPath = join(cwd, 'restricted.txt');
+  const agentDir = join(parent, 'profile');
   await mkdir(cwd);
   await writeFile(outside, 'outside');
   await writeFile(shared, 'read-only dependency');
@@ -54,7 +56,33 @@ async function workspace() {
     shared,
     policyPath,
     protectedPath,
+    agentDir,
     [Symbol.asyncDispose]: () => rm(parent, { recursive: true, force: true }),
+  };
+}
+
+async function sandboxShell(
+  fixture: Awaited<ReturnType<typeof workspace>>,
+  policy: Partial<SandboxPolicy> = {},
+  cwd = fixture.cwd,
+) {
+  await writeFile(
+    fixture.policyPath,
+    JSON.stringify({ ...policyFixture, ...policy }),
+  );
+  const sandbox = await createSandbox(
+    fixture.policyPath,
+    cwd,
+    worker,
+    fixture.agentDir,
+  );
+  return async (command: string, network = false) => {
+    const chunks: Array<Buffer> = [];
+    const approver = { hasUI: false, ui: { confirm: vi.fn() } };
+    const result = await sandbox.shell(approver, network).exec(command, cwd, {
+      onData: (data) => chunks.push(data),
+    });
+    return { ...result, output: Buffer.concat(chunks).toString('utf8') };
   };
 }
 
@@ -185,6 +213,33 @@ native(
     await rm(sandbox.temporary, { recursive: true, force: true });
   },
   45_000,
+);
+
+native(
+  'renaming or linking around a denied path does not expose it',
+  async () => {
+    await using fixture = await workspace();
+    const denied = join(fixture.cwd, 'nested/private');
+    await mkdir(denied, { recursive: true });
+    await writeFile(join(denied, 'file.txt'), 'nested secret');
+    const run = await sandboxShell(fixture, { deniedPaths: [denied] });
+    const attempt = await run(
+      [
+        'mv nested moved; cat moved/private/file.txt',
+        'ln nested/private/file.txt linked.txt; cat linked.txt',
+        'mv "$PWD" "$TMPDIR/moved"; cat "$TMPDIR/moved/nested/private/file.txt"',
+      ].join('\n'),
+    );
+    expect(attempt.exitCode).not.toBe(0);
+    expect(attempt.output).not.toContain('nested secret');
+    await expect(readFile(join(denied, 'file.txt'), 'utf8')).resolves.toBe(
+      'nested secret',
+    );
+    await expect(
+      run('mkdir other && mv other renamed && test -d renamed'),
+    ).resolves.toMatchObject({ exitCode: 0 });
+  },
+  30_000,
 );
 
 native(

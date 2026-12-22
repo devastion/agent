@@ -296,6 +296,8 @@ export function seatbeltProfile(
     ...(denied.length > 0
       ? [
           `(deny file-read* file-test-existence file-map-executable file-write* ${filters('subpath', denied)})`,
+          // Rules match paths, so renaming a parent would expose the denied path under a new name.
+          `(deny file-write-unlink ${filters('path-ancestors', denied)})`,
         ]
       : []),
   ].join('\n');

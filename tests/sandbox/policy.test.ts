@@ -71,7 +71,10 @@ test('profile quotes paths, denies physical secret paths, and grants IP only on 
     expect(deny).toContain(
       `(allow file-write* (subpath "${parent}") (subpath "${parent}/tmp"))`,
     );
-    expect(deny.split('\n').at(-1)).toContain(JSON.stringify(secret));
+    expect(deny.split('\n').at(-2)).toContain(JSON.stringify(secret));
+    expect(deny.split('\n').at(-1)).toBe(
+      `(deny file-write-unlink (path-ancestors ${JSON.stringify(alias)}) (path-ancestors ${JSON.stringify(secret)}))`,
+    );
     expect(deny).not.toContain('allow network-outbound');
     expect(allow).toContain('(allow network-outbound (remote ip))');
   } finally {
