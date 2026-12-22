@@ -272,9 +272,9 @@ Verification and manual checkpoints require an idle interactive session and expl
 
 Agent saves a private snapshot before direct `edit` and `write` calls, including delegated calls. Shell commands and external editors are outside automatic capture. A skipped snapshot produces a warning and the edit can continue.
 
-Use `/checkpoint path` or run `/checkpoint` and select changed files with Space and Tab. Use `/checkpoints` to preview saved versions and `/restore` to select one file. Check the preview before approving. Restoring an absent-file snapshot removes the file. Agent checks for edits since preview and respects sandbox approval policy.
+Use `/checkpoint path` or run `/checkpoint` and select changed files with Space and Tab. Use `/checkpoints` to preview or delete saved versions and `/restore` to select one file. Check the preview before approving. Restoring an absent-file snapshot removes the file. Agent checks for edits since preview and respects sandbox approval policy.
 
-Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Restoring a file first saves the version it replaces as a manual snapshot. Manual snapshots survive automatic pruning. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
+Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Restoring a file first saves the version it replaces as a manual snapshot. Manual snapshots stay until you delete them. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
 
 ### Prompt templates
 

@@ -282,18 +282,31 @@ export default function checkpoints(
     }
     const original = await store.load(selected.id);
     const current = await capture(ctx, original.path);
-    if (current.digest === original.digest) {
-      ctx.ui.notify('File matches this checkpoint.', 'info');
-      return;
-    }
-    const preview = mask(restorePreview(current, original));
+    const unchanged = current.digest === original.digest;
+    const preview = unchanged
+      ? 'File matches this checkpoint.'
+      : mask(restorePreview(current, original));
     if (!restore) {
-      await openSkillBrowser(ctx, (browser) => ({
+      const remove = await openSkillBrowser(ctx, (browser) => ({
         title: 'Restore preview',
         text: preview,
         vim: true,
-        actions: [{ label: 'Close', run: () => browser.close() }],
+        actions: [
+          { label: 'Close', run: () => browser.close() },
+          { label: 'Delete checkpoint', run: () => browser.close(true) },
+        ],
       }));
+      if (
+        remove &&
+        (await ctx.ui.confirm('Delete this checkpoint?', selected.label))
+      ) {
+        await store.remove(selected.id);
+        ctx.ui.notify('Checkpoint deleted.', 'info');
+      }
+      return;
+    }
+    if (unchanged) {
+      ctx.ui.notify(preview, 'info');
       return;
     }
     if (
@@ -343,7 +356,7 @@ export default function checkpoints(
   }
   for (const [command, description] of [
     ['checkpoint', 'Save a private snapshot of a workspace file'],
-    ['checkpoints', 'Browse saved file checkpoints'],
+    ['checkpoints', 'Browse and delete saved file checkpoints'],
     ['restore', 'Preview and restore a selected file checkpoint'],
   ] as const) {
     pi.registerCommand(command, {

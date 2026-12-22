@@ -196,6 +196,11 @@ export async function checkpointStore(profile: string, cwd: string) {
       }
       return read(id);
     },
+    async remove(id: string) {
+      if ((await list()).includes(id)) {
+        await rm(join(directory, id), { force: true });
+      }
+    },
     async save(data: FileSnapshot, automatic: boolean, retention: number) {
       if (!validSnapshot(data)) {
         throw new Error('Invalid snapshot.');
