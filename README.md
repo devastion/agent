@@ -261,7 +261,7 @@ Press `Space s` to stash the draft or `Space S` to choose a stashed draft. The s
 Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
 
 - Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
-- Use `/review-diff` to ask the agent to inspect staged, unstaged and untracked files. Use `/review-code` for a read-only review of code changes with concrete findings.
+- Use `/review-code` for a read-only review with concrete findings. Without arguments it covers staged, unstaged and untracked changes.
 - After a response, `/followup` opens any next steps the assistant explicitly suggested. Choosing one puts it in the editor for review; it is not sent automatically. Existing editor text is preserved.
 - Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. Choose `Fix this` to put the failed commands and their masked output in the editor, below any draft, then edit and send it. The sandbox runs checks offline.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
@@ -280,9 +280,9 @@ Snapshots include exact file contents, even when previews mask values. They live
 
 Give a [prompt template](prompts/) an optional task or focus, such as `/explore how roles are loaded`.
 
-- Explore and plan with `/explore`, `/research`, `/discuss`, `/explain` and `/plan`.
+- Explore and plan with `/explore`, `/research`, `/discuss` and `/plan`.
 - Make changes with `/implement`, `/fix`, `/refactor`, `/simplify`, `/test` and `/document`.
-- Assess changes with `/audit`, `/review-diff`, `/review-code` and `/verify-claims`. `/verify` remains available for running supported project checks.
+- Assess changes with `/audit`, `/review-code` and `/verify-claims`. `/verify` remains available for running supported project checks.
 - Wrap up with `/reflect` or `/handoff`. Use `/commit-message` and `/pr-description` to draft text. Use `/commit` to stage and commit verified changes.
 
 Override a template with the same filename in your profile's `prompts/` or a trusted project's `.agents/prompts/`. Use `--no-prompt-templates` to skip discovery.

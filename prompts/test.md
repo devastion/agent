@@ -1,8 +1,8 @@
 ---
 description: Fill coverage gaps
-argument-hint: "[task or focus]"
+argument-hint: '[path, behavior, or gap]'
 ---
 
-Trace behavior to tests and prioritize untested failure paths. Add deterministic tests using existing fixtures. Run focused tests and report the behavior covered and remaining gaps.
+Test: ${@:-the behavior changed in this session}
 
-User request or focus: $@
+Trace behavior to tests and prioritize untested failure paths. Add deterministic tests using existing fixtures. Confirm each new test can fail. Run focused tests and report the behavior covered and remaining gaps.

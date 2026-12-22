@@ -1,8 +1,8 @@
 ---
 description: Refactor while preserving behavior
-argument-hint: "[task or focus]"
+argument-hint: '[path, module, or structure]'
 ---
 
-Map callers, contracts and invariants. Cover untested behavior before editing. Keep the public interface stable unless requested. Make focused changes and compare behavior with the baseline.
+Refactor: ${@:-ask which code to restructure before editing}
 
-User request or focus: $@
+Move, split, extract or rename. Map callers, contracts and invariants. Cover untested behavior before editing. Keep the public interface stable unless requested. Make focused changes and compare behavior with the baseline.
