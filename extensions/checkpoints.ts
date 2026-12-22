@@ -1,4 +1,5 @@
 import { isUtf8 } from 'node:buffer';
+import { access } from 'node:fs/promises';
 import { relative } from 'node:path';
 import {
   captureFile,
@@ -23,6 +24,7 @@ import {
   queueUserDialog,
 } from '@devastion/lib/ui';
 import {
+  createEditTool,
   createEditToolDefinition,
   createWriteToolDefinition,
   generateUnifiedPatch,
@@ -66,6 +68,32 @@ export function restorePreview(current: FileSnapshot, original: FileSnapshot) {
     '\n' +
     generateUnifiedPatch(original.path, before.toString(), after.toString())
   );
+}
+
+/**
+ * Finds the file Pi's edit tool would change. The tool also accepts other
+ * spellings of a name, so run its own lookup and stop before it reads.
+ */
+async function editTarget(path: string, ctx: ExtensionContext) {
+  let target = resolveToolPath(path, ctx.cwd);
+  const lookup = createEditTool(ctx.cwd, {
+    operations: {
+      access: (file) => access(file),
+      readFile: (file) => {
+        target = file;
+        return Promise.reject(new Error('Lookup only.'));
+      },
+      writeFile: () => Promise.reject(new Error('Lookup only.')),
+    },
+  });
+  await lookup
+    .execute(
+      'checkpoint',
+      { path, edits: [{ oldText: 'a', newText: 'b' }] },
+      ctx.signal,
+    )
+    .catch(() => undefined);
+  return target;
 }
 
 export default function checkpoints(
@@ -133,11 +161,11 @@ export default function checkpoints(
         return;
       }
       try {
-        await save(
-          ctx,
-          relative(ctx.cwd, resolveToolPath(path, ctx.cwd)),
-          true,
-        );
+        const target =
+          event.toolName === 'edit'
+            ? await editTarget(path, ctx)
+            : resolveToolPath(path, ctx.cwd);
+        await save(ctx, relative(ctx.cwd, target), true);
       } catch (error) {
         (parent ?? ctx).ui.notify(
           'Checkpoint skipped. ' + mask(String(error)),

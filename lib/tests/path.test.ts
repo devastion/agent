@@ -6,7 +6,7 @@ describe('projectPath', () => {
   it.each([
     ['src/a.ts', 'src/a.ts'],
     ['/repo/src/a.ts', 'src/a.ts'],
-    ['@src/a.ts', 'src/a.ts'],
+    ['@src/a.ts', '@src/a.ts'],
   ])('resolves %s inside the project to %s', (path, expected) => {
     expect(projectPath('/repo', path)).toBe(expected);
   });

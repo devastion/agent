@@ -15,7 +15,7 @@ export function bundledDirectory(resource: 'prompts' | 'roles' | 'skills') {
 }
 
 export function projectPath(cwd: string, path: string): string | undefined {
-  const expanded = path.replace(/^@/u, '').replace(/^~(?=$|\/)/u, homedir());
+  const expanded = path.replace(/^~(?=$|\/)/u, homedir());
   const rel = relative(cwd, resolve(cwd, expanded));
   if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`)) {
     return undefined;
@@ -23,10 +23,9 @@ export function projectPath(cwd: string, path: string): string | undefined {
   return isAbsolute(rel) ? undefined : rel.split(sep).join('/');
 }
 
+/** Resolves a path as Pi's write tool does: as written, apart from `~` and file URLs. */
 export function resolveToolPath(input: string, cwd: string) {
-  let path = input
-    .replaceAll(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu, ' ')
-    .replace(/^@/u, '');
+  let path = input;
   if (path === '~' || path.startsWith('~/')) {
     path = join(homedir(), path.slice(2));
   }
