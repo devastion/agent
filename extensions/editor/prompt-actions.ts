@@ -99,9 +99,12 @@ async function updateStash<T>(change: (items: Array<Draft>) => Promise<T>) {
 
 export function stashDraft(text: string) {
   if (!text.trim()) {
-    return Promise.resolve(undefined);
+    return Promise.resolve('empty' as const);
   }
   return updateStash(async (items) => {
+    if (items.length >= stashLimit) {
+      return 'full' as const;
+    }
     const draft = {
       id: crypto.randomUUID().slice(0, 8),
       text,
@@ -287,8 +290,15 @@ export function promptActions({
           if (!isCurrent(version)) {
             return;
           }
-          if (!stashed) {
+          if (stashed === 'empty') {
             ctx.ui.notify('Prompt draft is empty.', 'info');
+            return;
+          }
+          if (stashed === 'full') {
+            ctx.ui.notify(
+              `${stashLimit} drafts are already stashed. Restore one first. The draft was kept.`,
+              'warning',
+            );
             return;
           }
           if (prompt.snapshot().value !== value) {

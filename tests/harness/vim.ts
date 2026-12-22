@@ -85,6 +85,7 @@ export async function vim(
     () => false,
     (text) => text,
     (mode) => mode,
+    () => undefined,
   );
   if (!prompt) {
     throw new Error(

@@ -138,6 +138,10 @@ export function connectPrompt(
       warnPutLimit();
     } else if (paste(new Text(draft), offset)) {
       repeat = prepare ? undefined : paste;
+      if (!draft && prompt.mode === 'INSERT') {
+        const text = new Text(prompt.host.getText());
+        prompt.cursor(text, text.value.length);
+      }
     }
   }
 
@@ -194,8 +198,8 @@ export function connectPrompt(
       prompt.reset();
     }
   };
-  prompt.leaveInsert = () => {
-    lastInsertOffset = prompt.offset;
+  prompt.leaveInsert = (at = prompt.offset) => {
+    lastInsertOffset = at;
     if (!insert) {
       return;
     }
@@ -807,7 +811,8 @@ export function connectPrompt(
             : 'V-BLOCK';
       prompt.redraw();
     } else if (action === 'gi') {
-      enter(text, text.normal(lastInsertOffset), 'i');
+      const { end } = text.bounds(text.line(lastInsertOffset));
+      enter(text, Math.min(lastInsertOffset, end), 'i');
     } else if (action === 'x' && !visual) {
       void operation(text, at, { ...command, operator: 'd', key: 'l' });
     } else if (action === 'D' || action === 'C' || action === 'Y') {

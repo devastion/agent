@@ -90,6 +90,37 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
   const mask = (text: string) => sessionMask(pi.events).mask(text);
   const transcript = createTranscript(mask, () => maskRevision);
 
+  /** Checks text that a transcript action wants to put in the draft. */
+  function draftText(
+    ctx: ExtensionContext,
+    source: string,
+    mode?: 'prepare' | 'restore',
+  ) {
+    const text = mask(source);
+    if (mode === 'prepare' && redactionMarker.test(text)) {
+      return undefined;
+    }
+    if (ctx.ui.getEditorText()) {
+      ctx.ui.notify('Clear or stash the draft first.', 'warning');
+      return undefined;
+    }
+    if (mode !== 'prepare' && !allowsInsertion(ctx, '', text)) {
+      return undefined;
+    }
+    const expanded = text.replaceAll('\t', '    ');
+    if (Buffer.byteLength(expanded) > putLimit) {
+      ctx.ui.notify('Vim put would make the draft too large.', 'warning');
+      return undefined;
+    }
+    if (mode === 'prepare' && expanded !== text) {
+      ctx.ui.notify(
+        'Pi expands tabs to spaces. Review the command before submitting.',
+        'warning',
+      );
+    }
+    return expanded;
+  }
+
   function localClipboard(ctx: ExtensionContext, signal: AbortSignal) {
     return clipboard(
       (message) => ctx.ui.notify(message, 'warning'),
@@ -123,10 +154,12 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
       signal,
       neovimExecutable,
     )
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!signal.aborted) {
           ctx.ui.notify(
-            'Could not open Neovim. Only non-private workspace files are allowed.',
+            error instanceof Error
+              ? mask(error.message)
+              : 'Could not open Neovim.',
             'warning',
           );
         }
@@ -182,6 +215,19 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
       ctx.ui.notify('No code block in this branch.', 'warning');
       return;
     }
+    if (shortcut === 'gy') {
+      const block = transcript(
+        ctx.sessionManager.getBranch(),
+        live.values(),
+        tools.values(),
+      ).findLast((candidate) => candidate.role === 'assistant');
+      if (block) {
+        copy(block.text);
+      } else {
+        ctx.ui.notify('No assistant message in this branch.', 'info');
+      }
+      return;
+    }
     opening = true;
     try {
       const transfer = await ctx.ui.custom<Transfer | undefined>(
@@ -230,32 +276,10 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
                 cwd: ctx.cwd,
                 copy,
                 insert: (text, mode) => {
-                  text = mask(text);
-                  if (mode === 'prepare' && redactionMarker.test(text)) {
-                    return;
-                  }
-                  if (ctx.ui.getEditorText()) {
-                    ctx.ui.notify('Clear or stash the draft first.', 'warning');
-                    return;
-                  }
-                  if (mode === 'prepare' || allowsInsertion(ctx, '', text)) {
-                    const hasTabs = text.includes('\t');
-                    text = text.replaceAll('\t', '    ');
-                    if (Buffer.byteLength(text) > putLimit) {
-                      ctx.ui.notify(
-                        'Vim put would make the draft too large.',
-                        'warning',
-                      );
-                      return;
-                    }
-                    if (mode === 'prepare' && hasTabs) {
-                      ctx.ui.notify(
-                        'Pi expands tabs to spaces. Review the command before submitting.',
-                        'warning',
-                      );
-                    }
+                  const value = draftText(ctx, text, mode);
+                  if (value !== undefined) {
                     finish({
-                      value: register(text),
+                      value: register(value),
                       before: false,
                       count: 1,
                       ...(mode === 'prepare' ? { prepare: true } : null),
@@ -311,15 +335,6 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
               jump({ id: block.id, offset: 0 }, true);
             } else {
               ctx.ui.notify('No matching message in this branch.', 'info');
-            }
-          } else if (shortcut === 'gy') {
-            const block = view.blocks.findLast(
-              (candidate) => candidate.role === 'assistant',
-            );
-            if (block) {
-              copy(block.text);
-            } else {
-              ctx.ui.notify('No assistant message in this branch.', 'info');
             }
           } else if (shortcut.startsWith('[') || shortcut.startsWith(']')) {
             const current = view.anchor;
@@ -528,31 +543,14 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
               });
           },
           insert: (text, mode) => {
-            text = mask(text);
-            if (mode === 'prepare' && redactionMarker.test(text)) {
+            const value = draftText(ctx, text, mode);
+            if (value === undefined) {
               return;
             }
-            if (ctx.ui.getEditorText()) {
-              ctx.ui.notify('Clear or stash the draft first.', 'warning');
-              return;
-            }
-            if (mode === 'prepare' || allowsInsertion(ctx, '', text)) {
-              const hasTabs = text.includes('\t');
-              const expanded = text.replaceAll('\t', '    ');
-              if (Buffer.byteLength(expanded) > putLimit) {
-                ctx.ui.notify(
-                  'Vim put would make the draft too large.',
-                  'warning',
-                );
-                return;
-              }
-              if (mode === 'prepare' && hasTabs) {
-                ctx.ui.notify(
-                  'Pi expands tabs to spaces. Review the command before submitting.',
-                  'warning',
-                );
-              }
-              ctx.ui.setEditorText(expanded);
+            if (draft && ctx.ui.getEditorComponent() === draft.factory) {
+              draft.put(register(value), false, 1, mode === 'prepare');
+            } else {
+              ctx.ui.setEditorText(value);
             }
           },
           edit: (target) => {
@@ -593,7 +591,8 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
           return true;
         },
         (text) => ctx.ui.theme.bg('selectedBg', text),
-        (mode, query, hint) => promptLabel(ctx.ui.theme, mode, query, hint),
+        (mode, query) => promptLabel(ctx.ui.theme, mode, query),
+        (data) => tui.terminal.write(data),
         (current, text) => allowsInsertion(ctx, current, text),
       );
       if (prompt) {

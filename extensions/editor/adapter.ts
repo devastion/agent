@@ -102,7 +102,8 @@ export class PromptEditor {
     | 'SEARCH' = 'INSERT';
   modalInput: (data: string) => boolean = () => false;
   insertInput: (data: string) => void = (data) => this.nativeInput(data);
-  leaveInsert: () => void = () => undefined;
+  /** Ends an insert. `at` is where the cursor was before it moved back. */
+  leaveInsert: (at?: number) => void = () => undefined;
   nativeInput: (data: string) => void;
   reset: () => void = () => undefined;
   dispose: () => void = () => undefined;
@@ -233,7 +234,8 @@ export function attach(
   redraw: () => void,
   interrupt: () => boolean,
   paint: (text: string) => string,
-  label: (mode: string, query: string | undefined, hint: string) => string,
+  label: (mode: string, query: string | undefined) => string,
+  write: (data: string) => void,
   allowPaste: (current: string, result: string) => boolean = (
     current,
     result,
@@ -252,7 +254,7 @@ export function attach(
     } else {
       prompt.cursor(text, offset);
     }
-    prompt.leaveInsert();
+    prompt.leaveInsert(snapshot.offset);
   }
 
   const paste = editor.handlePaste.bind(editor);
@@ -272,36 +274,38 @@ export function attach(
   };
   const render = editor.render.bind(editor);
   let shape: string | undefined;
-  let hint = '';
-  let hintTimer: ReturnType<typeof setTimeout> | undefined;
+  let popupTimer: ReturnType<typeof setTimeout> | undefined;
   let hidePopup: (() => void) | undefined;
-  const clearHint = () => {
+  const closePopup = () => {
     hidePopup?.();
     hidePopup = undefined;
-    if (hintTimer) {
-      clearTimeout(hintTimer);
-    }
-    hintTimer = undefined;
-    hint = '';
+    clearTimeout(popupTimer);
+    popupTimer = undefined;
   };
   prompt.closeShortcuts = () => {
-    clearHint();
+    closePopup();
     prompt.cancelPicker();
     prompt.cancelPrefix();
   };
-  prompt.dispose = () => prompt.reset();
+  prompt.dispose = () => {
+    prompt.reset();
+    if (shape) {
+      // Give the shell back its own cursor shape.
+      write('\u001b[0 q');
+    }
+  };
   editor.render = (width) => {
     const next = prompt.mode === 'INSERT' ? '\u001b[6 q' : '\u001b[2 q';
     if (next !== shape) {
       shape = next;
-      process.stdout.write(next);
+      write(next);
     }
     return prompt.highlight(render(width), width, paint);
   };
   const border = editor.renderBottomBorder.bind(editor);
   editor.renderBottomBorder = (width, hidden) => {
     const line = border(width, hidden);
-    const text = ` ${label(prompt.pendingPrefix() === 'Space' ? 'LEADER' : prompt.mode, prompt.query(), hint)} `;
+    const text = ` ${label(prompt.pendingPrefix() === 'Space' ? 'LEADER' : prompt.mode, prompt.query())} `;
 
     const cells = visibleWidth(text);
     if (width <= cells) {
@@ -311,7 +315,7 @@ export function attach(
   };
 
   editor.handleInput = (data) => {
-    clearHint();
+    closePopup();
     if (matchesKey(data, 'ctrl+c') && interrupt()) {
       return;
     }
@@ -349,7 +353,7 @@ export function attach(
         redraw();
       }
       if (prompt.mode === 'NORMAL' && prefix) {
-        hintTimer = setTimeout(() => {
+        popupTimer = setTimeout(() => {
           if (
             editor.focused !== false &&
             prompt.mode === 'NORMAL' &&
@@ -373,30 +377,6 @@ export function attach(
       redraw();
     } else {
       editor.onExtensionShortcut?.(data);
-      if (prompt.mode === 'NORMAL') {
-        const help: Record<string, string> = {
-          d: 'd operator · w word · $ line end',
-          r: 'r{char} replace · R replace mode · s/S substitute',
-          J: 'Join next line · * # search word · { } paragraphs',
-          '[': '[p history · [s stashed draft · [m message · [c code',
-          ']': ']p history · ]s stashed draft · ]m message · ]c code',
-          ' ': 'Space leader · model, session, draft, tools, palette',
-          c: 'c operator · w word · $ line end',
-          y: 'y operator · w word · $ line end',
-          f: 'f find · F reverse · t till',
-          z: 'z scroll controls',
-        };
-        const value =
-          typeof data === 'string' && data.length === 1
-            ? help[data]
-            : undefined;
-        if (value) {
-          hintTimer = setTimeout(() => {
-            hint = value;
-            redraw();
-          }, 350);
-        }
-      }
     }
   };
   return prompt;

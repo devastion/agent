@@ -254,7 +254,7 @@ Press `Space ?` to find a shortcut by name or key sequence. Type `error`, select
 
 Open the transcript with `/vim` or `gr`. Use `/` to search and `ga` to see the actions for the current cell. Use `y` to yank into a Vim register and `p` to put it into the prompt. Use the `+` register to copy to the system clipboard. Press `q` to close the reader.
 
-Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear or stash a draft before inserting content from a transcript action.
+Press `Space s` to stash the draft or `Space S` to choose a stashed draft. The stash holds 30 drafts. Clear or stash a draft before inserting content from a transcript action.
 
 ### Working on a change
 

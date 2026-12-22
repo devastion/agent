@@ -6,11 +6,14 @@ import { join } from 'node:path';
 import type { TUI } from '@earendil-works/pi-tui';
 
 import { isPathWithin, privatePath, resolveToolPath } from '../path.ts';
+import { hasErrorCode } from '../record.ts';
 import { redactionMarker } from '../secrets.ts';
 
 export type EditorTarget =
   | { path: string; line: number }
   | { code: string; language: string };
+
+const refused = 'Only non-private workspace files can be opened in Neovim.';
 
 export async function openNeovim(
   tui: TUI,
@@ -32,19 +35,23 @@ export async function openNeovim(
         target.line < 1 ||
         redactionMarker.test(target.path)
       ) {
-        throw new Error('Invalid file reference');
+        throw new Error('This file reference cannot be opened.');
       }
       const path = resolveToolPath(target.path, cwd);
       if (!isPathWithin(cwd, path) || privatePath(path)) {
-        throw new Error('Invalid path');
+        throw new Error(refused);
       }
-      const file = await realpath(path);
+      const file = await realpath(path).catch((error: unknown) => {
+        throw hasErrorCode(error, 'ENOENT')
+          ? new Error('The file no longer exists.', { cause: error })
+          : error;
+      });
       if (
         !isPathWithin(await realpath(cwd), file) ||
         privatePath(file) ||
         !(await stat(file)).isFile()
       ) {
-        throw new Error('Invalid file');
+        throw new Error(refused);
       }
       args.push(`+${target.line}`, '--', file);
     } else {
@@ -69,7 +76,11 @@ export async function openNeovim(
         };
         signal?.addEventListener('abort', stop, { once: true });
         child.once('error', (failure) => {
-          error = failure;
+          error = hasErrorCode(failure, 'ENOENT')
+            ? new Error('Neovim is not installed or not on PATH.', {
+                cause: failure,
+              })
+            : failure;
         });
         child.once('close', (status) => {
           signal?.removeEventListener('abort', stop);
