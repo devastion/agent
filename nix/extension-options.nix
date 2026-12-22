@@ -66,7 +66,7 @@ in
     maxRecallTokens = mkOption {
       type = positiveSafeInteger;
       default = 1500;
-      description = "Token budget for recalled memories.";
+      description = "Token budget for memories added per prompt.";
     };
     databasePath = optional (types.strMatching "/.*") "Absolute runtime path to the memory database. Defaults to agent/memory.db under XDG_DATA_HOME or ~/.local/share.";
   };

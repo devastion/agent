@@ -121,7 +121,7 @@ The following options also work in Home Manager under `programs.agent.extensions
 | Option                   | Default | Behavior                                                    |
 | ------------------------ | ------- | ----------------------------------------------------------- |
 | `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.     |
-| `memory.maxRecallTokens` | `1500`  | Estimated token budget for saved context.                   |
+| `memory.maxRecallTokens` | `1500`  | Estimated token budget for memories added per prompt.       |
 | `tasks.enable`           | `true`  | Enable the tasks tool and panel.                            |
 | `verify.enable`          | `true`  | Discover and run project checks.                            |
 | `usage.enable`           | `true`  | Enable local cost and usage reporting.                      |
@@ -330,7 +330,9 @@ New memories default to the project containing the current directory. Agent uses
 
 Use `/memory list`, `/memory search <terms>` or `/memory recall` to browse, select or dismiss entries. Use `/memory edit`, `/memory forget` or `/memory export` to manage one entry. Export writes a new JSON file in the current directory. Session memories use append-only branch history, so editing or forgetting one leaves its previous entries in that history.
 
-In explicitly trusted projects Agent can include matching project memories in model requests. Global and legacy entries require manual selection. Selected entries, session memories and matching project entries share a limit of five items and the configured token budget. Use `memory.autoRecall = false` to disable automatic project matching. Search uses SQLite FTS5 when available and falls back to local word matching.
+In explicitly trusted projects Agent can include matching project memories in model requests. Global and legacy entries require manual selection. A project memory matches when it shares two topic words with your prompt, or one word of at least seven letters. Common words such as `file` and `change` do not count. For each prompt, selected entries, session memories and matching project entries share a limit of five new items and the configured token budget.
+
+Agent adds each memory to the conversation once, after your prompt, and stores it in the session. Earlier messages stay unchanged, so the provider can reuse its prompt cache. A memory can be recalled again after compaction. Selecting or dismissing an entry applies to the current branch and survives resume. If you edit, dismiss or forget a memory, the copy already in the conversation stays until compaction. Use `memory.autoRecall = false` to disable automatic project matching. Search uses SQLite FTS5 when available and falls back to local word matching.
 
 ### Subagents
 
@@ -387,7 +389,7 @@ Automatic routing is disabled by default. Enable it under `programs.agent.extens
 }
 ```
 
-The first version recognizes only the exact requests `Trace <symbol>`, `Where is <symbol> defined?`, and `Review <relative-file-path>`. It starts at most one read-only specialist for an explicitly trusted workspace, then gives the parent bounded, redacted evidence to verify. The parent retains responsibility for the answer. Automatic routing requires the `subagent` tool to be active and skips unavailable, writable, or model-overriding roles. `trace` and `review` can each be set to `null` to disable that route.
+The first version recognizes only the exact requests `Trace <symbol>`, `Where is <symbol> defined?`, and `Review <relative-file-path>`. It starts at most one read-only specialist for an explicitly trusted workspace, then adds bounded, redacted evidence after your prompt for the parent to verify. The evidence stays in the session. The parent retains responsibility for the answer. Automatic routing requires the `subagent` tool to be active and skips unavailable, writable, or model-overriding roles. `trace` and `review` can each be set to `null` to disable that route.
 
 When enabled, prompt guidance also helps the parent decide whether independent subagent investigation, analysis or review would benefit other requests. This model-directed delegation is separate from the deterministic patterns above and does not add a classifier request. Both routes can add child latency and model usage. A failed, incomplete or timed-out automatic child is ignored and the parent continues with its original request. Explicit instructions not to delegate are respected by the parent.
 

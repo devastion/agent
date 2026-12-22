@@ -2,7 +2,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { saveMemory, workspaceRoot } from '@devastion/lib';
+import { isRecord, saveMemory, workspaceRoot } from '@devastion/lib';
 import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -105,6 +105,7 @@ function harness({
   const setStatus = vi.fn<ExtensionUIContext['setStatus']>();
   const on = vi.fn();
   const appendEntry = vi.fn();
+  const stored: Array<{ customType: string; content: string }> = [];
   const confirm = vi.fn<ExtensionUIContext['confirm']>();
   const input = vi.fn<ExtensionUIContext['input']>();
   const api: Pick<ExtensionAPI, 'on' | 'registerCommand' | 'appendEntry'> = {
@@ -156,6 +157,8 @@ function harness({
           customType,
           data,
         })),
+      buildContextEntries: () =>
+        stored.map((message) => ({ type: 'custom_message', ...message })),
     } as ExtensionCommandContext['sessionManager'],
     hasUI: mode === 'tui',
     model: hasModel ? model : undefined,
@@ -172,7 +175,20 @@ function harness({
     }
     // oxlint-disable-next-line quality/no-reflect-apply -- Exercise the mock's captured callback.
     const value: unknown = Reflect.apply(callback, undefined, [event, context]);
-    return JSON.stringify(value) ?? '';
+    const message = isRecord(value) ? value['message'] : undefined;
+    if (
+      !isRecord(message) ||
+      typeof message['customType'] !== 'string' ||
+      typeof message['content'] !== 'string'
+    ) {
+      return '';
+    }
+    // Pi stores the returned message in the session.
+    stored.push({
+      customType: message['customType'],
+      content: message['content'],
+    });
+    return message['content'];
   }
   if (trustEvent) {
     emit('project_trust', {});
@@ -191,10 +207,9 @@ function harness({
     confirm,
     filename: input,
     appendEntry,
-    recall: (query: string) =>
-      emit('context', {
-        messages: [{ role: 'user', content: query, timestamp: 0 }],
-      }),
+    recall: (prompt: string) =>
+      emit('before_agent_start', { messageType: 'user', prompt }),
+    compact: () => stored.splice(0),
     select,
     editor,
     notify,
@@ -413,19 +428,46 @@ test('recalls at most five matching trusted project memories within budget', asy
   expect(app.recall('preference').match(/project preference/gu)).toHaveLength(
     5,
   );
-  expect(app.recall('preference')).not.toMatch(
-    /global preference|other preference/u,
-  );
+  const rest = app.recall('preference');
+  expect(rest.match(/project preference [01]/gu)).toHaveLength(2);
+  expect(rest).not.toMatch(/global preference|other preference/u);
   expect(app.recall('unrelated')).toBe('');
   expect(harness({ trusted: false }).recall('preference')).toBe('');
   expect(harness({ autoRecall: false }).recall('preference')).toBe('');
   expect(harness({ maxRecallTokens: 5 }).recall('preference')).toBe('');
-  app.recall('preference');
   app.select
     .mockImplementationOnce(async (_title, items) => items[0])
     .mockResolvedValueOnce('Dismiss');
   await app.run('recall');
-  expect(app.recall('preference')).not.toContain('preference 6');
+  app.compact();
+  const next = app.recall('preference');
+  expect(next).toContain('preference 5');
+  expect(next).not.toContain('preference 6');
+});
+
+test('stores each memory once and recalls it again after compaction', async () => {
+  const app = harness();
+  await saveMemory(
+    app.path,
+    'Use tabs for indentation',
+    workspaceRoot(directory),
+  );
+  expect(app.recall('Fix the indentation here')).toContain('Use tabs');
+  expect(app.recall('Check the indentation again')).toBe('');
+  app.compact();
+  expect(app.recall('Check the indentation again')).toContain('Use tabs');
+});
+
+test('ignores memories that share only common or short words', async () => {
+  const app = harness();
+  await saveMemory(
+    app.path,
+    'Each release branch needs a changelog file',
+    workspaceRoot(directory),
+  );
+  expect(app.recall('Rename the config file please')).toBe('');
+  expect(app.recall('Which branch is this?')).toBe('');
+  expect(app.recall('Create a branch for the release')).toContain('changelog');
 });
 
 test('manually selects, edits, exports and forgets global memories with approval', async () => {
@@ -437,6 +479,7 @@ test('manually selects, edits, exports and forgets global memories with approval
     .mockResolvedValueOnce('Include in this branch');
   await app.run('search preference');
   expect(app.recall('other')).toContain('global preference');
+  expect(app.recall('other')).toBe('');
   app.confirm.mockResolvedValue(false);
   await app.run('forget');
   expect(app.rows()).toHaveLength(1);

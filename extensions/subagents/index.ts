@@ -205,17 +205,13 @@ export default function subagents(
   });
 
   let pendingRoute: { prompt: string; route: Route } | undefined;
-  let armedRoute:
-    | { prompt: string; route: Route; userTimestamp?: number }
-    | undefined;
-  let evidence: string | undefined;
+  let armedRoute: { prompt: string; route: Route } | undefined;
   let routingRun = 0;
 
   function clearRouting() {
     routingRun++;
     pendingRoute = undefined;
     armedRoute = undefined;
-    evidence = undefined;
   }
 
   if (routing?.enable) {
@@ -247,54 +243,31 @@ export default function subagents(
         !event.images?.length
       ) {
         armedRoute = candidate;
-        evidence = undefined;
         routingRun++;
       }
     });
 
-    pi.on('context', async ({ messages }, context) => {
+    // The run can be cancelled from here on, and the first request has not been sent yet.
+    pi.on('message_end', async ({ message }, context) => {
       const candidate = armedRoute;
-      if (!candidate) {
-        return;
-      }
-      const index = messages.findLastIndex(
-        (message) =>
-          message.role === 'user' &&
-          (typeof message.content === 'string'
-            ? message.content === candidate.prompt
-            : message.content.some(
-                (block) =>
-                  block.type === 'text' && block.text === candidate.prompt,
-              )),
-      );
-      const userMessage = index >= 0 ? messages[index] : undefined;
-      if (evidence) {
-        if (userMessage && candidate.userTimestamp === userMessage.timestamp) {
-          return {
-            messages: [
-              ...messages.slice(0, index),
-              {
-                role: 'custom' as const,
-                customType: 'agent-routing-evidence',
-                display: false,
-                timestamp: userMessage.timestamp,
-                content: evidence,
-              },
-              ...messages.slice(index),
-            ],
-          };
-        }
-        armedRoute = undefined;
-        evidence = undefined;
-        return;
-      }
       if (
-        !userMessage ||
+        !candidate ||
+        message.role !== 'user' ||
+        !(typeof message.content === 'string'
+          ? message.content === candidate.prompt
+          : message.content.some(
+              (block) =>
+                block.type === 'text' && block.text === candidate.prompt,
+            ))
+      ) {
+        return;
+      }
+      armedRoute = undefined;
+      if (
         !context.signal ||
         context.signal.aborted ||
         !isTrustedWorkspace(context)
       ) {
-        armedRoute = undefined;
         return;
       }
       const run = routingRun;
@@ -379,33 +352,19 @@ export default function subagents(
           return { content };
         })();
         const outcome = await Promise.race([operation, expired]);
-        if (!outcome || signal.aborted || run !== routingRun) {
-          if (run === routingRun) {
-            armedRoute = undefined;
-          }
-          clearStatus();
-          return;
-        }
-        evidence = outcome.content;
-        armedRoute = {
-          ...candidate,
-          userTimestamp: userMessage.timestamp,
-        };
-        return {
-          messages: [
-            ...messages.slice(0, index),
+        if (outcome && !signal.aborted && run === routingRun) {
+          // Pi stores the message once, after the prompt, so later requests keep their cached prefix.
+          pi.sendMessage(
             {
-              role: 'custom' as const,
               customType: 'agent-routing-evidence',
+              content: outcome.content,
               display: false,
-              timestamp: userMessage.timestamp,
-              content: evidence,
             },
-            ...messages.slice(index),
-          ],
-        };
+            { deliverAs: 'steer' },
+          );
+        }
       } catch {
-        return;
+        // Routing is optional. The parent continues without evidence.
       } finally {
         clearTimeout(timer);
         clearStatus();

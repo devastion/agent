@@ -23,6 +23,7 @@ import { discoverRoles } from '../../extensions/subagents/roles.ts';
 import subagents, { runReview } from '../../extensions/subagents/index.ts';
 
 const tracePrompt = 'Trace resolveModel';
+type Evidence = Parameters<ExtensionAPI['sendMessage']>[0];
 const traceMessage = {
   role: 'user',
   content: [{ type: 'text', text: tracePrompt }],
@@ -91,6 +92,7 @@ function harness({
   ) => object | void | Promise<object | void>;
   const handlers = new Map<string, Array<Handler>>();
   const appendUsage = vi.fn();
+  const sendMessage = vi.fn<(message: Evidence) => void>();
   const api = {
     appendUsage: (record: unknown) => {
       appendUsage(record);
@@ -117,6 +119,9 @@ function harness({
       tool = value;
     },
     getActiveTools: () => activeTools,
+    sendMessage: (message: Evidence) => {
+      sendMessage(message);
+    },
   };
   const registry = new ModelRegistry(runtime);
   vi.spyOn(registry, 'find').mockImplementation((provider, id) =>
@@ -171,11 +176,14 @@ function harness({
     emit('input', { text: prompt, source: 'interactive' });
     emit('before_agent_start', { messageType: 'user', prompt });
   }
-  function transform(
-    messages: Array<object> = [traceMessage],
+  /** Delivers the prompt as Pi does and returns the evidence queued behind it. */
+  async function deliver(
+    message: object = traceMessage,
     signal = new AbortController().signal,
-  ) {
-    return emit('context', { messages }, { ...context, signal });
+  ): Promise<Evidence | undefined> {
+    sendMessage.mockClear();
+    await emit('message_end', { message }, { ...context, signal });
+    return sendMessage.mock.calls[0]?.[0];
   }
   return {
     shutdown: () => emit('session_shutdown'),
@@ -184,14 +192,14 @@ function harness({
     updates,
     emit,
     arm,
-    transform,
+    deliver,
     isTrusted: () => trusted,
     parameters: registered.parameters,
     call: (args: object, signal?: AbortSignal) =>
       registered.execute('test', args, signal, updates, context),
     route: async (signal?: AbortSignal) => {
       arm();
-      return transform([traceMessage], signal);
+      return deliver(traceMessage, signal);
     },
   };
 }
@@ -286,7 +294,7 @@ test.each([
   },
 );
 
-test('adds successful read-only route evidence only to the initial request context', async () => {
+test('stores successful read-only route evidence once after the prompt', async () => {
   const app = harness({
     trusted: true,
     trustEvent: true,
@@ -296,18 +304,12 @@ test('adds successful read-only route evidence only to the initial request conte
     async (task) =>
       `Found resolveModel at extensions/roles.ts:42\nTask: ${task}`,
   );
-  const result = await app.route();
-  expect(
-    await app.transform([{ ...traceMessage, timestamp: 2 }]),
-  ).toBeUndefined();
-  expect(result).toMatchObject({
-    messages: expect.arrayContaining([
-      expect.objectContaining({
-        role: 'custom',
-        customType: 'agent-routing-evidence',
-      }),
-    ]),
+  expect(await app.route()).toMatchObject({
+    customType: 'agent-routing-evidence',
+    display: false,
+    content: expect.stringContaining('extensions/roles.ts:42'),
   });
+  expect(await app.deliver()).toBeUndefined();
   expect(create).toHaveBeenCalledOnce();
   expect(create.mock.calls[0]?.[0]).toMatchObject({
     tools: ['read', 'grep', 'find', 'ls'],
@@ -348,26 +350,23 @@ test('does not execute automatic work after parent cancellation', async () => {
   expect(create).not.toHaveBeenCalled();
 });
 
-test('reuses evidence once for repeated context and clears it after settlement', async () => {
+test('ignores other messages and clears an unused route after settlement', async () => {
   const app = harness({
     trusted: true,
     trustEvent: true,
     options: { routing: { enable: true } },
   });
   stubChildren(async () => 'Definition located');
-  const first = await app.route();
-  expect(first).toMatchObject({
-    messages: expect.arrayContaining([
-      expect.objectContaining({ customType: 'agent-routing-evidence' }),
-    ]),
-  });
-  expect(await app.transform(structuredClone([traceMessage]))).toEqual(first);
+  app.arm();
   expect(
-    await app.transform([{ ...traceMessage, timestamp: 2 }]),
+    await app.deliver({ ...traceMessage, content: 'Another prompt' }),
+  ).toBeUndefined();
+  expect(
+    await app.deliver({ ...traceMessage, role: 'assistant' }),
   ).toBeUndefined();
   app.emit('agent_settled');
-  expect(await app.transform()).toBeUndefined();
-  expect(create).toHaveBeenCalledOnce();
+  expect(await app.deliver()).toBeUndefined();
+  expect(create).not.toHaveBeenCalled();
 });
 
 test('drops oversized automatic evidence', async () => {
@@ -378,7 +377,7 @@ test('drops oversized automatic evidence', async () => {
   });
   stubChildren(async () => 'x'.repeat(16_385));
   expect(await app.route()).toBeUndefined();
-  expect(await app.transform()).toBeUndefined();
+  expect(await app.deliver()).toBeUndefined();
   expect(create).toHaveBeenCalledOnce();
 });
 
@@ -395,7 +394,7 @@ test('busy RPC input cannot disarm the accepted request', async () => {
     { text: 'Trace another', source: 'rpc' },
     { ...app.context, isIdle: () => false },
   );
-  expect(await app.transform()).toBeDefined();
+  expect(await app.deliver()).toBeDefined();
   expect(create).toHaveBeenCalledOnce();
 });
 
@@ -409,7 +408,7 @@ test('rechecks workspace trust before automatic dispatch', async () => {
   app.arm();
   expect(app.isTrusted()).toBe(true);
   vi.spyOn(app.context, 'isProjectTrusted').mockReturnValue(false);
-  expect(await app.transform()).toBeUndefined();
+  expect(await app.deliver()).toBeUndefined();
   expect(create).not.toHaveBeenCalled();
 });
 
@@ -463,7 +462,7 @@ test('routing timeout releases the parent while child initialization is pending'
     release.resolve();
     await pending;
     await vi.waitFor(() => expect(children[0]?.dispose).toHaveBeenCalledOnce());
-    expect(await app.transform()).toBeUndefined();
+    expect(await app.deliver()).toBeUndefined();
   } finally {
     release.resolve();
     vi.useRealTimers();
