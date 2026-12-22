@@ -27,8 +27,9 @@ const policyPath = process.env['AGENT_SANDBOX_POLICY'];
 if (policyPath === undefined) {
   await main(args, { extensionFactories: bundledExtensions(extensionConfig) });
 } else {
-  const { createSandbox, sandboxArguments } =
-    await import('./extensions/sandbox/runtime.ts');
+  const { sandboxArguments } =
+    await import('./extensions/sandbox/arguments.ts');
+  const { createSandbox } = await import('./extensions/sandbox/runtime.ts');
   const workspace = process.cwd();
   try {
     const options = sandboxArguments(args, workspace, getAgentDir());

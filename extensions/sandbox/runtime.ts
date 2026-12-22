@@ -1,19 +1,19 @@
 import { mkdtempSync, realpathSync, rmdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { isPathWithin, isRecord, errorMessage } from '@devastion/lib';
 import type { Approver } from '@devastion/lib';
 import { exactRedactor } from './redactor.ts';
-import type { ApprovalSubject } from '@devastion/telemetry';
-import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
-import { recordApproval } from '@devastion/telemetry';
-import { deniedBy, isDestructive, requireApproval } from './approvals.ts';
+import { isDestructive } from './approvals.ts';
+import { approvalQueue } from './approval-queue.ts';
+import { terminalOutput } from './terminal.ts';
+import { workerClient } from './worker-client.ts';
 import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
@@ -34,108 +34,6 @@ function runtimeDirectory(file: string) {
     : directory;
 }
 
-const workerBufferLimit = 64 * 1024 * 1024;
-const mutationPreparationTimeout = 30;
-
-function isWorkerResult(value: unknown): value is AgentToolResult<unknown> {
-  return (
-    isRecord(value) &&
-    Array.isArray(value['content']) &&
-    value['content'].every(
-      (item: unknown) =>
-        isRecord(item) &&
-        ((item['type'] === 'text' && typeof item['text'] === 'string') ||
-          (item['type'] === 'image' &&
-            typeof item['data'] === 'string' &&
-            typeof item['mimeType'] === 'string')),
-    )
-  );
-}
-
-export function sandboxArguments(
-  args: Array<string>,
-  cwd: string,
-  defaultAgentDir: string,
-) {
-  let agentDir = defaultAgentDir;
-  const sessionArgs: Array<string> = [];
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    if (arg === '--') {
-      sessionArgs.push(...args.slice(index));
-      break;
-    }
-    if (arg === '--agent-dir') {
-      const directory = args[++index];
-      if (!directory) {
-        throw new Error('--agent-dir requires a directory.');
-      }
-      agentDir = resolve(cwd, directory.replace(/^~(?=\/|$)/u, homedir()));
-    } else if (arg !== undefined) {
-      sessionArgs.push(arg);
-    }
-  }
-  if (parseArgs(sessionArgs).extensions?.length) {
-    throw new Error('External extensions are disabled in the Agent sandbox.');
-  }
-  const command = sessionArgs[0];
-  if (
-    command &&
-    [
-      'mcp',
-      'config',
-      'install',
-      'uninstall',
-      'update',
-      'remove',
-      'list',
-    ].includes(command)
-  ) {
-    throw new Error(`The ${command} command is disabled in the Agent sandbox.`);
-  }
-  return {
-    agentDir,
-    args: command === 'auth' ? args : ['--no-extensions', '--no-mcp', ...args],
-  };
-}
-
-interface PiTerminalOutput {
-  splitIncompleteAnsiSuffix(text: string): {
-    complete: string;
-    pending: string;
-  };
-  stripAnsi(text: string): string;
-}
-
-function isPiTerminalOutput(value: unknown): value is PiTerminalOutput {
-  return (
-    isRecord(value) &&
-    typeof value['splitIncompleteAnsiSuffix'] === 'function' &&
-    typeof value['stripAnsi'] === 'function'
-  );
-}
-
-function isPiShellOutput(value: unknown): value is {
-  sanitizeBinaryOutput(text: string): string;
-} {
-  return isRecord(value) && typeof value['sanitizeBinaryOutput'] === 'function';
-}
-
-async function terminalOutput() {
-  const pi = import.meta.resolve('@earendil-works/pi-coding-agent');
-  const ansi: unknown = await import(new URL('./utils/ansi.js', pi).href);
-  const shell: unknown = await import(new URL('./utils/shell.js', pi).href);
-  if (!isPiTerminalOutput(ansi) || !isPiShellOutput(shell)) {
-    throw new Error(
-      'Pi shell output APIs changed. Review the sandbox redaction pipeline.',
-    );
-  }
-  return {
-    ...ansi,
-    sanitize: (text: string) => shell.sanitizeBinaryOutput(text),
-  };
-}
-
 export async function createSandbox(
   policyPath: string,
   workspace: string,
@@ -154,6 +52,7 @@ export async function createSandbox(
   process.once('exit', () => removeEmptyTemporaryDirectory(temporary));
   const { credentials, env } = toolCredentials(policy, process.env, temporary);
   const redactor = exactRedactor(credentials);
+  const approve = approvalQueue(policy, redactor.mask);
   function maskedError(error: unknown) {
     return new Error(redactor.mask(errorMessage(error)));
   }
@@ -211,44 +110,6 @@ export async function createSandbox(
     return candidate;
   }
 
-  let approvalQueue = Promise.resolve();
-  function approve(
-    approver: Approver,
-    subject: ApprovalSubject,
-    description: string,
-    signal?: AbortSignal,
-  ) {
-    const decision =
-      subject === 'network' ? policy.network : policy.destructiveCommands;
-    const title =
-      subject === 'network' ? 'Network access' : 'Destructive operation';
-    const prompt = () =>
-      requireApproval(
-        decision,
-        approver,
-        title,
-        redactor.mask(description),
-        signal,
-      ).then(
-        (decider) => recordApproval(approver, subject, 'approved', decider),
-        (error: unknown) => {
-          recordApproval(
-            approver,
-            subject,
-            signal?.aborted ? 'cancelled' : 'denied',
-            deniedBy(error),
-          );
-          throw error;
-        },
-      );
-    if (decision !== 'ask' || !approver.hasUI) {
-      return prompt();
-    }
-    const next = approvalQueue.then(prompt);
-    approvalQueue = next.catch(() => undefined);
-    return next;
-  }
-
   function shell(approver: Approver, network = false): BashOperations {
     return {
       async exec(command, cwd, { onData, timeout, signal }) {
@@ -298,89 +159,7 @@ export async function createSandbox(
     };
   }
 
-  async function fileCall<Details>(
-    name: string,
-    args: unknown,
-    cwd: string,
-    expectedVersion: string | undefined,
-    signal?: AbortSignal,
-    readOptions?: ReadOptions,
-  ): Promise<
-    { result: AgentToolResult<Details> } | { error: string; version?: string }
-  > {
-    signal?.throwIfAborted();
-    const mutation = name === 'edit' || name === 'write' || name === 'restore';
-    const chunks: Array<Buffer> = [];
-    const errors: Array<Buffer> = [];
-    const limit = new AbortController();
-    const combined = signal
-      ? AbortSignal.any([signal, limit.signal])
-      : limit.signal;
-    let size = 0;
-    function collect(target: Array<Buffer>, chunk: Buffer) {
-      size += chunk.length;
-      if (size > workerBufferLimit) {
-        limit.abort();
-        return;
-      }
-      target.push(chunk);
-    }
-    const status = await runSeatbelt(
-      {
-        profile: profiles.offline,
-        program: process.execPath,
-        args: mutation ? [workerPath, '--prepare-mutation'] : [workerPath],
-        cwd: workingDirectory(cwd),
-        env,
-      },
-      {
-        input: JSON.stringify({ name, args, expectedVersion, readOptions }),
-        onStdout: (chunk) => collect(chunks, chunk),
-        onStderr: (chunk) => collect(errors, chunk),
-        signal: combined,
-        timeout: mutation ? mutationPreparationTimeout : undefined,
-        waitForCommit: mutation,
-      },
-    ).catch((error: unknown) => {
-      if (limit.signal.aborted) {
-        throw new Error('Sandbox tool output exceeded the worker limit.');
-      }
-      throw error;
-    });
-    if (limit.signal.aborted) {
-      throw new Error('Sandbox tool output exceeded the worker limit.');
-    }
-    if (status !== 0) {
-      const stderr = Buffer.concat(errors).toString('utf8').trim();
-      throw new Error(
-        `Sandbox tool exited with code ${status}.${stderr ? `\n${stderr}` : ''}`,
-      );
-    }
-    let response: unknown;
-    try {
-      response = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    } catch {
-      throw new Error('Invalid response from the sandbox tool.');
-    }
-    if (isRecord(response)) {
-      if (typeof response['error'] === 'string') {
-        return {
-          error: response['error'],
-          ...(typeof response['version'] === 'string'
-            ? { version: response['version'] }
-            : null),
-        };
-      }
-      const result = response['result'];
-      if (isWorkerResult(result)) {
-        // The worker uses the same Pi definition as the caller, including its details type.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        return { result: redactor.data(result as AgentToolResult<Details>) };
-      }
-    }
-    throw new Error('Invalid response from the sandbox tool.');
-  }
-
+  const callWorker = workerClient(workerPath, profiles.offline, env);
   let mutations = Promise.resolve();
   function file<Details>(
     name: string,
@@ -407,10 +186,10 @@ export async function createSandbox(
             signal,
           );
         }
-        let response = await fileCall<Details>(
+        let response = await callWorker<Details>(
           name,
           args,
-          cwd,
+          workingDirectory(cwd),
           undefined,
           signal,
           readOptions,
@@ -428,10 +207,10 @@ export async function createSandbox(
             `Overwrite ${String(path)}`,
             signal,
           );
-          response = await fileCall<Details>(
+          response = await callWorker<Details>(
             name,
             args,
-            cwd,
+            workingDirectory(cwd),
             response.version,
             signal,
           );
@@ -439,7 +218,7 @@ export async function createSandbox(
         if ('error' in response) {
           throw new Error(response.error);
         }
-        return response.result;
+        return redactor.data(response.result);
       } catch (error) {
         throw maskedError(error);
       }
