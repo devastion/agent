@@ -36,7 +36,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 ## Workspace setup
 
-Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.packageManager`. The Nix development shell (`nix develop` or direnv) provides both and adds `node_modules/.bin` to `PATH`. If `vp` is missing on a fresh checkout, bootstrap it with `pnpm install --frozen-lockfile`. Use `vp run dev` for watch builds.
+Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.packageManager`. The Nix development shell (`nix develop`) provides both and adds `node_modules/.bin` to `PATH`. If `vp` is missing on a fresh checkout, bootstrap it with `pnpm install --frozen-lockfile`. Use `vp run dev` for watch builds.
 
 ## Questions and approvals
 
@@ -76,10 +76,14 @@ Review project resources in `.agents/` and any legacy roles in `.pi/agents/` bef
 
 Put shared non-UI code in `lib/src/`, export it from `lib/src/index.ts`, and import it from `@devastion/lib`. Put shared terminal UI in `lib/src/ui/`, export it from `lib/src/ui/index.ts`, and import it from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
 
-When adding a bundled extension option, keep the schema and factory in `extensions/index.ts`, `nix/extension-options.nix`, the wrapper JSON in `nix/package.nix` and `tests/extensions.test.ts` in sync. Check the copy rules in `vite.config.ts` for new runtime assets. After dependency changes, verify the `pnpmDeps` hash in `nix/package.nix` with `nix build .#agent --no-link`.
+When adding a bundled extension option, keep the schema and factory in `extensions/index.ts`, `nix/extension-options.nix`, the wrapper JSON in `nix/package.nix` and `tests/extensions.test.ts` in sync. Check the copy rules in `vite.config.ts` for new runtime assets. After dependency changes, verify the `pnpmDeps` hash in `nix/package.nix` with `nix build .#agent.pnpmDeps --rebuild --no-link`, then run `nix build .#agent --no-link`. Without `--rebuild`, Nix can reuse a cached result and hide a stale hash.
 
-Use `vite-plus/test` for tests in the matching `tests/`, `.agents/tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. Use `localAgent()` from `tests/harness/agent-cli.ts` for an isolated profile and local model. Run `vp test run tests/sandbox` on macOS with ripgrep and fd installed to exercise native sandbox behavior.
+After a pi upgrade, read its changelog and run `vp test run tests/vim tests/editor`. The adapter in `extensions/editor/adapter.ts` uses private pi-tui members that type checks do not cover.
+
+Keep earlier messages unchanged when injecting context into a conversation, so the provider can reuse its prompt cache. `tests/prompt-cache.test.ts` checks this.
+
+Use `vite-plus/test` for tests in the matching `tests/`, `lib/tests/`, or `telemetry/tests/` directory. Use `vp test run <path>` for focused tests. If the tests launch the CLI, run `vp run build` first. Use `localAgent()` from `tests/harness/agent-cli.ts` for an isolated profile and local model. Run `vp test run tests/sandbox` on macOS with ripgrep and fd installed to exercise native sandbox behavior.
 
 On macOS with Nix, use the development shell so `node`, `rg` and `fd` are on `PATH` through their `/nix/store` directories. The sandbox can read those directories but may fail to resolve tools through profile symlinks under `/etc/profiles`.
 
-For full validation, run `vp run build`, `vp run check`, `vp run test`, and `vp run knip`. The `vp run test` task builds the CLI before running tests with coverage.
+For full validation, run `vp run validate`, which runs `check`, `knip` and `test`. The `test` task builds the CLI before running tests with coverage. The pre-push hook runs the same task.

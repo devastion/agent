@@ -2,11 +2,33 @@ name: CI
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci.yml'
+      - '.agents/**'
+      - 'LICENSE'
+      - 'agents/**'
+      - 'cli.ts'
+      - 'extensions/**'
+      - 'flake.lock'
+      - 'flake.nix'
+      - 'knip.config.ts'
+      - 'lib/**'
+      - 'nix/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'prompts/**'
+      - 'skills/**'
+      - 'telemetry/**'
+      - 'tests/**'
+      - 'tsconfig.json'
+      - 'vite.config.ts'
   pull_request:
     paths:
       - '.github/workflows/ci.yml'
       - '.agents/**'
-      - '.pi/**'
       - 'LICENSE'
       - 'agents/**'
       - 'cli.ts'
@@ -33,7 +55,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           node-version: '26'
@@ -45,7 +67,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           node-version: '26'
@@ -57,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
         with:
           extra_nix_config: |

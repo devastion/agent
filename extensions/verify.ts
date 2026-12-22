@@ -77,7 +77,7 @@ type CheckResult = {
 };
 
 /** Turns failed checks into a prompt, because the model cannot see /verify results. */
-export function fixPrompt(results: ReadonlyArray<CheckResult>): string {
+function fixPrompt(results: ReadonlyArray<CheckResult>): string {
   const sections = results
     .values()
     .filter(({ code }) => code !== 0)

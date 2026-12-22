@@ -8,6 +8,7 @@ const pi = `${piPackage}/dist`;
 export default defineConfig({
   staged: {
     '*': 'vp check --fix',
+    '*.nix': 'nixfmt',
   },
   run: {
     tasks: {
@@ -15,15 +16,17 @@ export default defineConfig({
       test: {
         command: 'vp test run --coverage',
         dependsOn: ['build'],
+        // Results depend on PATH, local ports and Seatbelt.
+        cache: false,
       },
       check: 'vp check',
       knip: 'knip',
+      validate: 'vp run check && vp run knip && vp run test',
     },
   },
   test: {
     include: [
       'tests/**/*.test.ts',
-      '.agents/tests/**/*.test.ts',
       'lib/tests/**/*.test.ts',
       'telemetry/tests/**/*.test.ts',
     ],
@@ -31,7 +34,6 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'extensions/**/*.ts',
-        '.agents/extensions/**/*.ts',
         'lib/src/**/*.ts',
         'telemetry/src/**/*.ts',
       ],

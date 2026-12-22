@@ -1,0 +1,3 @@
+if ! git diff --quiet ORIG_HEAD HEAD -- pnpm-lock.yaml; then
+  echo "pnpm-lock.yaml changed: run vp install" >&2
+fi

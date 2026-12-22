@@ -1,6 +1,6 @@
 ---
 name: terminal-ui
-description: Build Agent terminal panels, Vim navigation, focus handling and cell-width tests.
+description: Build Agent terminal panels, Vim navigation, focus handling and cell-width tests. Use when changing dialogs, panels, shortcuts or the Vim editor.
 ---
 
 Reuse `@devastion/lib/ui`. Use `choose` for selections, `queueUserDialog` to serialize competing dialogs and `overlay` for custom views. Follow `extensions/editor/reader.ts` for Vim movement. Keep input capture scoped to the active view and release it on cancellation.

@@ -28,9 +28,9 @@
     "prepare": "vp config"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0",
-    "@earendil-works/pi-tui": "1.10.0",
-    "skills": "1.11.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-tui": "1.11.0",
+    "skills": "1.12.1",
     "typebox": "^1.4.10"
   },
   "devDependencies": {

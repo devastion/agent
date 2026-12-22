@@ -22,10 +22,8 @@
   },
   "include": [
     "cli.ts",
-    ".agents/extensions",
     "lib",
     "telemetry",
-    ".agents/tests",
     "extensions",
     "tests",
     "vite.config.ts"

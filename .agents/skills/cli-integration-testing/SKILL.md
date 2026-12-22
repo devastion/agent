@@ -1,6 +1,6 @@
 ---
 name: cli-integration-testing
-description: Exercise the built Agent CLI with local model fixtures, RPC sessions and subprocess tests.
+description: Exercise the built Agent CLI with local model fixtures, RPC sessions and subprocess tests. Use when writing or debugging tests that launch the CLI.
 ---
 
 Build with `vp run build`. Use `await using agent = await localAgent()` from `tests/harness/agent-cli.ts` for an isolated profile, local model and OTLP receiver. Supply a finite scripted response sequence for tool workflows.

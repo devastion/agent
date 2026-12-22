@@ -1,6 +1,6 @@
 ---
 name: pi-extension-development
-description: Implement Agent CLI tools, slash commands, lifecycle hooks and bundled extension options.
+description: Implement Agent CLI tools, slash commands, lifecycle hooks and bundled extension options. Use when adding or changing anything under extensions/.
 ---
 
 Start at `extensions/index.ts` and compare the closest existing factory with the installed Pi types. Check that the event runs in each intended mode. Guard interactive dialogs with both `ctx.mode` and `ctx.hasUI`.

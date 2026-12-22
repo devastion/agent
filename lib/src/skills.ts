@@ -215,31 +215,46 @@ export async function stageProjectSkills(
   const root = await mkdtemp(join(tmpdir(), 'agent-skills-'));
   const dispose = () => rm(root, { recursive: true, force: true });
   try {
-    const result = await installSkills(source, {
-      cwd: root,
-      scope: 'project',
-      agents: ['universal'],
-      skills: selected.map((item) => item.name),
-      mode: 'copy',
-      lockfile: false,
-      gitignore: false,
-      telemetry: false,
-      audit: false,
-      duplicates: 'error',
-      symlinks: 'reject',
-      signal,
-    });
+    const installed: Array<
+      Awaited<ReturnType<typeof installSkills>>['installed'][number]
+    > = [];
+    const failed: Array<string> = [];
+    // The installer rejects a whole batch when two names share a folder, so
+    // stage each skill apart and compare the folders it chose.
+    for (const [index, name] of [
+      ...new Set(selected.map((item) => item.name)),
+    ].entries()) {
+      signal.throwIfAborted();
+      const cwd = join(root, String(index));
+      await mkdir(cwd);
+      const result = await installSkills(source, {
+        cwd,
+        scope: 'project',
+        agents: ['universal'],
+        skills: [name],
+        mode: 'copy',
+        lockfile: false,
+        gitignore: false,
+        telemetry: false,
+        audit: false,
+        duplicates: 'error',
+        symlinks: 'reject',
+        signal,
+      });
+      installed.push(...result.installed);
+      failed.push(
+        ...result.failed.map(({ skill, message }) => `${skill}: ${message}`),
+      );
+    }
     const skills: Array<StagedSkill> = [];
     const destinations = new Map<string, number>();
-    for (const target of result.installed) {
-      destinations.set(target.path, (destinations.get(target.path) ?? 0) + 1);
+    for (const target of installed) {
+      const folder = basename(target.path);
+      destinations.set(folder, (destinations.get(folder) ?? 0) + 1);
     }
-    const failed = result.failed.map(
-      ({ skill, message }) => `${skill}: ${message}`,
-    );
-    for (const target of result.installed) {
+    for (const target of installed) {
       signal.throwIfAborted();
-      if ((destinations.get(target.path) ?? 0) > 1) {
+      if ((destinations.get(basename(target.path)) ?? 0) > 1) {
         failed.push(
           `${target.skill}: destination collides with another selected skill.`,
         );

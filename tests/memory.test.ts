@@ -53,11 +53,13 @@ let directory: string;
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'agent-memory-'));
+  vi.stubEnv('PI_CODING_AGENT_DIR', join(directory, 'profile'));
   draft.mockReset();
   draft.mockResolvedValue(response(proposed));
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(directory, { recursive: true, force: true });
 });
 

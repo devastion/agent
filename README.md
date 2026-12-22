@@ -131,10 +131,14 @@ The following options also work in Home Manager under `programs.agent.extensions
 | `prompts.enable`         | `true`  | Load bundled prompt templates.                              |
 | `doctor.enable`          | `true`  | Enable interactive diagnostics.                             |
 | `followup.enable`        | `true`  | Enable the `/followup` command.                             |
+| `header.enable`          | `true`  | Show the custom startup header.                             |
+| `statusline.enable`      | `true`  | Show the custom status line.                                |
 
 OTLP timeouts default to 2,000 ms and are capped at 5,000 ms. Nix accepts 1–5,000 ms.
 
 The custom header and status line are enabled in interactive sessions. Set `extensions.header.enable` or `extensions.statusline.enable` to `false` in your Nix configuration to restore the corresponding Pi display.
+
+Icons use Nerd Font glyphs by default. If they look broken in your terminal font, set `PI_GLYPHS=unicode` or `PI_GLYPHS=ascii` when you start the agent.
 
 Set an environment variable when you start the agent to override its Nix default. Per-signal variables take precedence over shared variables. Supply authentication headers through the runtime environment to keep them out of the Nix store.
 
@@ -248,8 +252,6 @@ Press `Space ?` to find a shortcut by name or key sequence. Type `error`, select
 Open the transcript with `/vim` or `gr`. Use `/` to search and `ga` to see the actions for the current cell. Use `y` to yank into a Vim register and `p` to put it into the prompt. Use the `+` register to copy to the system clipboard. Press `q` to close the reader.
 
 Press `Space s` to stash the draft or `Space S` to choose a stashed draft. Clear or stash a draft before inserting content from a transcript action.
-
-Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled factories to pi.
 
 ### Working on a change
 
@@ -419,7 +421,7 @@ Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` t
 
 ## Development
 
-Requires Node.js 26 and pnpm 13 (pinned by `devEngines.packageManager`). `nix develop` (or direnv via `.envrc`) provides both.
+Requires Node.js 26 and pnpm 13 (pinned by `devEngines.packageManager`). `nix develop` provides both.
 
 ```bash
 vp install        # install dependencies (runs `vp config` via prepare)
@@ -427,14 +429,15 @@ vp run build      # bundle cli.ts to dist/cli.mjs
 vp run test       # build, then run tests with coverage
 vp run check      # format, lint and type check
 vp run knip       # find unused files and dependencies
+vp run validate   # run check, knip and test
 vp run dev        # rebuild on change
 ```
 
-The CLI tests run the built `dist/cli.mjs`, so build before running `vp test` directly. The pre-commit hook runs `vp check --fix` on staged files.
+The CLI tests run the built `dist/cli.mjs`, so build before running `vp test` directly. The pre-commit hook runs `vp check --fix` on staged files and `nixfmt` on staged Nix files. The pre-push hook runs `vp run validate`. After a merge that changes `pnpm-lock.yaml`, a hook reminds you to run `vp install`.
 
 ### Repository layout
 
-Register bundled extensions in `extensions/index.ts`. Review project resources under `.agents/` and legacy roles under `.pi/agents/` before trusting the project. This repository includes seven local development skills under `.agents/skills/`. The installed Pi documentation is in `node_modules/@earendil-works/pi-coding-agent/docs/`.
+Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled factories to pi. Review project resources under `.agents/` and legacy roles under `.pi/agents/` before trusting the project. This repository includes ten local development skills under `.agents/skills/`. The installed Pi documentation is in `node_modules/@earendil-works/pi-coding-agent/docs/`.
 
 For shared non-UI functions, add modules under `lib/src/`, export them from `lib/src/index.ts`, and import them through `@devastion/lib`. The terminal UI uses the workspace package subpath `@devastion/lib/ui`:
 
@@ -443,4 +446,4 @@ For shared non-UI functions, add modules under `lib/src/`, export them from `lib
 - Test UI behavior using `lib/tests/ui/harness.ts` and `vite-plus/test`. Check terminal-cell widths and applicable ASCII, Unicode and Nerd Font glyph sets.
 - Add shared non-UI tests under `lib/tests/`. Do not add package export paths beyond `.` and `./ui` in `lib/package.json`.
 
-Use `vp test run <path>` for focused tests; run `vp run build`, `vp run check`, `vp run test`, and `vp run knip` for the complete check. After a dependency change, update the `pnpmDeps` hash in `nix/package.nix`.
+Use `vp test run <path>` for focused tests; run `vp run validate` for the complete check. After a dependency change, run `nix build .#agent.pnpmDeps --rebuild --no-link` and copy the reported hash to `pnpmDeps` in `nix/package.nix`.

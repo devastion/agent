@@ -31,9 +31,9 @@ type Host = Editor & {
   historyIndex: number;
   navigateHistory(direction: -1 | 1): void;
   submitValue(): void;
-  buildVisualLineMap(
-    width: number,
-  ): Array<{ logicalLine: number; startCol: number; length: number }>;
+  getVisualLayout(width: number): {
+    rows: Array<{ logicalLine: number; startCol: number; length: number }>;
+  };
   lastWidth: number;
   scrollOffset: number;
   renderedVisibleLineCount: number;
@@ -74,8 +74,8 @@ function compatible(editor: Editor): editor is Host {
     typeof editor.navigateHistory === 'function' &&
     'submitValue' in editor &&
     typeof editor.submitValue === 'function' &&
-    'buildVisualLineMap' in editor &&
-    typeof editor.buildVisualLineMap === 'function' &&
+    'getVisualLayout' in editor &&
+    typeof editor.getVisualLayout === 'function' &&
     'lastWidth' in editor &&
     typeof editor.lastWidth === 'number' &&
     'scrollOffset' in editor &&
@@ -168,8 +168,8 @@ export class PromptEditor {
       Math.max(0, Math.floor((width - 1) / 2)),
     );
     const text = new Text(host.getText());
-    const map = host.buildVisualLineMap(host.lastWidth);
-    const rows = map.slice(
+    const layout = host.getVisualLayout(host.lastWidth);
+    const rows = layout.rows.slice(
       host.scrollOffset,
       host.scrollOffset + host.renderedVisibleLineCount,
     );
