@@ -116,6 +116,49 @@ test('tool environment excludes credentials and duplicate secret values', () => 
   });
 });
 
+test('ordinary and short values do not become secrets', () => {
+  const source = {
+    PATH: '/profiles/default/bin:/opt/listed/bin',
+    AWS_PROFILE: 'default',
+    AWS_REGION: 'eu-central-1',
+    AWS_SDK_LOAD_CONFIG: '1',
+    SHORT_TOKEN: 'json',
+    LONG_TOKEN: 'fixture-token',
+    CUSTOM: 'listed',
+  };
+  const allowedEnvironmentVariables = [
+    'AWS_PROFILE',
+    'AWS_SDK_LOAD_CONFIG',
+    'SHORT_TOKEN',
+  ];
+  const result = toolCredentials(
+    parsePolicy({
+      ...policyFixture,
+      allowedEnvironmentVariables,
+      redactEnvironmentVariables: ['CUSTOM'],
+    }),
+    source,
+    '/private/tmp/sandbox',
+  );
+  expect(result.credentials).toEqual(['fixture-token', 'listed']);
+  expect(result.env).toMatchObject({
+    PATH: source.PATH,
+    AWS_PROFILE: 'default',
+  });
+  expect(result.env).not.toHaveProperty('SHORT_TOKEN');
+  expect(result.env).not.toHaveProperty('AWS_SDK_LOAD_CONFIG');
+
+  const explicit = toolCredentials(
+    parsePolicy({
+      ...policyFixture,
+      redactEnvironmentVariables: ['AWS_PROFILE', 'SHORT_TOKEN'],
+    }),
+    source,
+    '/private/tmp/sandbox',
+  );
+  expect(explicit.credentials).toEqual(['default', 'json', 'fixture-token']);
+});
+
 test('sandbox flags take effect before the positional argument separator', () => {
   expect(
     sandboxArguments(

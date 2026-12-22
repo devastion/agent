@@ -112,6 +112,18 @@ export function loadPolicy(path: string) {
 const sensitiveName =
   /(?:^|_)(?:api_?key|key|secret|secrets|token|password|passwd|passphrase|credential|credentials|authentication|authorization|cookie|headers)(?:_|$)|^ssh_|^aws_|^azure_|^gcloud_|^google_application_credentials$|^netrc$|_pat$/iu;
 
+/** Variables that match a sensitive pattern but hold ordinary settings. */
+const ordinaryNames = new Set([
+  'AWS_PROFILE',
+  'AWS_DEFAULT_PROFILE',
+  'AWS_REGION',
+  'AWS_DEFAULT_REGION',
+  'SSH_TTY',
+]);
+
+/** Shorter values, such as "1" or "json", would mask unrelated text. */
+const minimumDetectedLength = 8;
+
 const defaultEnvironment = [
   'HOME',
   'PATH',
@@ -136,10 +148,16 @@ export function toolCredentials(
   const hidden = new Set(
     policy.redactEnvironmentVariables.map((name) => name.toUpperCase()),
   );
+  const listed = (name: string) => hidden.has(name.toUpperCase());
   const excluded = (name: string) =>
-    hidden.has(name.toUpperCase()) || sensitiveName.test(name);
+    listed(name) ||
+    (sensitiveName.test(name) && !ordinaryNames.has(name.toUpperCase()));
   const credentials = Object.entries(source).flatMap(([name, value]) =>
-    value && excluded(name) ? [value] : [],
+    value &&
+    excluded(name) &&
+    (listed(name) || value.length >= minimumDetectedLength)
+      ? [value]
+      : [],
   );
   if (policy.redactionFile !== null) {
     credentials.push(
@@ -154,7 +172,9 @@ export function toolCredentials(
         const value = name === 'HOME' ? homedir() : source[name];
         return value !== undefined &&
           !excluded(name) &&
-          !credentials.some((secret) => value.includes(secret))
+          // Without PATH every command fails. Output still masks the secret.
+          (name === 'PATH' ||
+            !credentials.some((secret) => value.includes(secret)))
           ? [[name, value]]
           : [];
       },

@@ -218,7 +218,11 @@ network access directly.
 Agent disables external extensions, MCP, and automatic package downloads in
 sandbox mode. Pi still connects to the configured model provider. Agent masks
 known secret strings in tool results, full output files, and text sent to the
-model. Masking matches exact strings. If the policy cannot load or Seatbelt
+model. Masking matches exact strings. Variables with names such as `*_TOKEN` or
+`AWS_*` are detected automatically when their value has at least 8 characters.
+`AWS_PROFILE`, `AWS_REGION`, their `AWS_DEFAULT_*` forms and `SSH_TTY` are not
+treated as secrets. List shorter secrets in `redactEnvironmentVariables` or
+`redactionFile`. If the policy cannot load or Seatbelt
 cannot start, Agent exits before running tools. macOS deprecates
 [`sandbox-exec`](https://keith.github.io/xcode-man-pages/sandbox-exec.1.html).
 Run the native integration tests outside the Nix builder with
