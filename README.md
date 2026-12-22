@@ -281,7 +281,7 @@ Snapshots include exact file contents, even when previews mask values. They live
 Give a [prompt template](prompts/) an optional task or focus, such as `/explore how roles are loaded`.
 
 - Explore and plan with `/explore`, `/research`, `/discuss` and `/plan`.
-- Make changes with `/implement`, `/fix`, `/refactor`, `/simplify`, `/test` and `/document`.
+- Make changes with `/implement`, `/fix`, `/refactor`, `/simplify`, `/optimize`, `/test` and `/document`. Use `/address-review` to work through review comments. It drafts replies but never posts them.
 - Assess changes with `/audit`, `/review-code` and `/verify-claims`. `/verify` remains available for running supported project checks.
 - Wrap up with `/reflect` or `/handoff`. Use `/commit-message` and `/pr-description` to draft text. Use `/commit` to stage and commit verified changes.
 

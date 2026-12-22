@@ -134,6 +134,7 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
   }
   const loaded = commands();
   for (const name of [
+    'address-review',
     'audit',
     'commit',
     'commit-message',
@@ -143,6 +144,7 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
     'fix',
     'handoff',
     'implement',
+    'optimize',
     'plan',
     'pr-description',
     'refactor',
