@@ -7,7 +7,7 @@
   fetchPnpmDeps,
   makeWrapper,
   ripgrep,
-  git,
+  gitMinimal,
   fd,
   extensions ? { },
 }:
@@ -107,7 +107,7 @@ stdenv.mkDerivation (finalAttrs: {
   env.pnpm_config_node_linker = "hoisted";
 
   nativeBuildInputs = [
-    git
+    gitMinimal
     nodejs_26
     pnpm
     pnpmConfigHook
@@ -150,10 +150,10 @@ stdenv.mkDerivation (finalAttrs: {
       --prefix PATH : ${
         lib.makeBinPath [
           ripgrep
-          git
           fd
         ]
       } \
+      --suffix PATH : ${lib.makeBinPath [ gitMinimal ]} \
       ${lib.escapeShellArgs (
         [
           "--set"
