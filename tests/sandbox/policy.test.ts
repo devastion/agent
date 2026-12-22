@@ -39,6 +39,11 @@ test('policy validates decisions, absolute paths and environment names', () => {
       allowedEnvironmentVariables: ['name=value'],
     }),
   ).toThrow('allowedEnvironmentVariables');
+  const { protectRepository: _, ...older } = policyFixture;
+  expect(parsePolicy(older).protectRepository).toBe(true);
+  expect(() =>
+    parsePolicy({ ...policyFixture, protectRepository: 'no' }),
+  ).toThrow('protectRepository');
 });
 
 test('profile quotes paths, denies physical secret paths, and grants IP only on request', () => {
@@ -51,22 +56,14 @@ test('profile quotes paths, denies physical secret paths, and grants IP only on 
     writeFileSync(secret, 'fixture');
     symlinkSync(secret, alias);
     const policy = parsePolicy({ ...policyFixture, deniedPaths: [alias] });
-    const deny = seatbeltProfile(
-      policy,
-      parent,
-      join(parent, 'tmp'),
-      [],
-      [],
-      false,
-    );
-    const allow = seatbeltProfile(
-      policy,
-      parent,
-      join(parent, 'tmp'),
-      [],
-      [],
-      true,
-    );
+    const paths = {
+      workspace: parent,
+      temporary: join(parent, 'tmp'),
+      runtimePaths: [],
+      privatePaths: [],
+    };
+    const deny = seatbeltProfile(policy, { ...paths, network: false });
+    const allow = seatbeltProfile(policy, { ...paths, network: true });
     expect(deny).toContain('(deny default)');
     expect(deny).toContain(
       `(allow file-write* (subpath "${parent}") (subpath "${parent}/tmp"))`,

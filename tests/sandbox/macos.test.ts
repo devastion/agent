@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   mkdir,
@@ -240,6 +240,58 @@ native(
     ).resolves.toMatchObject({ exitCode: 0 });
   },
   30_000,
+);
+
+function git(cwd: string, ...args: Array<string>) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(result.stderr);
+  }
+}
+
+native(
+  'repository files that run outside the sandbox stay read-only',
+  async () => {
+    await using fixture = await workspace();
+    git(fixture.cwd, 'init', '-q', '-b', 'main');
+    git(fixture.cwd, 'config', 'user.name', 'Fixture');
+    git(fixture.cwd, 'config', 'user.email', 'fixture@example.invalid');
+    const config = await readFile(join(fixture.cwd, '.git/config'), 'utf8');
+    const attempts = [
+      'echo x > .git/hooks/pre-commit',
+      'git config core.fsmonitor ./evil',
+      'echo ../evil > .git/commondir',
+      'mv .git moved',
+      'mkdir -p .git/modules/child && echo x > .git/modules/child/config',
+      'mkdir -p .agents/extensions',
+      'mkdir -p .pi/agents',
+    ];
+    const run = await sandboxShell(fixture);
+    const guarded = await run(
+      attempts
+        .map(
+          (attempt) => `if (${attempt}); then echo "allowed: ${attempt}"; fi`,
+        )
+        .join('\n'),
+    );
+    expect(guarded.output).not.toContain('allowed:');
+    await expect(
+      readFile(join(fixture.cwd, '.git/config'), 'utf8'),
+    ).resolves.toBe(config);
+    await expect(
+      run(
+        'export GIT_CONFIG_GLOBAL=/dev/null; echo one > file && git add file && git commit -qm one && git switch -qc topic && echo two > file && git stash -q && git stash pop -q && git commit -qam two && git switch -q main && git merge -q topic',
+      ),
+    ).resolves.toMatchObject({ exitCode: 0 });
+
+    const open = await sandboxShell(fixture, { protectRepository: false });
+    await expect(
+      open(
+        'export GIT_CONFIG_GLOBAL=/dev/null; git config fixture.value yes && mkdir -p .agents && echo x > .git/hooks/fixture',
+      ),
+    ).resolves.toMatchObject({ exitCode: 0 });
+  },
+  45_000,
 );
 
 native(

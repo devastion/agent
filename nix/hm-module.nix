@@ -139,6 +139,12 @@ in
         description = "Additional absolute paths that the sandbox cannot read or write.";
       };
 
+      protectRepository = mkOption {
+        type = types.bool;
+        default = true;
+        description = "Keep the workspace's Git config, Git hooks, .agents and .pi read-only, because programs outside the sandbox load them.";
+      };
+
       allowedEnvironmentVariables = mkOption {
         type = strings;
         default = [ ];

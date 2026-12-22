@@ -170,23 +170,15 @@ export async function createSandbox(
     ...(linkedDependencies ? [linkedDependencies] : []),
   ];
   const privatePaths = [policyPath, agentDir];
+  const paths = {
+    workspace: root,
+    temporary,
+    runtimePaths,
+    privatePaths,
+  };
   const profiles = {
-    offline: seatbeltProfile(
-      policy,
-      root,
-      temporary,
-      runtimePaths,
-      privatePaths,
-      false,
-    ),
-    online: seatbeltProfile(
-      policy,
-      root,
-      temporary,
-      runtimePaths,
-      privatePaths,
-      true,
-    ),
+    offline: seatbeltProfile(policy, { ...paths, network: false }),
+    online: seatbeltProfile(policy, { ...paths, network: true }),
   };
   for (const profile of policy.network === 'deny'
     ? [profiles.offline]
@@ -468,7 +460,13 @@ export async function createSandbox(
     return next;
   }
 
-  return { temporary, redactor, shell, file };
+  return {
+    temporary,
+    redactor,
+    protectsRepository: policy.protectRepository,
+    shell,
+    file,
+  };
 }
 
 export type Sandbox = Awaited<ReturnType<typeof createSandbox>>;

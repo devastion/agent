@@ -6,4 +6,5 @@ export const policyFixture = {
   allowedEnvironmentVariables: [],
   redactEnvironmentVariables: [],
   redactionFile: null,
+  protectRepository: true,
 };

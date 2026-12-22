@@ -98,7 +98,11 @@ export function sandboxExtension(
     pi.registerTool({
       ...bash,
       defaultActive: false,
-      description: `${bash.description} Set network to true to request network access for this command.`,
+      description: `${bash.description} Set network to true to request network access for this command.${
+        sandbox.protectsRepository
+          ? ' Git config, Git hooks and .agents are read-only.'
+          : ''
+      }`,
       parameters: Type.Object({
         ...bash.parameters.properties,
         network: Type.Optional(

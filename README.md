@@ -171,6 +171,7 @@ the secret values at startup.
 | `destructiveCommands`                 | `"ask"` | Require approval for recognized destructive commands and overwrites through `write`. Also accepts `"deny"` or `"allow"`.                            |
 | `extraReadPaths`                      | `[]`    | Add read-only paths for tools and their dependencies.                                                                                               |
 | `deniedPaths`                         | `[]`    | Add paths to the built-in rules that protect credential files.                                                                                      |
+| `protectRepository`                   | `true`  | Keep `.git/config`, `.git/hooks`, `.agents` and `.pi` in the workspace read-only.                                                                   |
 | `allowedEnvironmentVariables`         | `[]`    | Add variables to the environment passed to tools. Credential exclusions take precedence.                                                            |
 | `redactEnvironmentVariables`          | `[]`    | Mask these variables’ values and exclude them from tool environments.                                                                               |
 | `redactionFile`                       | `null`  | Read extra strings to mask from a private file at startup.                                                                                          |
@@ -179,6 +180,13 @@ Start Agent from the directory that tools need to modify. The workspace and a
 private temporary directory are writable. System tools and packaged
 dependencies are readable, as are the paths listed in `extraReadPaths`.
 The sandbox also applies to interactive `!` and `!!` commands.
+
+Programs outside the sandbox load the workspace's Git config, Git hooks,
+`.agents` and `.pi`, so sandboxed tools cannot change them. Committing,
+branching and stashing work. `git init` and `git config` fail, and Git reports
+an error when `git push -u` or a branch checkout tries to save upstream
+tracking. Set `protectRepository = false` to allow these writes. Repositories
+nested in the workspace are not covered.
 
 When you overwrite an existing file, Agent writes a temporary file in the
 same directory and then replaces the original. The directory must be writable.

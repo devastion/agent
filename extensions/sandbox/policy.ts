@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isRecord } from '@devastion/lib';
 
 type Decision = 'ask' | 'deny' | 'allow';
@@ -13,6 +13,7 @@ export interface SandboxPolicy {
   allowedEnvironmentVariables: Array<string>;
   redactEnvironmentVariables: Array<string>;
   redactionFile: string | null;
+  protectRepository: boolean;
 }
 
 function strings(
@@ -56,6 +57,10 @@ export function parsePolicy(input: unknown): SandboxPolicy {
   ) {
     throw new Error('Invalid sandbox policy field "redactionFile".');
   }
+  const protectRepository = input['protectRepository'] ?? true;
+  if (typeof protectRepository !== 'boolean') {
+    throw new Error('Invalid sandbox policy field "protectRepository".');
+  }
   return {
     network: decision(input['network'], 'network'),
     destructiveCommands: decision(
@@ -79,6 +84,7 @@ export function parsePolicy(input: unknown): SandboxPolicy {
       environmentName,
     ),
     redactionFile,
+    protectRepository,
   };
 }
 
@@ -246,14 +252,45 @@ function filters(kind: string, paths: ReadonlyArray<string>) {
     .join(' ');
 }
 
+/** Files in a workspace that programs outside the sandbox load or run. */
+function repositoryRules(workspace: string): ReadonlyArray<string> {
+  const git = join(workspace, '.git');
+  const gitFiles = pathVariants([
+    git,
+    join(git, 'config'),
+    join(git, 'config.worktree'),
+    join(git, 'commondir'),
+  ]);
+  const directories = pathVariants([
+    join(git, 'hooks'),
+    join(workspace, '.agents'),
+    join(workspace, '.pi'),
+  ]);
+  const modules = filters('subpath', pathVariants([join(git, 'modules')]));
+  return [
+    `(deny file-write* ${filters('literal', gitFiles)} ${filters('subpath', directories)})`,
+    `(deny file-write* (require-all (require-any ${modules}) (regex #"/(hooks|config)(/|$)")))`,
+    `(deny file-write-unlink ${filters('path-ancestors', [...gitFiles, ...directories])})`,
+  ];
+}
+
+/** Builds the Seatbelt profile that confines one kind of tool call. */
 export function seatbeltProfile(
   policy: SandboxPolicy,
-  workspace: string,
-  temporary: string,
-  runtimePaths: ReadonlyArray<string>,
-  privatePaths: ReadonlyArray<string>,
-  network: boolean,
-) {
+  {
+    workspace,
+    temporary,
+    runtimePaths,
+    privatePaths,
+    network,
+  }: {
+    readonly workspace: string;
+    readonly temporary: string;
+    readonly runtimePaths: ReadonlyArray<string>;
+    readonly privatePaths: ReadonlyArray<string>;
+    readonly network: boolean;
+  },
+): string {
   const readDirectories = pathVariants([
     workspace,
     temporary,
@@ -291,6 +328,7 @@ export function seatbeltProfile(
           '(allow network-bind network-inbound (local ip))',
         ]
       : []),
+    ...(policy.protectRepository ? repositoryRules(workspace) : []),
     `(deny file-read* file-test-existence file-map-executable file-write* (regex #"${credentials}"))`,
     '(allow file-read* file-test-existence (literal "/etc/ssl/cert.pem" "/private/etc/ssl/cert.pem"))',
     ...(denied.length > 0
