@@ -4,6 +4,13 @@ import { constants } from 'node:os';
 
 const seatbelt = '/usr/bin/sandbox-exec';
 const pipeDrainMs = 250;
+// Detached groups outlive Agent, so stop the ones still running when it exits.
+const running = new Set<() => void>();
+process.once('exit', () => {
+  for (const stop of running) {
+    stop();
+  }
+});
 
 interface Invocation {
   profile: string;
@@ -79,6 +86,11 @@ export function runSeatbelt(
   child.stderr?.on('data', options.onStderr);
   child.stdin?.on('error', () => undefined);
   child.once('exit', killGroup);
+  // A mutation worker stops by itself when its input closes, and killing it
+  // after the commit could leave a partial file.
+  if (!waitForCommit) {
+    running.add(killGroup);
+  }
   let abort: ReturnType<typeof addAbortListener> | undefined;
   let timer: NodeJS.Timeout | undefined;
   let drainTimer: NodeJS.Timeout | undefined;
@@ -137,6 +149,7 @@ export function runSeatbelt(
       }
     });
   }).finally(() => {
+    running.delete(killGroup);
     abort?.[Symbol.dispose]();
     clearTimeout(timer);
     clearTimeout(drainTimer);
