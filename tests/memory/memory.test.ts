@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { isRecord } from '@devastion/lib';
 import { saveMemory, workspaceRoot } from '../../extensions/memory/store.ts';
-import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
+import type { OverlayHost } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
@@ -15,13 +15,7 @@ import { createEventBus } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
 import memory from '../../extensions/memory/index.ts';
-import {
-  createTui,
-  keys,
-  plain,
-  problems,
-  theme,
-} from '../../lib/tests/ui/harness.ts';
+import { createOverlay, plain, problems } from '../../lib/tests/ui/harness.ts';
 
 const response = (text: string) => ({
   text,
@@ -81,25 +75,11 @@ function harness({
 } = {}) {
   type Command = Parameters<ExtensionAPI['registerCommand']>[1];
   let command: Command | undefined;
-  let view: OverlayView | undefined;
+  const overlay = createOverlay(20);
   let terminalInput: TerminalInputHandler | undefined;
   const releaseInput = vi.fn(() => {
     terminalInput = undefined;
   });
-  const tui = createTui(20);
-  const custom: OverlayHost['ui']['custom'] = (factory) =>
-    new Promise((resolve, reject) => {
-      void Promise.resolve(
-        factory(tui, theme, keys, (value) => {
-          const current = view;
-          view = undefined;
-          resolve(value);
-          current?.dispose?.();
-        }),
-      ).then((component) => {
-        view = component;
-      }, reject);
-    });
   const select = vi.fn<ExtensionUIContext['select']>();
   const editor = vi.fn<ExtensionUIContext['editor']>();
   const notify = vi.fn<ExtensionUIContext['notify']>();
@@ -141,7 +121,7 @@ function harness({
     | 'onTerminalInput'
   > &
     Pick<OverlayHost['ui'], 'custom'> = {
-    custom,
+    custom: overlay.custom,
     input,
     confirm,
     select,
@@ -204,7 +184,7 @@ function harness({
   emit('session_start', {});
 
   function screen() {
-    const lines = view?.render(54) ?? [];
+    const lines = overlay.view?.render(54) ?? [];
     expect(problems(lines, 54)).toEqual([]);
     expect(lines.length).toBeLessThanOrEqual(17);
     return plain(lines).join('\n');
@@ -227,15 +207,15 @@ function harness({
     input: (data: string) => terminalInput?.(data),
     run: (args = original) => handler(args, commandContext),
     async ready() {
-      await vi.waitFor(() => expect(view).toBeDefined());
+      await vi.waitFor(() => expect(overlay.view).toBeDefined());
       screen();
     },
     press(...inputs: Array<string>) {
       for (const data of inputs) {
-        if (!view?.handleInput) {
+        if (!overlay.view?.handleInput) {
           throw new Error('The review dialog is not active.');
         }
-        view.handleInput(data);
+        overlay.view.handleInput(data);
         screen();
       }
     },

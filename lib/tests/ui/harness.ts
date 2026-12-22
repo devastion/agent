@@ -1,6 +1,7 @@
 import { Theme } from '@earendil-works/pi-coding-agent';
 import type { ThemeBg, ThemeColor } from '@earendil-works/pi-coding-agent';
 import {
+  isFocusable,
   KeybindingsManager,
   setKeybindings,
   stripTerminalSequences,
@@ -10,6 +11,7 @@ import {
 } from '@earendil-works/pi-tui';
 import type { Terminal } from '@earendil-works/pi-tui';
 
+import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import type { Sample, SampleEnv } from './gallery.ts';
 
 export const glyphSets = ['nerd', 'unicode', 'ascii'] as const;
@@ -124,6 +126,42 @@ export function createTui(rows: number) {
   const tui = new TuiMainScreen(new StubTerminal(rows));
   tui.requestRender = () => undefined;
   return tui;
+}
+
+/** Opens overlays without a terminal. `view` is the one on screen. */
+export function createOverlay(rows: number) {
+  const tui = createTui(rows);
+  let current: OverlayView | undefined;
+  const custom: OverlayHost['ui']['custom'] = (factory) =>
+    new Promise((resolve, reject) => {
+      let closed = false;
+      void Promise.resolve(
+        factory(tui, theme, keys, (value) => {
+          if (closed) {
+            return;
+          }
+          closed = true;
+          const view = current;
+          current = undefined;
+          resolve(value);
+          view?.dispose?.();
+        }),
+      ).then((view) => {
+        if (closed) {
+          return;
+        }
+        current = view;
+        if (isFocusable(view)) {
+          view.focused = true;
+        }
+      }, reject);
+    });
+  return {
+    custom,
+    get view() {
+      return current;
+    },
+  };
 }
 
 export function build(sample: Sample, rows = 24) {

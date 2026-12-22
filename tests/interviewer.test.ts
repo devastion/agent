@@ -1,20 +1,13 @@
-import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
+import type { OverlayHost } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionToolContext,
   ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import { isFocusable } from '@earendil-works/pi-tui';
 import { Check } from 'typebox/value';
 import { expect, test, vi } from 'vite-plus/test';
 import interviewer from '../extensions/interviewer.ts';
-import {
-  createTui,
-  keys,
-  plain,
-  problems,
-  theme,
-} from '../lib/tests/ui/harness.ts';
+import { createOverlay, plain, problems } from '../lib/tests/ui/harness.ts';
 
 const up = '\u001b[A';
 const down = '\u001b[B';
@@ -41,34 +34,12 @@ function harness({
   let tool: ToolDefinition | undefined;
   let start: (() => void) | undefined;
   let shutdown: (() => void) | undefined;
-  let component: OverlayView | undefined;
-  const tui = createTui(rows);
+  const overlay = createOverlay(rows);
   const open = vi.fn();
   const custom: OverlayHost['ui']['custom'] = (factory, options) => {
     open(options);
-    expect(component).toBeUndefined();
-    return new Promise((resolve, reject) => {
-      let closed = false;
-      void Promise.resolve(
-        factory(tui, theme, keys, (value) => {
-          if (closed) {
-            return;
-          }
-          closed = true;
-          const view = component;
-          component = undefined;
-          resolve(value);
-          view?.dispose?.();
-        }),
-      ).then((view) => {
-        if (!closed) {
-          component = view;
-          if (isFocusable(view)) {
-            view.focused = true;
-          }
-        }
-      }, reject);
-    });
+    expect(overlay.view).toBeUndefined();
+    return overlay.custom(factory, options);
   };
   const api = {
     registerTool(definition: ToolDefinition) {
@@ -103,7 +74,7 @@ function harness({
   const registered = tool;
 
   function screen() {
-    const lines = component?.render(width) ?? [];
+    const lines = overlay.view?.render(width) ?? [];
     expect(problems(lines, width)).toEqual([]);
     expect(lines.length).toBeLessThanOrEqual(Math.floor(rows * 0.85));
     return plain(lines).join('\n');
@@ -111,10 +82,10 @@ function harness({
 
   function burst(...presses: Array<string>) {
     for (const data of presses) {
-      if (!component?.handleInput) {
+      if (!overlay.view?.handleInput) {
         throw new Error('The interviewer dialog is not active.');
       }
-      component.handleInput(data);
+      overlay.view.handleInput(data);
     }
   }
 
@@ -126,7 +97,7 @@ function harness({
     call: (args: object, signal?: AbortSignal) =>
       registered.execute('test', args, signal, undefined, context),
     async ready() {
-      await vi.waitFor(() => expect(component).toBeDefined());
+      await vi.waitFor(() => expect(overlay.view).toBeDefined());
       screen();
     },
     burst,

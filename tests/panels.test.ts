@@ -16,15 +16,13 @@ import type {
   TerminalInputHandler,
 } from '@earendil-works/pi-coding-agent';
 import { saveMemory } from '../extensions/memory/store.ts';
-import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
+import type { OverlayHost } from '@devastion/lib/ui';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import {
-  createTui,
+  createOverlay,
   glyphSets,
-  keys,
-  theme,
-  problems,
   plain,
+  problems,
 } from '../lib/tests/ui/harness.ts';
 import doctor, { sandboxStatus } from '../extensions/doctor.ts';
 import followup, { lastFollowups } from '../extensions/followup.ts';
@@ -138,24 +136,11 @@ function harness(
     throw new Error('Missing command handler');
   }
   const command: RegisteredCommand['handler'] = handler;
-  let view: OverlayView | undefined;
+  const overlay = createOverlay(55);
   let listener: TerminalInputHandler | undefined;
   const release = vi.fn(() => {
     listener = undefined;
   });
-  const custom: OverlayHost['ui']['custom'] = (factory) =>
-    new Promise((resolve, reject) => {
-      void Promise.resolve(
-        factory(createTui(55), theme, keys, (value) => {
-          const current = view;
-          view = undefined;
-          current?.dispose?.();
-          resolve(value);
-        }),
-      ).then((component) => {
-        view = component;
-      }, reject);
-    });
   const select = vi.fn<ExtensionUIContext['select']>();
   const confirm = vi.fn<ExtensionUIContext['confirm']>();
   const input = vi.fn<ExtensionUIContext['input']>();
@@ -178,7 +163,7 @@ function harness(
     | 'setEditorText'
   > &
     Pick<OverlayHost['ui'], 'custom'> = {
-    custom,
+    custom: overlay.custom,
     getEditorText,
     setEditorText,
     select,
@@ -249,14 +234,14 @@ function harness(
     },
     run: () => command('', context),
     cancel: () => listener?.('\u001b'),
-    close: () => view?.handleInput?.('\u001b'),
-    press: (key: string) => view?.handleInput?.(key),
+    close: () => overlay.view?.handleInput?.('\u001b'),
+    press: (key: string) => overlay.view?.handleInput?.(key),
     async ready() {
-      await vi.waitFor(() => expect(view).toBeDefined());
+      await vi.waitFor(() => expect(overlay.view).toBeDefined());
       for (const width of [18, 40, 80]) {
-        expect(problems(view?.render(width) ?? [], width)).toEqual([]);
+        expect(problems(overlay.view?.render(width) ?? [], width)).toEqual([]);
       }
-      return plain(view?.render(80) ?? []).join('\n');
+      return plain(overlay.view?.render(80) ?? []).join('\n');
     },
   };
 }

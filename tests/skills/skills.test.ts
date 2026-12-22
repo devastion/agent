@@ -5,22 +5,14 @@ import type {
   searchSkillCatalog,
   stageProjectSkills,
 } from '../../extensions/skills/project.ts';
-import type { OverlayHost, OverlayView } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionCommandContext,
   RegisteredCommand,
 } from '@earendil-works/pi-coding-agent';
-import { isFocusable } from '@earendil-works/pi-tui';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
 import skills from '../../extensions/skills/index.ts';
-import {
-  createTui,
-  keys,
-  plain,
-  problems,
-  theme,
-} from '../../lib/tests/ui/harness.ts';
+import { createOverlay, plain, problems } from '../../lib/tests/ui/harness.ts';
 
 const mock = vi.hoisted(() => ({
   changeProjectSkills: vi.fn<typeof changeProjectSkills>(),
@@ -68,24 +60,8 @@ const staged = {
 
 function harness(args = '', width = 80, rows = 30) {
   let command: Pick<RegisteredCommand, 'handler'> | undefined;
-  let component: OverlayView | undefined;
+  const overlay = createOverlay(rows);
   const reload = vi.fn();
-  const custom: OverlayHost['ui']['custom'] = (factory) =>
-    new Promise((resolve, reject) => {
-      void Promise.resolve(
-        factory(createTui(rows), theme, keys, (value) => {
-          const current = component;
-          component = undefined;
-          resolve(value);
-          current?.dispose?.();
-        }),
-      ).then((view) => {
-        component = view;
-        if (isFocusable(view)) {
-          view.focused = true;
-        }
-      }, reject);
-    });
   const api: object = {
     on: vi.fn(),
     registerCommand(name: string, value: Pick<RegisteredCommand, 'handler'>) {
@@ -103,13 +79,13 @@ function harness(args = '', width = 80, rows = 30) {
     mode: 'tui' as const,
     hasUI: true,
     isIdle: () => true,
-    ui: { custom, notify: vi.fn() },
+    ui: { custom: overlay.custom, notify: vi.fn() },
     reload,
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Supply the context fields used by /skill.
   const done = command.handler(args, context as ExtensionCommandContext);
   function screen() {
-    const lines = component?.render(width) ?? [];
+    const lines = overlay.view?.render(width) ?? [];
     expect(problems(lines, width)).toEqual([]);
     expect(lines.length).toBeLessThanOrEqual(
       Math.max(1, Math.floor(rows * 0.85)),
@@ -123,8 +99,8 @@ function harness(args = '', width = 80, rows = 30) {
     ready: (text: string) => vi.waitFor(() => expect(screen()).toContain(text)),
     press(...keys: Array<string>) {
       for (const data of keys) {
-        expect(component).toBeDefined();
-        component?.handleInput?.(data);
+        expect(overlay.view).toBeDefined();
+        overlay.view?.handleInput?.(data);
       }
     },
   };
