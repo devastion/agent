@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { access } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { relative, resolve } from 'node:path';
 import {
   captureFile,
   changedFiles,
@@ -29,6 +29,7 @@ import {
   createWriteToolDefinition,
   generateUnifiedPatch,
   getAgentDir,
+  withFileMutationQueue,
 } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionAPI,
@@ -125,14 +126,17 @@ export default function checkpoints(
     }
     return file.details;
   }
-  async function save(ctx: ExtensionContext, path: string, auto: boolean) {
-    const original = await capture(ctx, path);
+  async function save(
+    ctx: ExtensionContext,
+    original: FileSnapshot,
+    auto: boolean,
+  ) {
     const store = await checkpointStore(getAgentDir(), ctx.cwd);
     const id = await store.save(original, auto, retention);
     const owner = parent ? parents.get(parent.sessionManager) : pi;
     owner?.appendEntry('agent:checkpoint', {
       id,
-      path: mask(path),
+      path: mask(original.path),
       automatic: auto,
     });
   }
@@ -165,7 +169,7 @@ export default function checkpoints(
           event.toolName === 'edit'
             ? await editTarget(path, ctx)
             : resolveToolPath(path, ctx.cwd);
-        await save(ctx, relative(ctx.cwd, target), true);
+        await save(ctx, await capture(ctx, relative(ctx.cwd, target)), true);
       } catch (error) {
         (parent ?? ctx).ui.notify(
           'Checkpoint skipped. ' + mask(String(error)),
@@ -227,7 +231,11 @@ export default function checkpoints(
     let count = 0;
     for (const path of selection) {
       try {
-        await save(ctx, path, false);
+        const original = await capture(ctx, path);
+        if (original.bytes === null) {
+          throw new Error('File not found.');
+        }
+        await save(ctx, original, false);
         count++;
       } catch (error) {
         ctx.ui.notify(mask(`Skipped ${path}. ${String(error)}`), 'warning');
@@ -293,6 +301,8 @@ export default function checkpoints(
     ) {
       return;
     }
+    // Keep the replaced version, so a restore can be undone.
+    await save(ctx, current, false);
     if (sandbox) {
       await sandbox.file(
         'restore',
@@ -302,11 +312,16 @@ export default function checkpoints(
         ctx.signal,
       );
     } else {
-      await restoreFile(ctx.cwd, original, current.digest, async () => {
-        ctx.signal?.throwIfAborted();
-      });
+      await withFileMutationQueue(resolve(ctx.cwd, original.path), () =>
+        restoreFile(ctx.cwd, original, current.digest, async () => {
+          ctx.signal?.throwIfAborted();
+        }),
+      );
     }
-    ctx.ui.notify('Checkpoint restored.', 'info');
+    ctx.ui.notify(
+      'Checkpoint restored. The replaced version is saved as a checkpoint.',
+      'info',
+    );
   }
   for (const [command, description] of [
     ['checkpoint', 'Save a private snapshot of a workspace file'],

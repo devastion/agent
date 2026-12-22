@@ -49,7 +49,7 @@ in
     retention = mkOption {
       type = positiveSafeInteger;
       default = 20;
-      description = "Automatic checkpoints retained per workspace.";
+      description = "Automatic checkpoints retained per workspace. The first checkpoint of each file stays for a day.";
     };
   };
   editor = {

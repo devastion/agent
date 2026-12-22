@@ -118,21 +118,21 @@ If you set a custom `programs.agent.package` and change any extension option fro
 
 The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options.
 
-| Option                   | Default | Behavior                                                    |
-| ------------------------ | ------- | ----------------------------------------------------------- |
-| `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.     |
-| `memory.maxRecallTokens` | `1500`  | Estimated token budget for memories added per prompt.       |
-| `tasks.enable`           | `true`  | Enable the tasks tool and panel.                            |
-| `verify.enable`          | `true`  | Discover and run project checks.                            |
-| `usage.enable`           | `true`  | Enable local cost and usage reporting.                      |
-| `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                    |
-| `checkpoints.automatic`  | `true`  | Capture files before direct edits and writes.               |
-| `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. |
-| `prompts.enable`         | `true`  | Load bundled prompt templates.                              |
-| `doctor.enable`          | `true`  | Enable interactive diagnostics.                             |
-| `followup.enable`        | `true`  | Enable the `/followup` command.                             |
-| `header.enable`          | `true`  | Show the custom startup header.                             |
-| `statusline.enable`      | `true`  | Show the custom status line.                                |
+| Option                   | Default | Behavior                                                                                                     |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------ |
+| `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.                                                      |
+| `memory.maxRecallTokens` | `1500`  | Estimated token budget for memories added per prompt.                                                        |
+| `tasks.enable`           | `true`  | Enable the tasks tool and panel.                                                                             |
+| `verify.enable`          | `true`  | Discover and run project checks.                                                                             |
+| `usage.enable`           | `true`  | Enable local cost and usage reporting.                                                                       |
+| `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                                                                     |
+| `checkpoints.automatic`  | `true`  | Capture files before direct edits and writes.                                                                |
+| `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day. |
+| `prompts.enable`         | `true`  | Load bundled prompt templates.                                                                               |
+| `doctor.enable`          | `true`  | Enable interactive diagnostics.                                                                              |
+| `followup.enable`        | `true`  | Enable the `/followup` command.                                                                              |
+| `header.enable`          | `true`  | Show the custom startup header.                                                                              |
+| `statusline.enable`      | `true`  | Show the custom status line.                                                                                 |
 
 OTLP timeouts default to 2,000 ms and are capped at 5,000 ms. Nix accepts 1–5,000 ms.
 
@@ -271,7 +271,7 @@ Agent saves a private snapshot before direct `edit` and `write` calls, including
 
 Use `/checkpoint path` or run `/checkpoint` and select changed files with Space and Tab. Use `/checkpoints` to preview saved versions and `/restore` to select one file. Check the preview before approving. Restoring an absent-file snapshot removes the file. Agent checks for edits since preview and respects sandbox approval policy.
 
-Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Manual snapshots survive automatic pruning. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
+Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Restoring a file first saves the version it replaces as a manual snapshot. Manual snapshots survive automatic pruning. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
 
 ### Prompt templates
 

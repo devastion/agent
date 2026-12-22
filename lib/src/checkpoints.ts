@@ -181,6 +181,7 @@ export async function restoreFile(
 }
 
 let lastTimestamp = 0;
+const originalLifetime = 24 * 60 * 60 * 1000;
 
 export async function checkpointStore(profile: string, cwd: string) {
   const workspace = await realpath(cwd);
@@ -204,19 +205,37 @@ export async function checkpointStore(profile: string, cwd: string) {
       .sort()
       .reverse();
   }
+  async function read(id: string) {
+    const data: unknown = JSON.parse(
+      await readFile(join(directory, id), 'utf8'),
+    );
+    if (!validSnapshot(data)) {
+      throw new Error('Damaged checkpoint.');
+    }
+    return data;
+  }
+  /** Finds the first snapshot of each file from the last day, so a long run keeps its originals. */
+  async function dailyOriginals(expired: ReadonlyArray<string>) {
+    const originals = new Map<string, string>();
+    const since = Date.now() - originalLifetime;
+    for (const id of expired.toReversed()) {
+      if (Number(id.split('-')[0]) < since) {
+        continue;
+      }
+      const file = await read(id).catch(() => undefined);
+      if (file && !originals.has(file.path)) {
+        originals.set(file.path, id);
+      }
+    }
+    return new Set(originals.values());
+  }
   return {
     list,
     async load(id: string) {
       if (!(await list()).includes(id)) {
         throw new Error('Checkpoint unavailable.');
       }
-      const data: unknown = JSON.parse(
-        await readFile(join(directory, id), 'utf8'),
-      );
-      if (!validSnapshot(data)) {
-        throw new Error('Damaged checkpoint.');
-      }
-      return data;
+      return read(id);
     },
     async save(data: FileSnapshot, automatic: boolean, retention: number) {
       if (!validSnapshot(data)) {
@@ -243,8 +262,11 @@ export async function checkpointStore(profile: string, cwd: string) {
         const expired = (await list())
           .filter((name) => name.includes('-auto-'))
           .slice(retention);
+        const originals = await dailyOriginals(expired);
         await Promise.all(
-          expired.map((name) => rm(join(directory, name), { force: true })),
+          expired
+            .filter((name) => !originals.has(name))
+            .map((name) => rm(join(directory, name), { force: true })),
         );
       }
       return id;
