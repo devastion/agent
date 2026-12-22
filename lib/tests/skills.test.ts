@@ -182,7 +182,7 @@ test('preserves local conflicts and rolls back an unsuccessful manifest write', 
   const failed = await changeProjectSkills(cwd, [
     { kind: 'install', staged: replacement, previous },
   ]);
-  expect(failed.failed[0]).toContain('Could not write the manifest.');
+  expect(failed.failed[0]?.reason).toContain('Could not write the manifest.');
   expect(await readFile(manifest, 'utf8')).toBe(originalRecord);
   expect(await readFile(join(directory, 'SKILL.md'), 'utf8')).toBe(
     staged.markdown,

@@ -31,6 +31,12 @@ const label = {
   missing: 'Missing',
 } as const;
 
+const operationLabels = {
+  install: { done: 'Installed', action: 'skill_install' },
+  update: { done: 'Updated', action: 'skill_update' },
+  remove: { done: 'Removed', action: 'skill_remove' },
+} as const;
+
 function errorMessage(error: unknown) {
   return displayLabel(error instanceof Error ? error.message : String(error));
 }
@@ -122,31 +128,36 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
       locked: true,
     };
     browser.push(working);
-    const verb =
-      changes[0]?.kind === 'remove'
-        ? 'Removed'
-        : changes[0]?.previous
-          ? 'Updated'
-          : 'Installed';
+    // One batch can install some skills and update others.
+    const operations = new Map(
+      changes.map((change) => [
+        change.kind === 'install' ? change.staged.name : change.previous.name,
+        change.kind === 'remove'
+          ? operationLabels.remove
+          : change.previous
+            ? operationLabels.update
+            : operationLabels.install,
+      ]),
+    );
+    const record = (name: string, result: 'success' | 'error') => {
+      const operation = operations.get(name);
+      if (operation) {
+        recordAction(ctx, operation.action, result);
+      }
+    };
     async function apply() {
       assertWritable(ctx);
       return changeProjectSkills(ctx.cwd, changes);
     }
-    const action =
-      verb === 'Removed'
-        ? 'skill_remove'
-        : verb === 'Updated'
-          ? 'skill_update'
-          : 'skill_install';
     const operation = apply();
     saving = operation;
     void operation
       .then((result) => {
-        for (const _name of result.changed) {
-          recordAction(ctx, action, 'success');
+        for (const name of result.changed) {
+          record(name, 'success');
         }
-        for (const _failure of result.failed) {
-          recordAction(ctx, action, 'error');
+        for (const { name } of result.failed) {
+          record(name, 'error');
         }
         if (!browser.current(working)) {
           return;
@@ -159,11 +170,14 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
               ? 'Run /reload when Pi is idle.'
               : undefined,
           text: [
-            ...result.changed.map((name) => `${verb} ${name}`),
-            ...skipped.map((reason) => `Skipped ${reason}`),
-            ...[...failed, ...result.failed].map(
-              (reason) => `Failed ${reason}`,
+            ...result.changed.map(
+              (name) => `${operations.get(name)?.done} ${name}`,
             ),
+            ...skipped.map((reason) => `Skipped ${reason}`),
+            ...[
+              ...failed,
+              ...result.failed.map(({ name, reason }) => `${name}: ${reason}`),
+            ].map((reason) => `Failed ${reason}`),
           ].join('\n'),
           actions: [
             { label: canReload ? 'Later' : 'Done', run: () => browser.close() },
@@ -174,7 +188,9 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
         });
       })
       .catch((error: unknown) => {
-        recordAction(ctx, action, 'error');
+        for (const name of operations.keys()) {
+          record(name, 'error');
+        }
         if (browser.current(working)) {
           browser.replace({
             title: 'Could not save project skills',

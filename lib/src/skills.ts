@@ -524,7 +524,7 @@ export async function changeProjectSkills(
     throw error;
   }
   const changed: Array<string> = [];
-  const failed: Array<string> = [];
+  const failed: Array<{ name: string; reason: string }> = [];
   try {
     await folder(skills);
     await mkdir(skills, { recursive: true });
@@ -535,9 +535,10 @@ export async function changeProjectSkills(
         await applyChange(cwd, change);
         changed.push(name);
       } catch (error) {
-        failed.push(
-          `${name}: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        failed.push({
+          name,
+          reason: error instanceof Error ? error.message : String(error),
+        });
       }
     }
     return { changed, failed };
