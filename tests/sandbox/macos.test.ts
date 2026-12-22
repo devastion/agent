@@ -249,6 +249,39 @@ function git(cwd: string, ...args: Array<string>) {
   }
 }
 
+native(
+  'profile skills are readable while the profile stays private',
+  async () => {
+    await using fixture = await workspace();
+    const skills = join(fixture.agentDir, 'skills');
+    await mkdir(join(skills, 'demo'), { recursive: true });
+    await mkdir(join(skills, 'hidden'));
+    await writeFile(join(skills, 'demo/SKILL.md'), 'demo skill');
+    await writeFile(join(skills, 'demo/.env'), 'sealed value');
+    await writeFile(join(skills, 'hidden/SKILL.md'), 'sealed value');
+    await writeFile(join(fixture.agentDir, 'settings.json'), 'sealed value');
+    const run = await sandboxShell(fixture, {
+      deniedPaths: [join(skills, 'hidden')],
+    });
+    await expect(run(`cat "${skills}/demo/SKILL.md"`)).resolves.toMatchObject({
+      exitCode: 0,
+      output: 'demo skill',
+    });
+    const blocked = await run(
+      [
+        `cat "${skills}/demo/.env"`,
+        `cat "${skills}/hidden/SKILL.md"`,
+        `cat "${fixture.agentDir}/settings.json"`,
+        `echo changed > "${skills}/demo/SKILL.md"`,
+      ].join('\n'),
+    );
+    expect(blocked.output).not.toContain('sealed value');
+    await expect(readFile(join(skills, 'demo/SKILL.md'), 'utf8')).resolves.toBe(
+      'demo skill',
+    );
+  },
+);
+
 native('sandboxed Git reads the user configuration', async () => {
   await using fixture = await workspace();
   const home = join(fixture.cwd, '../home');

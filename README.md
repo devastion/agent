@@ -181,6 +181,9 @@ private temporary directory are writable. System tools and packaged
 dependencies are readable, as are the paths listed in `extraReadPaths`.
 The sandbox also applies to interactive `!` and `!!` commands.
 
+The Agent profile is private, except for its `skills` directory. Skills in the
+profile and in `~/.agents/skills` are readable.
+
 Sandboxed Git can read `~/.gitconfig` and the `config`, `ignore` and
 `attributes` files in `~/.config/git`. Add files that your Git config includes
 from elsewhere to `extraReadPaths`. Git needs its data inside the workspace, so

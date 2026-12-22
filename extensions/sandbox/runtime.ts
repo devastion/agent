@@ -176,6 +176,8 @@ export async function createSandbox(
     temporary,
     runtimePaths,
     privatePaths,
+    // Pi offers skills from both directories, so the model must be able to open them.
+    skillPaths: [join(agentDir, 'skills'), join(homedir(), '.agents/skills')],
     userFiles: gitUserFiles(homedir()),
   };
   const profiles = {

@@ -252,6 +252,16 @@ function filters(kind: string, paths: ReadonlyArray<string>) {
     .join(' ');
 }
 
+function denyAccess(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+  return paths.length === 0
+    ? []
+    : [
+        `(deny file-read* file-test-existence file-map-executable file-write* ${filters('subpath', paths)})`,
+        // Rules match paths, so renaming a parent would expose the denied path under a new name.
+        `(deny file-write-unlink ${filters('path-ancestors', paths)})`,
+      ];
+}
+
 /** Files in a workspace that programs outside the sandbox load or run. */
 function repositoryRules(workspace: string): ReadonlyArray<string> {
   const git = join(workspace, '.git');
@@ -282,6 +292,7 @@ export function seatbeltProfile(
     temporary,
     runtimePaths,
     privatePaths,
+    skillPaths,
     userFiles,
     network,
   }: {
@@ -289,6 +300,8 @@ export function seatbeltProfile(
     readonly temporary: string;
     readonly runtimePaths: ReadonlyArray<string>;
     readonly privatePaths: ReadonlyArray<string>;
+    /** Skill directories to keep readable, even inside a private path. */
+    readonly skillPaths: ReadonlyArray<string>;
     /** Files outside the workspace that common tools need to read. */
     readonly userFiles: ReadonlyArray<string>;
     readonly network: boolean;
@@ -300,10 +313,11 @@ export function seatbeltProfile(
     ...systemDirectories,
     ...runtimePaths,
     ...policy.extraReadPaths,
+    ...skillPaths,
   ]);
   const readFiles = pathVariants([...systemFiles, ...userFiles]);
+  const hidden = pathVariants(privatePaths);
   const denied = pathVariants([
-    ...privatePaths,
     ...policy.deniedPaths,
     ...(policy.redactionFile === null ? [] : [policy.redactionFile]),
   ]);
@@ -332,14 +346,14 @@ export function seatbeltProfile(
         ]
       : []),
     ...(policy.protectRepository ? repositoryRules(workspace) : []),
-    `(deny file-read* file-test-existence file-map-executable file-write* (regex #"${credentials}"))`,
-    '(allow file-read* file-test-existence (literal "/etc/ssl/cert.pem" "/private/etc/ssl/cert.pem"))',
-    ...(denied.length > 0
+    ...denyAccess(hidden),
+    ...(skillPaths.length > 0
       ? [
-          `(deny file-read* file-test-existence file-map-executable file-write* ${filters('subpath', denied)})`,
-          // Rules match paths, so renaming a parent would expose the denied path under a new name.
-          `(deny file-write-unlink ${filters('path-ancestors', denied)})`,
+          `(allow file-read* file-test-existence ${filters('subpath', pathVariants(skillPaths))})`,
         ]
       : []),
+    `(deny file-read* file-test-existence file-map-executable file-write* (regex #"${credentials}"))`,
+    '(allow file-read* file-test-existence (literal "/etc/ssl/cert.pem" "/private/etc/ssl/cert.pem"))',
+    ...denyAccess(denied),
   ].join('\n');
 }

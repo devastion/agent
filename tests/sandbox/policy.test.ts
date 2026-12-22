@@ -61,6 +61,7 @@ test('profile quotes paths, denies physical secret paths, and grants IP only on 
       temporary: join(parent, 'tmp'),
       runtimePaths: [],
       privatePaths: [],
+      skillPaths: [],
       userFiles: [],
     };
     const deny = seatbeltProfile(policy, { ...paths, network: false });
