@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, test, vi } from 'vite-plus/test';
 
-import { samples } from '@devastion/lib/ui';
+import { samples } from './gallery.ts';
 
 import { build, plain, title } from './harness.ts';
 

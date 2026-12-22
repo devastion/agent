@@ -5,12 +5,19 @@ import type {
   TUI,
 } from '@earendil-works/pi-tui';
 
-import { divider, frame, ruleLine } from './frame.ts';
-import { createInterview } from './interview.ts';
-import { fit } from './layout.ts';
-import { meter } from './meter.ts';
-import { glyphs } from './tokens.ts';
-import { gradient, statusMark, styles, usageTone } from './style.ts';
+import {
+  createInterview,
+  divider,
+  fit,
+  frame,
+  glyphs,
+  gradient,
+  meter,
+  ruleLine,
+  statusMark,
+  styles,
+  usageTone,
+} from '@devastion/lib/ui';
 
 export interface SampleEnv {
   theme: Theme;

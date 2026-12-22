@@ -10,7 +10,7 @@ import {
 } from '@earendil-works/pi-tui';
 import type { Terminal } from '@earendil-works/pi-tui';
 
-import type { Sample, SampleEnv } from '@devastion/lib/ui';
+import type { Sample, SampleEnv } from './gallery.ts';
 
 export const glyphSets = ['nerd', 'unicode', 'ascii'] as const;
 

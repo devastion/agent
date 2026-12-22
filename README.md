@@ -444,8 +444,8 @@ Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled
 
 For shared non-UI functions, add modules under `lib/src/`, export them from `lib/src/index.ts`, and import them through `@devastion/lib`. The terminal UI uses the workspace package subpath `@devastion/lib/ui`:
 
-- Put all shared terminal UI components and preview logic in `lib/src/ui/` and export them from `lib/src/ui/index.ts`.
-- Add representative render states to `lib/src/ui/gallery.ts`.
+- Put all shared terminal UI components in `lib/src/ui/` and export them from `lib/src/ui/index.ts`.
+- Add representative render states to `lib/tests/ui/gallery.ts`.
 - Test UI behavior using `lib/tests/ui/harness.ts` and `vite-plus/test`. Check terminal-cell widths and applicable ASCII, Unicode and Nerd Font glyph sets.
 - Add shared non-UI tests under `lib/tests/`. Do not add package export paths beyond `.` and `./ui` in `lib/package.json`.
 
