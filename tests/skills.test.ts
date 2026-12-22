@@ -50,6 +50,7 @@ const hit = {
 };
 const staged = {
   directory: '/tmp/agent-skill-staged',
+  digest: '',
   name,
   skill: name,
   repo,

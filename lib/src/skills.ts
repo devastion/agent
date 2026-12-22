@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   cp,
   lstat,
@@ -166,6 +167,8 @@ export interface StagedSkill {
   description: string;
   markdown: string;
   files: Array<string>;
+  /** Identifies the reviewed contents, so a later change is caught. */
+  digest: string;
 }
 
 interface SkillRecord {
@@ -201,6 +204,21 @@ async function listFiles(
     }),
   );
   return result.flat().sort();
+}
+
+async function digestFiles(directory: string, files: ReadonlyArray<string>) {
+  const hash = createHash('sha256');
+  for (const file of files) {
+    const path = join(directory, file);
+    const stat = await lstat(path);
+    if (!stat.isFile()) {
+      throw new Error(`${file} must be a regular file.`);
+    }
+    const bytes = await readFile(path);
+    hash.update(JSON.stringify([file, stat.mode & 0o777, bytes.length]));
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
 }
 
 export async function stageProjectSkills(
@@ -261,6 +279,8 @@ export async function stageProjectSkills(
         continue;
       }
       try {
+        const files = await listFiles(target.path);
+        const digest = await digestFiles(target.path, files);
         skills.push({
           name: skillFolder(basename(target.path)),
           repo,
@@ -270,7 +290,8 @@ export async function stageProjectSkills(
             selected.find((item) => item.name === target.skill)?.description ??
             '',
           markdown: await readFile(join(target.path, 'SKILL.md'), 'utf8'),
-          files: await listFiles(target.path),
+          files,
+          digest,
         });
       } catch (error) {
         failed.push(`${target.skill}: ${String(error)}`);
@@ -422,6 +443,11 @@ async function applyChange(cwd: string, change: SkillChange) {
         errorOnExist: true,
         force: false,
       });
+      // Tools can write to the staging directory while the user reviews it.
+      const files = await listFiles(prepared);
+      if ((await digestFiles(prepared, files)) !== change.staged.digest) {
+        throw new Error('The staged files changed after review. Try again.');
+      }
       records.set(name, {
         repo: change.staged.repo,
         skill: change.staged.skill,
