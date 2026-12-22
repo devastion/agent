@@ -125,14 +125,8 @@ export default function followup(pi: ExtensionAPI) {
   pi.on('agent_start', (_event, context) => clear(context));
   pi.on('session_tree', (_event, context) => clear(context));
   pi.on('session_shutdown', (_event, context) => clear(context));
-  pi.on('agent_settled', (event, context) => {
-    if (
-      context.mode !== 'tui' ||
-      !context.hasUI ||
-      event.aborted ||
-      context.hasPendingMessages()
-    ) {
-      clear();
+  function offer(context: ExtensionContext) {
+    if (context.mode !== 'tui' || !context.hasUI) {
       return;
     }
     available = lastFollowups(context.sessionManager.getBranch());
@@ -140,6 +134,15 @@ export default function followup(pi: ExtensionAPI) {
       status,
       available.length ? `/followup (${available.length})` : undefined,
     );
+  }
+  // A resumed session can end with suggestions that are still useful.
+  pi.on('session_start', (_event, context) => offer(context));
+  pi.on('agent_settled', (event, context) => {
+    if (event.aborted || context.hasPendingMessages()) {
+      clear();
+      return;
+    }
+    offer(context);
   });
   pi.registerCommand('followup', {
     description: 'Choose a suggested next step and put it in the editor',
