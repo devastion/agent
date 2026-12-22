@@ -123,7 +123,6 @@ The following options also work in Home Manager under `programs.agent.extensions
 | `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.     |
 | `memory.maxRecallTokens` | `1500`  | Estimated token budget for saved context.                   |
 | `tasks.enable`           | `true`  | Enable the tasks tool and panel.                            |
-| `changes.enable`         | `true`  | Enable Git browsing and review.                             |
 | `verify.enable`          | `true`  | Discover and run project checks.                            |
 | `usage.enable`           | `true`  | Enable local cost and usage reporting.                      |
 | `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                    |
@@ -223,12 +222,12 @@ Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled
 Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
 
 - Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
-- Use `/changes` to browse staged, unstaged and untracked files. Press `j` or `k` to move, Enter for the diff, Tab for actions and `q` to close. An asterisk marks a file targeted by an edit or write in this session. The file may also contain your own edits. Neovim is available outside sandbox mode.
-- Use `/review [focus]` to mark changes with Space and choose a review action with Tab. Review sends the selected diffs to the read-only reviewer model. Review smaller groups if the selection exceeds the size limit.
+- Use `/review-diff` to ask the agent to inspect staged, unstaged and untracked files. Use `/review-code` for a read-only review of code changes with concrete findings.
+- After a response, `/followup` opens any next steps the assistant explicitly suggested. Choosing one puts it in the editor for review; it is not sent automatically. Existing editor text is preserved.
 - Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. The sandbox runs checks offline.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
 
-Git review, verification and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
+Verification and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
 
 ### File recovery
 
@@ -244,7 +243,7 @@ Give a [prompt template](prompts/) an optional task or focus, such as `/explore 
 
 - Explore and plan with `/explore`, `/research`, `/discuss`, `/explain` and `/plan`.
 - Make changes with `/implement`, `/fix`, `/refactor`, `/simplify`, `/test` and `/document`.
-- Assess changes with `/audit`, `/review-diff`, `/review-code` and `/verify-claims`. The interactive `/review` and `/verify` commands remain available separately.
+- Assess changes with `/audit`, `/review-diff`, `/review-code` and `/verify-claims`. `/verify` remains available for running supported project checks.
 - Wrap up with `/reflect` or `/handoff`. Use `/commit-message` and `/pr-description` to draft text. Use `/commit` to stage and commit verified changes.
 
 Override a template with the same filename in your profile's `prompts/` or a trusted project's `.agents/prompts/`. Use `--no-prompt-templates` to skip discovery.

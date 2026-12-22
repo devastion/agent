@@ -18,7 +18,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { Check } from 'typebox/value';
-import type { Sandbox } from './sandbox/runtime.ts';
+import type { Sandbox } from '../sandbox/runtime.ts';
 
 const sessionKey = 'agent.memory';
 const sessionRecord = Type.Object({

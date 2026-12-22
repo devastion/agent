@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
 import { bundledDirectory } from '@devastion/lib';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
@@ -32,24 +33,35 @@ export function selectedSkills(options: {
     .difference(new Set(options.exclude));
 }
 
-export function bundledSkills(pi: ExtensionAPI, names: Set<string>) {
-  if (parseArgs(process.argv.slice(2)).noSkills) {
-    return;
-  }
+export function bundle(pi: ExtensionAPI, selected: Set<string>) {
+  const { noSkills, noPromptTemplates } = parseArgs(process.argv.slice(2));
   pi.on('resources_discover', () => {
     const directory = bundledDirectory('skills');
-    const existing = new Set(
-      pi
-        .getCommands()
-        .filter(({ source }) => source === 'skill')
-        .map(({ name }) => name),
-    );
-    return {
-      skillPaths: names
+    const commands = pi.getCommands();
+    const existingSkills = new Set(
+      commands
         .values()
-        .filter((name) => !existing.has(`skill:${name}`))
-        .map((name) => join(directory, name, 'SKILL.md'))
+        .filter(({ source }) => source === 'skill')
+        .map(({ name }) => name)
         .toArray(),
+    );
+    const existingPrompts = new Set(commands.map(({ name }) => name));
+    return {
+      skillPaths: noSkills
+        ? []
+        : selected
+            .values()
+            .filter((name) => !existingSkills.has(`skill:${name}`))
+            .map((name) => join(directory, name, 'SKILL.md'))
+            .toArray(),
+      promptPaths: noPromptTemplates
+        ? []
+        : readdirSync(bundledDirectory('prompts'))
+            .values()
+            .filter((name) => name.endsWith('.md'))
+            .filter((name) => !existingPrompts.has(name.slice(0, -3)))
+            .map((name) => join(bundledDirectory('prompts'), name))
+            .toArray(),
     };
   });
 }

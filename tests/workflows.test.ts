@@ -1,7 +1,7 @@
 import { checkpointStore, isRecord } from '@devastion/lib';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import prompts from '../extensions/prompts.ts';
+import { bundle } from '../extensions/bundle.ts';
 import { readTasks } from '../extensions/tasks.ts';
 import { usageReport } from '../extensions/usage.ts';
 
@@ -61,25 +61,34 @@ test('persists task updates across model turns', async () => {
   expect(requests.at(-1)).toContain('completed');
 }, 15_000);
 
-test('discovers root prompt templates from source and respects overrides', () => {
-  let discover: (() => { promptPaths: Array<string> }) | undefined;
+test('discovers prompts and selected skills from one bundled resource extension', () => {
+  let discover:
+    | (() => { promptPaths: Array<string>; skillPaths: Array<string> })
+    | undefined;
   const api: object = {
     getCommands: () => [{ name: 'plan' }],
-    on(event: string, handler: () => { promptPaths: Array<string> }) {
+    on(
+      event: string,
+      handler: () => { promptPaths: Array<string>; skillPaths: Array<string> },
+    ) {
       if (event === 'resources_discover') {
         discover = handler;
       }
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub only discovery and command lookup.
-  prompts(api as ExtensionAPI);
+  bundle(api as ExtensionAPI, new Set(['testing']));
+  const resources = discover?.();
   const directory = join(root, 'prompts');
   const expected = readdirSync(directory)
     .values()
     .filter((name) => name.endsWith('.md') && name !== 'plan.md')
     .map((name) => join(directory, name))
     .toArray();
-  expect(discover?.().promptPaths.toSorted()).toEqual(expected.toSorted());
+  expect(resources?.promptPaths.toSorted()).toEqual(expected.toSorted());
+  expect(resources?.skillPaths).toEqual([
+    join(root, 'skills/testing/SKILL.md'),
+  ]);
 });
 
 test('loads packaged commands and respects prompt overrides and flags', () => {
@@ -153,9 +162,10 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
       readFileSync(join(root, 'prompts', name + '.md'), 'utf8'),
     );
   }
+  expect(
+    loaded.filter((command) => command['name'] === 'followup'),
+  ).toMatchObject([{ source: 'extension' }]);
   for (const name of [
-    'changes',
-    'review',
     'checkpoint',
     'checkpoints',
     'restore',
@@ -173,7 +183,7 @@ test('loads packaged commands and respects prompt overrides and flags', () => {
   expect(disabled).not.toContainEqual(
     expect.objectContaining({ source: 'prompt' }),
   );
-  for (const name of ['review', 'verify']) {
+  for (const name of ['verify']) {
     expect(disabled).toContainEqual(
       expect.objectContaining({ name, source: 'extension' }),
     );

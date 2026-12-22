@@ -12,7 +12,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 
-import memory from '../extensions/memory.ts';
+import memory from '../extensions/memory/index.ts';
 import { runChild } from '../extensions/subagents/child.ts';
 import {
   createTui,

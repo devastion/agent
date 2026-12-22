@@ -39,7 +39,6 @@ let
 in
 {
   tasks.enable = enabled "Whether to load the tasks extension.";
-  changes.enable = enabled "Whether to load the changes extension.";
   verify.enable = enabled "Whether to load the verify extension.";
   usage.enable = enabled "Whether to load the usage extension.";
   doctor.enable = enabled "Whether to load the doctor extension.";

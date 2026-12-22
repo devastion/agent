@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { selectedSkills } from '../extensions/bundled-skills.ts';
+import { selectedSkills } from '../extensions/bundle.ts';
 import { bundledExtensions, readExtensionConfig } from '../extensions/index.ts';
 import interviewer from '../extensions/interviewer.ts';
 import telemetry from '../extensions/telemetry/index.ts';
@@ -15,7 +15,6 @@ test('registers all bundled extensions by default', () => {
 
 test.each([
   'tasks',
-  'changes',
   'verify',
   'usage',
   'checkpoints',
@@ -122,18 +121,22 @@ test('expands bundled groups and applies exclusions after individual selections'
   );
   const extensions = bundledExtensions(config);
   expect(extensions).not.toContain(skills);
-  expect(extensions).toHaveLength(15);
+  expect(extensions).toHaveLength(14);
 });
 
-test('registers bundled discovery only for a nonempty selection', () => {
-  const baseline = bundledExtensions({});
+test('uses the single bundle extension for prompts and selected skills', () => {
+  const baseline = bundledExtensions({}).length;
   const include = ['verification'];
-  const selected = bundledExtensions({ skills: { include } });
-  expect(selected).toContain(skills);
-  expect(selected).toHaveLength(baseline.length + 1);
+  expect(bundledExtensions({ skills: { include } })).toHaveLength(baseline);
   expect(
-    bundledExtensions({ skills: { include, exclude: include } }),
-  ).toHaveLength(baseline.length);
+    bundledExtensions({ prompts: { enable: false }, skills: { include } }),
+  ).toHaveLength(baseline);
+  expect(
+    bundledExtensions({
+      prompts: { enable: false },
+      skills: { include, exclude: include },
+    }),
+  ).toHaveLength(baseline - 1);
 });
 
 test.each(['groups', 'include', 'exclude'])(

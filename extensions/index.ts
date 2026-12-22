@@ -4,15 +4,14 @@ import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
 
-import { bundledSkills, selectedSkills } from './bundled-skills.ts';
-import changes from './changes.ts';
+import { bundle, selectedSkills } from './bundle.ts';
 import checkpoints from './checkpoints.ts';
 import doctor from './doctor.ts';
 import editor from './editor/index.ts';
 import header from './header.ts';
 import interviewer from './interviewer.ts';
-import memory from './memory.ts';
-import prompts from './prompts.ts';
+import memory from './memory/index.ts';
+import followup from './followup.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { Sandbox } from './sandbox/runtime.ts';
 import skills from './skills.ts';
@@ -34,7 +33,6 @@ const optionalToggle = Type.Optional(
 );
 const extensionConfig = Type.Object({
   tasks: optionalToggle,
-  changes: optionalToggle,
   verify: optionalToggle,
   usage: optionalToggle,
   doctor: optionalToggle,
@@ -156,8 +154,8 @@ export function bundledExtensions(
     extensions.push(skills);
   }
   const selected = selectedSkills(config.skills ?? {});
-  if (selected.size > 0) {
-    extensions.push((pi) => bundledSkills(pi, selected));
+  if (selected.size > 0 || config.prompts?.enable !== false) {
+    extensions.push((pi) => bundle(pi, selected));
   }
   if (config.statusline?.enable !== false) {
     extensions.push(statusline);
@@ -178,11 +176,6 @@ export function bundledExtensions(
   if (config.tasks?.enable !== false) {
     extensions.push(tasks);
   }
-  if (config.changes?.enable !== false) {
-    extensions.push((pi) =>
-      changes(pi, sandbox, config.editor?.neovimExecutable),
-    );
-  }
   if (config.verify?.enable !== false) {
     extensions.push((pi) => verify(pi, sandbox));
   }
@@ -191,9 +184,6 @@ export function bundledExtensions(
   }
   if (config.checkpoints?.enable !== false) {
     extensions.push((pi) => checkpoints(pi, sandbox, config.checkpoints));
-  }
-  if (config.prompts?.enable !== false) {
-    extensions.push(prompts);
   }
   if (config.doctor?.enable !== false) {
     const disabled = new Set(
@@ -215,6 +205,7 @@ export function bundledExtensions(
       ),
     );
   }
+  extensions.push(followup);
   if (config.telemetry?.enable !== false) {
     extensions.push(telemetry);
   }

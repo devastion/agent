@@ -26,6 +26,7 @@ import {
   plain,
 } from '../lib/tests/ui/harness.ts';
 import doctor from '../extensions/doctor.ts';
+import followup, { lastFollowups } from '../extensions/followup.ts';
 import verify from '../extensions/verify.ts';
 import { startVerification } from '../extensions/telemetry/index.ts';
 import tasks, { readTasks } from '../extensions/tasks.ts';
@@ -36,7 +37,7 @@ vi.mock(import('../extensions/telemetry/index.ts'), { spy: true });
 
 function harness(
   cwd: string,
-  name: 'tasks' | 'verify' | 'doctor',
+  name: 'tasks' | 'verify' | 'doctor' | 'followup',
   trusted = true,
 ) {
   const manager = SessionManager.inMemory(cwd);
@@ -115,6 +116,9 @@ function harness(
       join(cwd, 'nvim'),
     );
   }
+  if (name === 'followup') {
+    followup(pi);
+  }
   if (name === 'tasks') {
     tasks(pi);
   }
@@ -151,12 +155,23 @@ function harness(
   const isProjectTrusted = vi.fn(() => trusted);
   const isIdle = vi.fn(() => true);
   const sessionManager: ExtensionCommandContext['sessionManager'] = manager;
+  const setEditorText = vi.fn<ExtensionUIContext['setEditorText']>();
+  const getEditorText = vi.fn(() => '');
   const ui: Pick<
     ExtensionUIContext,
-    'select' | 'confirm' | 'input' | 'notify' | 'setStatus' | 'onTerminalInput'
+    | 'select'
+    | 'confirm'
+    | 'input'
+    | 'notify'
+    | 'setStatus'
+    | 'onTerminalInput'
+    | 'getEditorText'
+    | 'setEditorText'
   > &
     Pick<OverlayHost['ui'], 'custom'> = {
     custom,
+    getEditorText,
+    setEditorText,
     select,
     confirm,
     input,
@@ -171,6 +186,7 @@ function harness(
     cwd,
     mode: 'tui',
     hasUI: true,
+    hasPendingMessages: () => false,
     sessionManager,
     isProjectTrusted: () => isProjectTrusted(),
     isIdle: () => isIdle(),
@@ -185,14 +201,20 @@ function harness(
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Provide only the context members used by the panel.
   const context = ctx as ExtensionCommandContext;
-  const emit = (key: string) => listeners.get(key)?.({}, context);
+  const emit = (key: string, event: object = {}) =>
+    listeners.get(key)?.(event, context);
   emit('project_trust');
   emit('session_start');
   return {
     context,
     manager,
+    getEditorText,
+    setEditorText,
     appendEntry,
     emit,
+    emitAgentSettled: (aborted = false) =>
+      listeners.get('agent_settled')?.({ aborted }, context),
+    startAgent: () => listeners.get('agent_start')?.({}, context),
     select,
     confirm,
     input,
@@ -301,6 +323,96 @@ test('tasks adds and updates through the panel, restores branch state and clears
   expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', 'Tasks 0/1');
   app.emit('session_shutdown');
   expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', undefined);
+});
+
+function reply(manager: SessionManager, text: string) {
+  manager.appendMessage({ role: 'user', content: 'Do the work', timestamp: 0 });
+  return manager.appendMessage({
+    role: 'assistant',
+    content: [{ type: 'text', text }],
+    api: 'openai-completions',
+    provider: 'test',
+    model: 'test',
+    stopReason: 'stop',
+    timestamp: 0,
+    usage: {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    },
+  });
+}
+
+test('followup hints without opening a dialog and only drafts the chosen action', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'followup-'));
+  const app = harness(dir.path, 'followup');
+  reply(
+    app.manager,
+    'Done.\n\n### Next steps\n1. Add tests\n2. Check the docs',
+  );
+  app.emit('agent_settled');
+  expect(app.setStatus).toHaveBeenLastCalledWith('followup', '/followup (2)');
+  expect(app.select).not.toHaveBeenCalled();
+  await app.run();
+  expect(app.setEditorText).not.toHaveBeenCalled();
+  app.select.mockResolvedValueOnce('Check the docs');
+  await app.run();
+  expect(app.select.mock.calls.at(-1)?.[1]).toEqual([
+    'Add tests',
+    'Check the docs',
+  ]);
+  expect(app.setEditorText).toHaveBeenCalledExactlyOnceWith('Check the docs');
+  app.emit('agent_start');
+  expect(app.setStatus).toHaveBeenLastCalledWith('followup', undefined);
+  reply(
+    app.manager,
+    'Summary:\n- Not a suggestion\n```\nNext steps:\n- Example\n```',
+  );
+  app.emit('agent_settled');
+  await app.run();
+  expect(app.select).toHaveBeenCalledTimes(2);
+  app.emit('session_tree');
+  expect(app.setStatus).toHaveBeenLastCalledWith('followup', undefined);
+  app.emit('session_shutdown');
+  expect(app.setStatus).toHaveBeenLastCalledWith('followup', undefined);
+});
+
+test('followup parses only final assistant suggestions outside code fences', () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'followup-'));
+  const manager = SessionManager.inMemory(dir.path);
+  reply(
+    manager,
+    'Summary:\n- Not a suggestion\n```\nNext steps:\n- Example\n```',
+  );
+  expect(lastFollowups(manager.getBranch())).toEqual([]);
+  reply(manager, 'Next steps:\n- First\n- Second');
+  expect(lastFollowups(manager.getBranch())).toEqual(['First', 'Second']);
+});
+
+test('followup ignores aborted runs, command lines, stale selections and drafts', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'followup-'));
+  const app = harness(dir.path, 'followup');
+  reply(app.manager, 'Next steps:\n- Test it\n- !echo example\n- /quit');
+  app.emit('agent_settled', { aborted: true });
+  await app.run();
+  expect(app.select).not.toHaveBeenCalled();
+  app.emit('agent_settled');
+  expect(app.setStatus).toHaveBeenLastCalledWith('followup', '/followup (1)');
+  app.select.mockImplementationOnce(async () => {
+    app.emit('agent_start');
+    return 'Test it';
+  });
+  await app.run();
+  expect(app.setEditorText).not.toHaveBeenCalled();
+  reply(app.manager, 'Next steps:\n- Test it');
+  app.emitAgentSettled();
+  app.getEditorText.mockReturnValue('unfinished draft');
+  app.select.mockResolvedValueOnce('Test it');
+  await app.run();
+  expect(app.setEditorText).not.toHaveBeenCalled();
 });
 
 function discover(app: ReturnType<typeof harness>) {

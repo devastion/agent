@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import { loadSkills, loadSkillsFromDir } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { expect, test } from 'vite-plus/test';
-import { bundledSkills } from '../extensions/bundled-skills.ts';
+import { bundle } from '../extensions/bundle.ts';
 import groups from '../skills/groups.json' with { type: 'json' };
 import { localAgent } from './harness/agent-cli.ts';
 
@@ -22,7 +22,7 @@ test('discovers source skills and only defers to actual skills on reload', () =>
     },
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only resource discovery and command lookup are needed.
-  bundledSkills(api as ExtensionAPI, new Set(['testing']));
+  bundle(api as ExtensionAPI, new Set(['testing']));
   if (!discover) {
     throw new Error('Missing resource discovery handler');
   }

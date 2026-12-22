@@ -60,7 +60,7 @@ Use `/memory list`, `/memory search` and `/memory recall` to manage saved contex
 
 ## Workflow tools
 
-Use `tasks` for branch-specific progress. Run `/changes`, `/review`, `/verify` and manual checkpoint commands in an idle, trusted interactive session. Use `/usage` and `/doctor` for diagnostics. Automatic checkpoints cover direct edit and write calls. Use `/checkpoint` to save files manually, `/checkpoints` to browse versions and `/restore` to preview and approve a single-file restoration.
+Use `tasks` for branch-specific progress. Run `/verify` and manual checkpoint commands in an idle, trusted interactive session. Use `/usage` and `/doctor` for diagnostics. Automatic checkpoints cover direct edit and write calls. Use `/checkpoint` to save files manually, `/checkpoints` to browse versions and `/restore` to preview and approve a single-file restoration.
 
 ## macOS sandbox
 

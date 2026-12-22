@@ -33,7 +33,6 @@ let
     inherit (cfg)
       memory
       tasks
-      changes
       verify
       usage
       checkpoints

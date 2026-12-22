@@ -15,10 +15,10 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-import { memoryBrowser } from './memory-browser.ts';
-import type { Sandbox } from './sandbox/runtime.ts';
-import { runChild } from './subagents/child.ts';
-import type { Role } from './subagents/roles.ts';
+import { memoryBrowser } from './browser.ts';
+import type { Sandbox } from '../sandbox/runtime.ts';
+import { runChild } from '../subagents/child.ts';
+import type { Role } from '../subagents/roles.ts';
 
 const writer: Role = {
   name: 'memory',
