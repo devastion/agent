@@ -3,6 +3,7 @@ import { matchesKey } from '@earendil-works/pi-tui';
 
 import type { PromptEditor } from './adapter.ts';
 import type { Clipboard } from './clipboard.ts';
+import { browseHistory, recalledPrompt } from './history.ts';
 import { startsShellCommand } from './operations.ts';
 import { Keys } from './keys.ts';
 import type { Command, Register, Registers } from './keys.ts';
@@ -16,10 +17,13 @@ import {
 } from './operations.ts';
 import type { Snapshot } from './operations.ts';
 import { promptSearch } from './prompt-search.ts';
+import { replaceMode } from './replace-mode.ts';
 import { isJump, leaders } from './shortcuts.ts';
 import type { ReaderShortcut, Shortcut } from './shortcuts.ts';
 import { Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
+import { createUndo } from './undo.ts';
+
 type Repeat = (text: Text, offset: number) => void | boolean | Promise<boolean>;
 const visuals: Partial<Record<PromptEditor['mode'], Shape>> = {
   VISUAL: 'char',
@@ -44,8 +48,7 @@ export function connectPrompt(
   mask: (text: string) => string = (text) => text,
 ) {
   const keys = new Keys();
-  const undo: Array<Snapshot> = [];
-  const redo: Array<Snapshot> = [];
+  const undo = createUndo(prompt);
   let anchor = 0;
   let inputVersion = 0;
   let insert:
@@ -62,7 +65,6 @@ export function connectPrompt(
     | undefined;
   let repeat: Repeat | undefined;
   let lastFind: Command | undefined;
-  let replacing: Snapshot | undefined;
   let leaderPending = false;
   let lastVisual: { anchor: number; offset: number; shape: Shape } | undefined;
   let lastInsertOffset = 0;
@@ -76,20 +78,16 @@ export function connectPrompt(
     prompt.cursor(text, text.normal(arithmetic(text.value.length, at)));
 
   const search = promptSearch(prompt, cursor);
-
-  function remember(before: Snapshot, after: string) {
+  const replacing = replaceMode(prompt, cursor, (before, after) => {
+    undo.remember(before, after);
     if (before.value !== after) {
-      undo.push(before);
-      if (undo.length > 200) {
-        undo.shift();
-      }
-      redo.length = 0;
+      repeat = undefined;
     }
-  }
+  });
 
   function apply(before: Snapshot, after: Snapshot) {
     if (before.value !== after.value) {
-      remember(before, after.value);
+      undo.remember(before, after.value);
       const text = new Text(after.value);
       prompt.replace(after.value, text.normal(after.offset));
     }
@@ -175,27 +173,21 @@ export function connectPrompt(
   prompt.reset = () => {
     prompt.closeShortcuts();
     inputVersion++;
-    undo.length = redo.length = 0;
+    undo.clear();
     insert = undefined;
     repeat = undefined;
     lastVisual = undefined;
     lastFind = undefined;
     search.reset();
     lastInsertOffset = 0;
-    replacing = undefined;
+    replacing.reset();
     prompt.mode = 'INSERT';
   };
   prompt.insertInput = (data) => {
     insert ??= { before: prompt.snapshot(), entry: prompt.snapshot() };
     const history = prompt.host.historyIndex;
     prompt.nativeInput(data);
-    if (
-      history !== prompt.host.historyIndex &&
-      (history === -1 ||
-        prompt.host.historyIndex !== -1 ||
-        matchesKey(data, 'down') ||
-        matchesKey(data, 'ctrl+n'))
-    ) {
+    if (recalledPrompt(prompt.host, history, data)) {
       prompt.reset();
     }
   };
@@ -255,7 +247,7 @@ export function connectPrompt(
     } else {
       repeat = undefined;
     }
-    remember(transaction.before, after);
+    undo.remember(transaction.before, after);
   };
 
   function operation(
@@ -519,31 +511,7 @@ export function connectPrompt(
     if (search.handleSearch(data, text)) {
       return true;
     }
-    if (replacing) {
-      if (matchesKey(data, 'escape')) {
-        if (at !== replacing.offset) {
-          cursor(text, text.step(at, -1));
-        }
-        remember(replacing, text.value);
-        if (replacing.value !== text.value) {
-          repeat = undefined;
-        }
-        replacing = undefined;
-        prompt.mode = 'NORMAL';
-        prompt.redraw();
-      } else {
-        const character = printable(data);
-        if (character) {
-          const end = Math.min(
-            text.bounds(text.line(at)).end,
-            text.step(at, new Text(character).cells.length),
-          );
-          prompt.replace(
-            splice(text.value, at, end, character),
-            at + character.length,
-          );
-        }
-      }
+    if (replacing.handle(data, text, at)) {
       return true;
     }
     if (
@@ -640,17 +608,8 @@ export function connectPrompt(
         action === '[p' ||
         action === ']p')
     ) {
-      const { host } = prompt;
-      host.cancelAutocomplete();
-      const start = host.historyIndex;
-      for (let i = 0; i < command.count; i++) {
-        const before = host.historyIndex;
-        host.navigateHistory(action === 'k' || action === '[p' ? -1 : 1);
-        if (host.historyIndex === before) {
-          break;
-        }
-      }
-      if (host.historyIndex !== start) {
+      const direction = action === 'k' || action === '[p' ? -1 : 1;
+      if (browseHistory(prompt.host, direction, command.count)) {
         prompt.reset();
         prompt.mode = 'NORMAL';
         cursor(current(), prompt.offset);
@@ -658,9 +617,7 @@ export function connectPrompt(
       return true;
     }
     if (!visual && action === 'R') {
-      replacing = { value: text.value, offset: at };
-      prompt.mode = 'REPLACE';
-      prompt.redraw();
+      replacing.start(text, at);
       return true;
     }
     if (!visual && action === 'r' && command.argument) {
@@ -823,21 +780,12 @@ export function connectPrompt(
         key: '$',
       });
     } else if ((action === 'g;' || action === 'g,') && !visual) {
-      const record = (action === 'g;' ? undo : redo).at(-1);
+      const record = action === 'g;' ? undo.previous() : undo.next();
       if (record) {
         cursor(text, record.offset);
       }
     } else if (action === 'u' || action === 'ctrl+r') {
-      const from = action === 'u' ? undo : redo;
-      const to = action === 'u' ? redo : undo;
-      for (let n = 0; n < command.count; n++) {
-        const record = from.pop();
-        if (!record) {
-          break;
-        }
-        to.push(prompt.snapshot());
-        prompt.replace(record.value, record.offset);
-      }
+      undo.step(action === 'u' ? 'undo' : 'redo', command.count);
     } else if (action === '.') {
       const replay = async (start: number): Promise<void> => {
         for (let n = start; n < command.count; n++) {
@@ -894,10 +842,10 @@ export function connectPrompt(
     if (key === 'gv' && !lastVisual) {
       return 'No previous selection.';
     }
-    if (key === 'g;' && !undo.length) {
+    if (key === 'g;' && !undo.previous()) {
       return 'No previous edit.';
     }
-    if (key === 'g,' && !redo.length) {
+    if (key === 'g,' && !undo.next()) {
       return 'No next edit.';
     }
     return undefined;
