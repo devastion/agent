@@ -86,6 +86,9 @@ export default function header(pi: ExtensionAPI): void {
     ctx.ui.setHeader((tui, theme) => {
       const requestRender = () => tui.requestRender();
       redraw = requestRender;
+      let logo:
+        | { block: string; width: number; rows: Array<string> }
+        | undefined;
 
       return {
         render(width) {
@@ -107,12 +110,16 @@ export default function header(pi: ExtensionAPI): void {
             return [center(brand, width), center(details, width)];
           }
 
-          const logo = wordmark.map((line) => line.replaceAll('█', g.block));
-          const logoWidth = Math.max(...logo.map(visibleWidth));
-          const rows =
-            width >= logoWidth
-              ? [...logo.map((line) => gradient(theme, line)), '']
-              : [brand];
+          if (logo?.block !== g.block) {
+            const lines = wordmark.map((line) => line.replaceAll('█', g.block));
+            logo = {
+              block: g.block,
+              width: Math.max(...lines.map(visibleWidth)),
+              rows: lines.map((line) => gradient(theme, line)),
+            };
+          }
+          const logoWidth = logo.width;
+          const rows = width >= logoWidth ? [...logo.rows, ''] : [brand];
           const skills = pi
             .getCommands()
             .filter(({ source }) => source === 'skill').length;
@@ -221,7 +228,9 @@ export default function header(pi: ExtensionAPI): void {
           }
           return rows.map((row) => center(row, width));
         },
-        invalidate() {},
+        invalidate() {
+          logo = undefined;
+        },
         dispose() {
           if (redraw === requestRender) {
             redraw = undefined;
