@@ -1,4 +1,10 @@
-import { memoryDatabasePath, sessionMask, errorMessage } from '@devastion/lib';
+import { randomUUID } from 'node:crypto';
+import {
+  installWorkspaceTrust,
+  memoryDatabasePath,
+  sessionMask,
+  errorMessage,
+} from '@devastion/lib';
 import type {
   Sandbox,
   ChildRequest,
@@ -17,7 +23,9 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-import { memoryBrowser } from './browser.ts';
+import { memoryManager } from './manage.ts';
+import { installRecall } from './recall.ts';
+import { sessionKey } from './session.ts';
 import { recordAction } from '@devastion/telemetry';
 
 const writer: ChildRole = {
@@ -118,14 +126,9 @@ export default function memory(
     cleanText(
       sessionMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text),
     );
-  const browser = memoryBrowser(
-    pi,
-    path,
-    mask,
-    autoRecall,
-    maxRecallTokens,
-    sandbox,
-  );
+  installWorkspaceTrust(pi);
+  installRecall(pi, path, mask, autoRecall, maxRecallTokens);
+  const manage = memoryManager(pi, path, mask, sandbox);
   const shutdown = new AbortController();
   let running = false;
   pi.on('session_shutdown', () => shutdown.abort());
@@ -185,7 +188,7 @@ export default function memory(
 
       try {
         if (command) {
-          await browser.manage(context, command, action?.[3] ?? '', signal);
+          await manage(context, command, action?.[3] ?? '', signal);
           return;
         }
         let draft: string | undefined = await rewrite();
@@ -215,7 +218,7 @@ export default function memory(
           }
           if (choice.optionId === 'save') {
             if (kind === 'session') {
-              browser.saveSession(draft);
+              pi.appendEntry(sessionKey, { id: randomUUID(), text: draft });
             } else {
               await saveMemory(
                 path,
