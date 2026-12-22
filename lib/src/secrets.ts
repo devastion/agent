@@ -157,51 +157,52 @@ export function exactRedactor(values: ReadonlyArray<string>) {
   const mask = (text: string) =>
     pattern ? text.replaceAll(pattern, marker) : text;
 
+  // Copy containers and leave everything else alone. A request can hold an
+  // AbortSignal, which only works as the original object.
   function data<T>(value: T): T {
     if (!pattern) {
       return value;
     }
-    const root = { value: structuredClone(value) };
-    const seen = new WeakSet<object>();
-    function visit(item: unknown) {
-      if ((!isRecord(item) && !Array.isArray(item)) || seen.has(item)) {
+    const copies = new WeakMap<object, object>();
+    function put(target: object, name: string, item: unknown) {
+      const set = (copy: unknown) =>
+        Object.defineProperty(target, name, {
+          value: copy,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      if (typeof item === 'string') {
+        set(mask(item));
         return;
       }
-      seen.add(item);
+      const list = Array.isArray(item);
+      if (
+        (!list && !isRecord(item)) ||
+        ArrayBuffer.isView(item) ||
+        (!list && Object.keys(item).length === 0)
+      ) {
+        set(item);
+        return;
+      }
+      const known = copies.get(item);
+      if (known) {
+        set(known);
+        return;
+      }
+      const copy = list ? [] : {};
+      copies.set(item, copy);
+      set(copy);
       for (const [key, child] of Object.entries(item)) {
-        const maskedKey = mask(key);
-        if (maskedKey !== key) {
-          if (Object.hasOwn(item, maskedKey)) {
-            throw new Error('Exact redaction field-name collision.');
-          }
-          Object.defineProperty(item, maskedKey, {
-            value: child,
-            enumerable: true,
-            configurable: true,
-            writable: true,
-          });
-          Reflect.deleteProperty(item, key);
-          if (typeof child === 'string') {
-            const masked = mask(child);
-            if (masked !== child) {
-              Object.defineProperty(item, maskedKey, { value: masked });
-            }
-          } else {
-            visit(child);
-          }
-          continue;
+        const field = mask(key);
+        if (Object.hasOwn(copy, field)) {
+          throw new Error('Exact redaction field-name collision.');
         }
-        if (typeof child === 'string') {
-          const masked = mask(child);
-          if (masked !== child) {
-            Object.defineProperty(item, key, { value: masked });
-          }
-        } else {
-          visit(child);
-        }
+        put(copy, field, child);
       }
     }
-    visit(root);
+    const root = { value };
+    put(root, 'value', value);
     return root.value;
   }
 

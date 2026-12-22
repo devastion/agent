@@ -35,10 +35,27 @@ export function sandboxExtension(
         ]);
       }
     });
-    pi.on('context_with_system', ({ messages }) => ({
-      messages: redactor.data(messages),
+    // Pi sends the original request when a handler throws, so stop the turn instead.
+    function maskOrStop<T>(context: ExtensionContext, value: T, empty: T): T {
+      try {
+        return redactor.data(value);
+      } catch {
+        context.abort();
+        if (context.hasUI) {
+          context.ui.notify(
+            'Agent could not mask configured secrets in this request, so it stopped the turn.',
+            'error',
+          );
+        }
+        return empty;
+      }
+    }
+    pi.on('context_with_system', ({ messages }, context) => ({
+      messages: maskOrStop(context, messages, []),
     }));
-    pi.on('before_provider_request', ({ payload }) => redactor.data(payload));
+    pi.on('before_provider_request', ({ payload }, context) =>
+      maskOrStop<unknown>(context, payload, {}),
+    );
     pi.on('session_before_compact', (event) =>
       redactCompaction(redactor, event),
     );
