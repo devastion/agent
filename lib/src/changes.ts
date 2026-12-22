@@ -71,31 +71,3 @@ export async function changedFiles(
   }
   return parseChanges(result.output);
 }
-
-export async function readPatch(
-  change: GitChange,
-  ctx: Pick<ExtensionContext, 'cwd'>,
-  signal: AbortSignal,
-  shell?: BashOperations,
-) {
-  const path = "'" + change.path.replaceAll("'", String.raw`'\''`) + "'";
-  const args =
-    change.kind === 'Untracked'
-      ? '--no-index -- /dev/null '
-      : change.kind === 'Staged'
-        ? '--cached -- '
-        : '-- ';
-  const result = await runCommand(
-    git + ' diff --no-color --no-ext-diff --no-textconv ' + args + path,
-    ctx.cwd,
-    signal,
-    shell,
-  );
-  if (
-    result.code !== 0 &&
-    !(change.kind === 'Untracked' && result.code === 1)
-  ) {
-    throw new Error('Cannot read the selected diff.');
-  }
-  return result.output;
-}

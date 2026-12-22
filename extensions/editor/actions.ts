@@ -3,7 +3,7 @@ import { relative } from 'node:path';
 import { resolveToolPath } from '@devastion/lib';
 import { redactionMarker } from '@devastion/lib';
 import type { EditorTarget } from '@devastion/lib/ui';
-import { sourceText } from './clipboard.ts';
+import { cleanText } from '@devastion/lib/ui';
 import { exportTable } from './cells.ts';
 import type { Cell } from './cells.ts';
 import { blockText } from './transcript.ts';
@@ -34,7 +34,7 @@ export function actionsFor(
   cell: Cell,
   { cwd, copy: write, insert, edit }: Actions,
 ) {
-  const copy = (text: string) => write(sourceText(text));
+  const copy = (text: string) => write(cleanText(text));
   const { block, text } = cell;
   const actions: Array<Action> = [];
   const add = (key: string, label: string, run: () => void) =>

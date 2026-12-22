@@ -113,10 +113,6 @@ export function readExtensionConfig(
       'Invalid AGENT_BUNDLED_EXTENSIONS configuration. Numeric limits must be positive safe integers.',
     );
   }
-  const routing = value.subagents?.routing;
-  if (routing === null) {
-    throw new Error('Subagent routing must be an object.');
-  }
   const databasePath = value.memory?.databasePath;
   if (databasePath && !isAbsolute(databasePath)) {
     throw new Error('Memory database path must be absolute.');

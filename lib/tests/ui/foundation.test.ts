@@ -313,40 +313,38 @@ describe('overlay', () => {
 });
 
 describe('hud', () => {
-  test('notifies once when Pi disposes without settling the promise', async () => {
+  test('disposes once when Pi disposes without settling the promise', async () => {
     const fake = host();
-    const closed = vi.fn();
     const dispose = vi.fn();
     const close = hud(
       fake.value,
-      { width: '30%', height: 20, anchor: 'top-right', closed },
+      { width: '30%', height: 20, anchor: 'top-right' },
       () => ({ render: () => [], invalidate() {}, dispose }),
     );
     const proxy: OverlayView | undefined = await fake.opened[0];
     proxy?.dispose?.();
-    expect(closed).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledTimes(1);
     close();
     proxy?.dispose?.();
     expect(dispose).toHaveBeenCalledTimes(1);
-    expect(closed).toHaveBeenCalledTimes(1);
   });
 
   test('stays open until close is called', async () => {
     const fake = host();
     let close: () => void = noop;
-    const closed = vi.fn();
+    const dispose = vi.fn();
     hud(
       fake.value,
-      { width: '30%', height: 20, anchor: 'top-right', closed },
+      { width: '30%', height: 20, anchor: 'top-right' },
       (_env, closeHud) => {
         close = closeHud;
-        return { render: () => [], invalidate() {} };
+        return { render: () => [], invalidate() {}, dispose };
       },
     );
-    expect(closed).not.toHaveBeenCalled();
+    expect(dispose).not.toHaveBeenCalled();
     close();
     await vi.waitFor(() => {
-      expect(closed).toHaveBeenCalledTimes(1);
+      expect(dispose).toHaveBeenCalledTimes(1);
     });
   });
 });

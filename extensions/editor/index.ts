@@ -22,7 +22,8 @@ import { cellMotion, cellsFor, currentCell } from './cells.ts';
 import type { Cell } from './cells.ts';
 import type { Anchor } from './transcript.ts';
 import { promptLabel } from './chrome.ts';
-import { clipboard, plainText, sourceText } from './clipboard.ts';
+import { clipboard, plainText } from './clipboard.ts';
+import { cleanText } from '@devastion/lib/ui';
 import { Registers } from './keys.ts';
 import type { Register } from './keys.ts';
 import { installLiveCells } from './live-cells.ts';
@@ -496,7 +497,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
             ? block.id === source.id ||
               block.entryId === (source.entryId ?? source.id)
             : block.role === 'user' &&
-              block.text === mask(sourceText(mask(source.user))),
+              block.text === mask(cleanText(mask(source.user))),
         );
       },
       duration: (id) => {

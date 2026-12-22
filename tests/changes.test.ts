@@ -9,7 +9,6 @@ import {
   checkpointStore,
   changedFiles,
   parseChanges,
-  readPatch,
 } from '@devastion/lib';
 import { restorePreview } from '../extensions/checkpoints.ts';
 
@@ -23,7 +22,7 @@ test('distinguishes staged and unstaged with spaces, filters private paths', () 
   expect(() => parseChanges('[Output truncated]\n')).toThrow();
 });
 
-test('Git browser reads staged, unstaged and untracked patches with literal paths', async () => {
+test('lists staged, unstaged and untracked files with literal paths', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'changes-test-'));
   const signal = new AbortController().signal;
   try {
@@ -37,13 +36,11 @@ test('Git browser reads staged, unstaged and untracked patches with literal path
     expect(restorePreview(after, before)).toContain('+staged');
     await writeFile(join(cwd, "new'file"), 'untracked\n');
     const files = await changedFiles({ cwd }, signal);
-    expect(files).toHaveLength(3);
-    const patches = await Promise.all(
-      files.map((file) => readPatch(file, { cwd }, signal)),
-    );
-    expect(patches[0]).toContain('+staged');
-    expect(patches[1]).toContain('+working');
-    expect(patches[2]).toContain('+untracked');
+    expect(files.map(({ kind, path }) => [kind, path])).toEqual([
+      ['Staged', 'a b'],
+      ['Unstaged', 'a b'],
+      ['Untracked', "new'file"],
+    ]);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

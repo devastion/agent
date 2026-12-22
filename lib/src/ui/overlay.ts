@@ -209,13 +209,10 @@ export function overlay<T>(
 
 export interface HudOptions {
   width: number | `${number}%`;
-  minWidth?: number;
 
   height: number;
   anchor: OverlayAnchor;
   visible?: (columns: number, rows: number) => boolean;
-
-  closed?: () => void;
 }
 
 export function hud(
@@ -223,7 +220,7 @@ export function hud(
   options: HudOptions,
   build: (env: OverlayEnv, close: () => void) => OverlayView,
 ): () => void {
-  const { width, minWidth, height, anchor, visible, closed } = options;
+  const { width, height, anchor, visible } = options;
   let close = noop;
   let open = true;
   let disposeView = noop;
@@ -233,7 +230,6 @@ export function hud(
       finalized = true;
       open = false;
       disposeView();
-      closed?.();
     }
   };
   void host.ui
@@ -278,7 +274,6 @@ export function hud(
           { width, height, anchor },
           {
             nonCapturing: true,
-            ...(minWidth === undefined ? null : { minWidth }),
             ...(visible ? { visible } : null),
           },
         ),

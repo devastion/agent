@@ -10,12 +10,8 @@ const limit = 1024 * 1024;
 const timeout = 1500;
 const unavailable = 'Local text clipboard unavailable.';
 
-export function sourceText(value: string) {
-  return cleanText(value);
-}
-
 export function plainText(value: string) {
-  return sourceText(value).replaceAll('\t', '    ');
+  return cleanText(value).replaceAll('\t', '    ');
 }
 
 function readerCommand(): [string, Array<string>] | undefined {
@@ -121,9 +117,7 @@ export function clipboard(
         if (Buffer.byteLength(raw) > limit) {
           throw new Error(unavailable);
         }
-        const value = mask(
-          mask(raw).split('\r\n').map(sourceText).join('\r\n'),
-        );
+        const value = mask(mask(raw).split('\r\n').map(cleanText).join('\r\n'));
         if (Buffer.byteLength(value) > limit) {
           throw new Error(unavailable);
         }
