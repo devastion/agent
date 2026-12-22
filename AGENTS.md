@@ -74,7 +74,14 @@ See the [macOS sandbox section in the README](README.md#macos-sandbox) for setup
 
 Review project resources in `.agents/` and any legacy roles in `.pi/agents/` before trusting them. Register bundled CLI extensions in `extensions/index.ts`. Use Context7 for current Pi documentation when available, then make sure that the APIs match the installed package and types. If Context7 is unavailable, state that and use the installed documentation.
 
-Put shared non-UI code in `lib/src/`, export it from `lib/src/index.ts`, and import it from `@devastion/lib`. Put shared terminal UI in `lib/src/ui/`, export it from `lib/src/ui/index.ts`, and import it from `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
+Where code goes:
+
+- Components that render with `pi-tui` go in `lib/src/ui/`, even when one extension uses them. Extensions register them, keep their state and call them. `extensions/editor/{adapter,live-cells,text}.ts` are exceptions, because their drawing depends on private pi state.
+- Other code goes in `lib/src/` when two or more extensions need it, otherwise in its extension.
+- Telemetry recording and export go in `telemetry/`. `extensions/telemetry/` only connects pi events to it.
+- Imports point one way: `extensions/` → `telemetry/` → `lib/`. Extensions do not import each other. `extensions/index.ts` passes shared parts in.
+
+Export shared code from `lib/src/index.ts` or `lib/src/ui/index.ts`, and import it from `@devastion/lib` or `@devastion/lib/ui`. Do not add package export paths or hand-edit generated files, build output, or lockfiles.
 
 When adding a bundled extension option, keep the schema and factory in `extensions/index.ts`, `nix/extension-options.nix`, the wrapper JSON in `nix/package.nix` and `tests/extensions.test.ts` in sync. Check the copy rules in `vite.config.ts` for new runtime assets. After dependency changes, verify the `pnpmDeps` hash in `nix/package.nix` with `nix build .#agent.pnpmDeps --rebuild --no-link`, then run `nix build .#agent --no-link`. Without `--rebuild`, Nix can reuse a cached result and hide a stale hash.
 
