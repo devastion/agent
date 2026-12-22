@@ -1,3 +1,4 @@
+import { modalKey, printable, withoutLast } from '@devastion/lib/ui';
 import { getSelectListTheme } from '@earendil-works/pi-coding-agent';
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import {
@@ -15,8 +16,6 @@ import { actionsFor, cellTitle } from './actions.ts';
 import type { Action, Actions } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
-import { modalKey, printable } from './keys.ts';
-import { withoutLast } from './text.ts';
 import type { Block } from './transcript.ts';
 
 function preview(cell: Cell) {

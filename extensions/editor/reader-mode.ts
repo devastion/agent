@@ -1,13 +1,14 @@
+import { modalKey, printable, withoutLast } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 
 import { cellMotion, cellRange, currentCell } from './cells.ts';
 import type { Cell } from './cells.ts';
 import type { Clipboard } from './clipboard.ts';
-import { Keys, modalKey, printable } from './keys.ts';
+import { Keys } from './keys.ts';
 import type { Register, Registers } from './keys.ts';
 import { operationRange, registerValue } from './operations.ts';
 import type { Reader } from './reader.ts';
-import { search, Text, withoutLast } from './text.ts';
+import { search, Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
 import { blockText } from './transcript.ts';
 import type { Anchor, Block } from './transcript.ts';

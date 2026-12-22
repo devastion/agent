@@ -11,3 +11,7 @@ export * from './command-preview.ts';
 export * from './interview.ts';
 export * from './skill-browser.ts';
 export * from './dialog.ts';
+export * from './keys.ts';
+export * from './mode-badge.ts';
+export * from './header.ts';
+export * from './statusline.ts';

@@ -1,51 +1,9 @@
 import { homedir } from 'node:os';
 import { basename, sep } from 'node:path';
-import {
-  breakpoints,
-  center,
-  columns,
-  displayLabel,
-  fit,
-  frame,
-  glyphs,
-  gradient,
-  innerWidth,
-  joinFitting,
-  modelLabel,
-  pad,
-  styles,
-} from '@devastion/lib/ui';
-import { VERSION } from '@earendil-works/pi-coding-agent';
+import { displayLabel, header } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { getKeybindings, visibleWidth } from '@earendil-works/pi-tui';
 
-const wordmark = [
-  '████  █████ ██ ██ █████ █████ █████ █████ █████ ██  ██',
-  '██ ██ ███   ██ ██ ██ ██ ███     ██    ██  ██ ██ ███ ██',
-  '██ ██ ██    ██ ██ █████   ███   ██    ██  ██ ██ ██ ███',
-  '████  █████  ███  ██ ██ █████   ██  █████ █████ ██  ██',
-];
-
-const cardWidth = 27;
-
-function lastActive(timestamp: string): string {
-  const minutes = Math.floor((Date.now() - Date.parse(timestamp)) / 60_000);
-  if (!Number.isFinite(minutes)) {
-    return '';
-  }
-  if (minutes < 1) {
-    return 'just now';
-  }
-  if (minutes < 60) {
-    return `${minutes}m ago`;
-  }
-  if (minutes < 1440) {
-    return `${Math.floor(minutes / 60)}h ago`;
-  }
-  return `${Math.floor(minutes / 1440)}d ago`;
-}
-
-export default function header(pi: ExtensionAPI): void {
+export default function headerExtension(pi: ExtensionAPI): void {
   let redraw: (() => void) | undefined;
   const refresh = () => redraw?.();
   pi.on('model_select', refresh);
@@ -80,157 +38,24 @@ export default function header(pi: ExtensionAPI): void {
           entry.type === 'message' &&
           (entry.message.role === 'user' || entry.message.role === 'assistant'),
       );
-    const last = messages.at(-1);
     const tools = pi.getActiveTools().length;
 
     ctx.ui.setHeader((tui, theme) => {
       const requestRender = () => tui.requestRender();
       redraw = requestRender;
-      let logo:
-        | { block: string; width: number; rows: Array<string> }
-        | undefined;
-
       return {
-        render(width) {
-          if (width <= 0) {
-            return [];
-          }
-          const g = glyphs();
-          const s = styles(theme);
-          const dot = s.chrome(` ${g.dot} `);
-          const brand = s.title('devastion');
-          const model = ctx.model;
-          const id = modelLabel(model);
-          if (width < breakpoints.framed) {
-            const details = joinFitting(
-              [{ text: s.accent(folder), priority: 1 }, { text: id }],
-              width,
-              dot,
-            );
-            return [center(brand, width), center(details, width)];
-          }
-
-          if (logo?.block !== g.block) {
-            const lines = wordmark.map((line) => line.replaceAll('█', g.block));
-            logo = {
-              block: g.block,
-              width: Math.max(...lines.map(visibleWidth)),
-              rows: lines.map((line) => gradient(theme, line)),
-            };
-          }
-          const logoWidth = logo.width;
-          const rows = width >= logoWidth ? [...logo.rows, ''] : [brand];
-          const skills = pi
-            .getCommands()
-            .filter(({ source }) => source === 'skill').length;
-          const modelName = modelLabel(model, true);
-          const thinking = model?.reasoning
-            ? displayLabel(ctx.thinkingLevel ?? '')
-            : '';
-          rows.push(
-            joinFitting(
-              [
-                {
-                  text: s.strong(workspace),
-                  compact: s.strong(folder),
-                  priority: 1,
-                },
-                { text: s.meta(`Pi ${VERSION}`) },
-              ],
-              width,
-              dot,
-            ),
-            joinFitting(
-              [
-                { text: modelName, compact: id, priority: 2 },
-                { text: thinking ? s.meta(thinking) : '', priority: 1 },
-                { text: s.meta(`${tools} tools`) },
-                { text: s.meta(`${skills} skills`) },
-              ],
-              width,
-              dot,
-            ),
-          );
-
-          const session = displayLabel(pi.getSessionName() ?? '');
-          rows.push('');
-          if (last || session) {
-            const size = Math.min(width, logoWidth);
-            const summary = [
-              s.title(g.icon.session + (session || 'Resumed session')),
-            ];
-            if (last) {
-              const activity = lastActive(last.timestamp);
-              summary.push(
-                joinFitting(
-                  [
-                    {
-                      text: s.meta(
-                        `${messages.length} message${messages.length === 1 ? '' : 's'}`,
-                      ),
-                      priority: 1,
-                    },
-                    {
-                      text: activity ? s.meta(`last active ${activity}`) : '',
-                      compact: s.meta(activity),
-                    },
-                  ],
-                  innerWidth(size),
-                  dot,
-                ),
-              );
-            }
-            rows.push(...frame(theme, size, summary, { align: 'center' }));
-          } else {
-            const hint = (key: string, label: string) =>
-              s.accent(pad(key, 10)) +
-              s.meta(fit(label, innerWidth(cardWidth) - 10));
-            const commands = frame(
-              theme,
-              cardWidth,
-              [
-                hint('/resume', 'Open session'),
-                hint('/model', 'Switch model'),
-                hint('/tree', 'Session tree'),
-                hint('/settings', 'Settings'),
-                hint('/hotkeys', 'Keyboard help'),
-              ],
-              { title: 'Commands' },
-            );
-            if (width >= cardWidth * 2 + 2) {
-              const keys = getKeybindings();
-              const interrupt = keys.getKeys('app.interrupt')[0];
-              const expand = keys.getKeys('app.tools.expand')[0];
-              const shortcuts = frame(
-                theme,
-                cardWidth,
-                [
-                  hint('@', 'Attach file'),
-                  hint('!', 'Run shell'),
-                  hint('/', 'Commands'),
-                  expand ? hint(expand, 'Toggle tools') : '',
-                  interrupt ? hint(interrupt, 'Interrupt') : '',
-                ],
-                { title: 'Shortcuts' },
-              );
-              rows.push(
-                ...columns(
-                  [
-                    { lines: commands, width: cardWidth },
-                    { lines: shortcuts, width: cardWidth },
-                  ],
-                  '  ',
-                ),
-              );
-            } else {
-              rows.push(...commands, s.meta(`@ files ${g.dot} / commands`));
-            }
-          }
-          return rows.map((row) => center(row, width));
-        },
-        invalidate() {
-          logo = undefined;
-        },
+        ...header(theme, () => ({
+          folder,
+          workspace,
+          model: ctx.model,
+          thinking: ctx.model?.reasoning ? (ctx.thinkingLevel ?? '') : '',
+          tools,
+          skills: pi.getCommands().filter(({ source }) => source === 'skill')
+            .length,
+          session: pi.getSessionName() ?? '',
+          messages: messages.length,
+          last: messages.at(-1)?.timestamp,
+        })),
         dispose() {
           if (redraw === requestRender) {
             redraw = undefined;

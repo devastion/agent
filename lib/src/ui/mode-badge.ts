@@ -1,7 +1,7 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 
-import { styles } from '@devastion/lib/ui';
-import type { Tone } from '@devastion/lib/ui';
+import { styles } from './style.ts';
+import type { Tone } from './style.ts';
 
 function modeTone(mode: string): Tone {
   if (mode === 'INSERT' || mode === 'SEARCH') {

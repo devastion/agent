@@ -1,3 +1,4 @@
+import { promptLabel } from '@devastion/lib/ui';
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionAPI,
@@ -21,7 +22,6 @@ import type { Factory, PromptEditor } from './adapter.ts';
 import { cellMotion, cellsFor, currentCell } from './cells.ts';
 import type { Cell } from './cells.ts';
 import type { Anchor } from './transcript.ts';
-import { promptLabel } from './chrome.ts';
 import { clipboard, plainText } from './clipboard.ts';
 import { cleanText } from '@devastion/lib/ui';
 import { Registers } from './keys.ts';

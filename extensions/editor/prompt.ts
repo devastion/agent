@@ -1,9 +1,10 @@
+import { modalKey, printable } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 
 import type { PromptEditor } from './adapter.ts';
 import type { Clipboard } from './clipboard.ts';
 import { startsShellCommand } from './operations.ts';
-import { Keys, modalKey, printable } from './keys.ts';
+import { Keys } from './keys.ts';
 import type { Command, Register, Registers } from './keys.ts';
 import {
   registerValue,

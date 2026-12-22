@@ -1,3 +1,4 @@
+import { printable, withoutLast } from '@devastion/lib/ui';
 import type { ExtensionContext, Theme } from '@earendil-works/pi-coding-agent';
 import { fuzzyFilter, visibleWidth } from '@earendil-works/pi-tui';
 import {
@@ -15,10 +16,8 @@ import {
   styles,
 } from '@devastion/lib/ui';
 import type { PromptEditor } from './adapter.ts';
-import { printable } from './keys.ts';
 import { shortcuts } from './shortcuts.ts';
 import type { Prefix, Shortcut } from './shortcuts.ts';
-import { withoutLast } from './text.ts';
 
 export function popupLines(
   theme: Theme,

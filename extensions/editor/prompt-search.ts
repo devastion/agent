@@ -1,8 +1,8 @@
+import { printable, withoutLast } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 import type { PromptEditor } from './adapter.ts';
-import { printable } from './keys.ts';
 import type { Text } from './text.ts';
-import { search, withoutLast } from './text.ts';
+import { search } from './text.ts';
 
 export function promptSearch(
   prompt: PromptEditor,

@@ -1,131 +1,15 @@
 import { entryUsage } from '@devastion/lib';
 import { basename } from 'node:path';
-import {
-  breakpoints,
-  displayLabel,
-  fit,
-  frame,
-  glyphs,
-  innerWidth,
-  joinFitting,
-  meter,
-  middle,
-  modelLabel,
-  spread,
-  styles,
-  usageTone,
-} from '@devastion/lib/ui';
+import { displayLabel, glyphs, statusline } from '@devastion/lib/ui';
+import type { StatuslineState } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
-  Theme,
 } from '@earendil-works/pi-coding-agent';
-import { visibleWidth } from '@earendil-works/pi-tui';
 
-const tokens = new Intl.NumberFormat('en', {
-  notation: 'compact',
-  maximumFractionDigits: 1,
-});
-
-function identityRow(
-  theme: Theme,
-  width: number,
-  workspace: string,
-  branch: string,
-  model: string,
-  thinking: string,
-  routed: string,
-): string {
-  const g = glyphs();
-  const s = styles(theme);
-  const icons = width >= breakpoints.icons;
-  const project = s.strong((icons ? g.icon.folder : '') + workspace);
-  const name = s.title((icons ? g.icon.model : '') + model);
-  const gap = width < 8 ? 1 : 2;
-  const room = width - visibleWidth(project + name) - gap;
-  if (room < 0) {
-    if (width < 3) {
-      return s.title(fit(model, width));
-    }
-    const available = width - gap;
-    const left = Math.min(visibleWidth(workspace), Math.floor(available / 2));
-    const right = Math.min(visibleWidth(model), available - left);
-    return spread(
-      s.strong(middle(workspace, available - right)),
-      s.title(middle(model, right)),
-      width,
-    );
-  }
-
-  const dot = s.chrome(` ${g.dot} `);
-  const level = thinking ? dot + s.meta(g.icon.thinking + thinking) : '';
-  const route = routed ? s.meta(` ${g.arrow.right} ${routed}`) : '';
-  const branchPrefix = `  ${g.icon.branch}`;
-  const branchRoom = Math.min(visibleWidth(branchPrefix + branch), 9);
-  const reserve = branch && room >= branchRoom ? branchRoom : 0;
-  const extra = room - reserve;
-  const detail =
-    [level + route, level, route].find((text) => visibleWidth(text) <= extra) ??
-    '';
-  const branchWidth = room - visibleWidth(detail);
-  const branchLabel =
-    branch && branchWidth >= branchRoom
-      ? s.meta(
-          branchPrefix +
-            middle(branch, branchWidth - visibleWidth(branchPrefix)),
-        )
-      : '';
-  return spread(project + branchLabel, name + detail, width);
-}
-
-interface Usage {
-  percent: number | undefined;
-  input: number;
-  output: number;
-  turns: number;
-}
-
-function usageRow(
-  theme: Theme,
-  width: number,
-  { percent, input, output, turns }: Usage,
-  elapsed: number,
-): string {
-  const value =
-    percent !== undefined && Number.isFinite(percent)
-      ? Math.max(0, percent)
-      : undefined;
-  const g = glyphs();
-  const s = styles(theme);
-  const tone = usageTone(value);
-  const label = value === undefined ? '?' : `${value.toFixed(1)}%`;
-  const context = s.tone(
-    tone,
-    (width >= breakpoints.icons ? g.icon.context : 'ctx ') + label,
-  );
-  if (visibleWidth(context) > width) {
-    return s.tone(tone, fit(label, width));
-  }
-
-  const time = `${g.icon.turns}${turns} ${g.dot} ${g.icon.clock}${elapsed}m`;
-  const counts = `${g.icon.input}${tokens.format(input)}  ${g.icon.output}${tokens.format(output)}`;
-  const right = s.meta(
-    [`${counts}  ${time}`, time, `${elapsed}m`].find(
-      (text) => visibleWidth(context + text) + 2 <= width,
-    ) ?? '',
-  );
-  const room = width - visibleWidth(context + right);
-  const bar =
-    value !== undefined && room >= 8
-      ? '  ' +
-        meter(Math.min(20, room - 4), value / 100, (text, filled) =>
-          s.tone(filled ? tone : 'dim', text),
-        )
-      : '';
-  return spread(context + bar, right, width);
-}
-
-function readUsage(ctx: ExtensionContext): Usage & { routed: string } {
+function readUsage(
+  ctx: ExtensionContext,
+): StatuslineState['usage'] & { routed: string } {
   let input = 0;
   let output = 0;
   for (const entry of ctx.sessionManager.getEntries()) {
@@ -173,7 +57,7 @@ function readUsage(ctx: ExtensionContext): Usage & { routed: string } {
   };
 }
 
-export default function statusline(pi: ExtensionAPI): void {
+export default function statuslineExtension(pi: ExtensionAPI): void {
   let redraw: (() => void) | undefined;
   let dispose: (() => void) | undefined;
   const refresh = () => redraw?.();
@@ -214,9 +98,6 @@ export default function statusline(pi: ExtensionAPI): void {
 
       return {
         render(width) {
-          if (width <= 0) {
-            return [];
-          }
           const { model, sessionManager, thinkingLevel } = ctx;
           const leaf = sessionManager.getLeafId();
           if (!cache || cache.leaf !== leaf || cache.model !== model) {
@@ -224,46 +105,21 @@ export default function statusline(pi: ExtensionAPI): void {
           }
 
           const cwd = sessionManager.getCwd();
-          const workspace = displayLabel(basename(cwd) || cwd) || 'workspace';
-          const branch = displayLabel(data.getGitBranch() ?? '');
-          const name = modelLabel(model);
-          const thinking = model?.reasoning
-            ? displayLabel(thinkingLevel ?? '')
-            : '';
-          const framed = width >= breakpoints.framed;
-          const inner = framed ? innerWidth(width, 'bracket') : width;
-          const elapsed = Math.max(
-            0,
-            Math.floor((Date.now() - startedAt) / 60_000),
-          );
-          const body = [
-            identityRow(
-              theme,
-              inner,
-              workspace,
-              branch,
-              name,
-              thinking,
-              cache.usage.routed,
-            ),
-            usageRow(theme, inner, cache.usage, elapsed),
-          ];
-          const rows = framed
-            ? frame(theme, width, body, { variant: 'bracket' })
-            : body;
-          const s = styles(theme);
-          const g = glyphs();
-          const statuses = [...data.getExtensionStatuses()]
-            .toSorted(([a], [b]) => a.localeCompare(b))
-            .map(([key, text]) => {
-              const label = displayLabel(text);
-              return {
-                text: label ? s.meta(label) : '',
+          return statusline(theme, width, {
+            workspace: displayLabel(basename(cwd) || cwd) || 'workspace',
+            branch: data.getGitBranch() ?? '',
+            model,
+            thinking: model?.reasoning ? (thinkingLevel ?? '') : '',
+            routed: cache.usage.routed,
+            usage: cache.usage,
+            elapsed: Math.max(0, Math.floor((Date.now() - startedAt) / 60_000)),
+            statuses: [...data.getExtensionStatuses()]
+              .toSorted(([a], [b]) => a.localeCompare(b))
+              .map(([key, text]) => ({
+                text,
                 priority: key === 'ssh' ? 1 : 0,
-              };
-            });
-          const status = joinFitting(statuses, width, s.chrome(` ${g.dot} `));
-          return status ? [...rows, status] : rows;
+              })),
+          });
         },
         invalidate() {
           cache = undefined;
