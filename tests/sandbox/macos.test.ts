@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { isRecord } from '@devastion/lib';
 import { expect, test, vi } from 'vite-plus/test';
 import type { SandboxPolicy } from '../../extensions/sandbox/policy.ts';
@@ -248,6 +249,22 @@ function git(cwd: string, ...args: Array<string>) {
     throw new Error(result.stderr);
   }
 }
+
+native(
+  'a daemon started with network access stops with its call',
+  async () => {
+    await using fixture = await workspace();
+    const run = await sandboxShell(fixture, { network: 'allow' });
+    const daemon = `perl -MPOSIX -e 'exit if fork; print POSIX::setsid() > 0 ? "detached" : "attached"; close STDOUT; close STDERR; sleep 2; open F, ">survived"'`;
+    const result = await run(`${daemon}; sleep 0.5`, true);
+    expect(result).toMatchObject({ exitCode: 0, output: 'attached' });
+    await sleep(2500);
+    await expect(readFile(join(fixture.cwd, 'survived'))).rejects.toMatchObject(
+      { code: 'ENOENT' },
+    );
+  },
+  20_000,
+);
 
 native(
   'profile skills are readable while the profile stays private',

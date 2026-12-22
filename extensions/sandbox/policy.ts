@@ -343,6 +343,8 @@ export function seatbeltProfile(
           '(allow network-outbound (remote ip))',
           '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
           '(allow network-bind network-inbound (local ip))',
+          // Cleanup kills the process group, so a daemon in its own session would keep its network access.
+          '(deny syscall-unix (syscall-number SYS_setsid))',
         ]
       : []),
     ...(policy.protectRepository ? repositoryRules(workspace) : []),

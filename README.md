@@ -204,7 +204,11 @@ links. It preserves ownership and regular permission bits. Extended attributes
 and custom access control lists do not transfer to the new file.
 
 Network access applies only to the Bash tool invocation that requests it and
-its descendants. Interactive shell shortcuts have no network request flag.
+its descendants. These commands cannot call `setsid`, so cleanup stops
+ordinary daemons and background processes when the call ends. A program that
+moves to its own process group or detaches through `posix_spawn` can still
+outlive the call.
+Interactive shell shortcuts have no network request flag.
 A recursive search can report a permission error when it reaches a protected path.
 If there is no interactive approver, Agent denies operations that require
 approval. Command matching covers common forms such as recursive `rm`,
