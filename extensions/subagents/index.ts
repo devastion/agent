@@ -17,6 +17,7 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
   redact,
+  errorMessage,
 } from '@devastion/lib';
 import { runChild } from './child.ts';
 import { discoverRoles } from './roles.ts';
@@ -533,11 +534,7 @@ export default function subagents(
               : {
                   agent: role.name,
                   status: 'failed',
-                  output: bounded(
-                    mask(
-                      error instanceof Error ? error.message : String(error),
-                    ),
-                  ),
+                  output: bounded(mask(errorMessage(error))),
                 };
           }
           update();

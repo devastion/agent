@@ -7,6 +7,8 @@ import {
   restoreFile,
   validSnapshot,
   isRecord,
+  errorMessage,
+  hasErrorCode,
 } from '@devastion/lib';
 import {
   createEditTool,
@@ -123,7 +125,7 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
               try {
                 await writeFile(path, content, { flag: 'wx' });
               } catch (error) {
-                if (isRecord(error) && error['code'] === 'EEXIST') {
+                if (hasErrorCode(error, 'EEXIST')) {
                   throw Object.assign(new Error('File already exists.'), {
                     overwriteVersion: await fileVersion(path),
                   });
@@ -167,7 +169,7 @@ if (process.argv[2] !== '--probe') {
   } catch (error) {
     process.stdout.write(
       JSON.stringify({
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         version: isRecord(error) ? error['overwriteVersion'] : undefined,
       }),
     );

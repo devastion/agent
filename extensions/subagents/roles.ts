@@ -1,7 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
-import { bundledDirectory, isRecord } from '@devastion/lib';
+import {
+  bundledDirectory,
+  isRecord,
+  errorMessage,
+  hasErrorCode,
+} from '@devastion/lib';
 
 const readOnlyTools = ['read', 'grep', 'find', 'ls'];
 const writeTools = ['edit', 'write', 'bash'];
@@ -117,20 +122,12 @@ async function loadDirectory(
           canWrite: tools.some((tool) => writeTools.includes(tool)),
         });
       } catch (error) {
-        diagnostics.push(
-          `${path}: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        diagnostics.push(`${path}: ${errorMessage(error)}`);
       }
     }
   } catch (error) {
-    if (!(
-      error instanceof Error &&
-      'code' in error &&
-      error.code === 'ENOENT'
-    )) {
-      diagnostics.push(
-        `${directory}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    if (!hasErrorCode(error, 'ENOENT')) {
+      diagnostics.push(`${directory}: ${errorMessage(error)}`);
     }
   }
   return { roles, diagnostics };

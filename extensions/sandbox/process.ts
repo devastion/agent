@@ -2,6 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { addAbortListener } from 'node:events';
 import { constants } from 'node:os';
 
+import { hasErrorCode } from '@devastion/lib';
+
 const seatbelt = '/usr/bin/sandbox-exec';
 const pipeDrainMs = 250;
 // Detached groups outlive Agent, so stop the ones still running when it exits.
@@ -73,11 +75,7 @@ export function runSeatbelt(
     try {
       process.kill(-child.pid, 'SIGKILL');
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'ESRCH'
-      )) {
+      if (!hasErrorCode(error, 'ESRCH')) {
         child.kill('SIGKILL');
       }
     }

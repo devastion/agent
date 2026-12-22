@@ -119,17 +119,19 @@ export function changeMemory(
   }
 }
 
+export function wordsIn(text: string): ReadonlyArray<string> {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
 export function memoryMatchScore(text: string, query: string): number {
-  const words = Array.from(
-    new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu)),
-  ).slice(0, 32);
+  const words = Array.from(new Set(wordsIn(query))).slice(0, 32);
   if (query && !words.length) {
     return 0;
   }
   if (!words.length) {
     return 1;
   }
-  const terms = new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const terms = new Set(wordsIn(text));
   return words.filter((word) => terms.has(word)).length;
 }
 
@@ -142,9 +144,7 @@ export function searchMemories(
   if (!existsSync(path)) {
     return [];
   }
-  const words = Array.from(
-    new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu)),
-  ).slice(0, 32);
+  const words = Array.from(new Set(wordsIn(query))).slice(0, 32);
   if (query && !words.length) {
     return [];
   }

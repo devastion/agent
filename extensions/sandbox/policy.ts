@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { credentialPaths, isRecord } from '@devastion/lib';
+import { credentialPaths, isRecord, hasErrorCode } from '@devastion/lib';
 
 type Decision = 'ask' | 'deny' | 'allow';
 
@@ -236,10 +236,7 @@ function physicalPath(path: string): string {
   try {
     return realpathSync(path);
   } catch (error) {
-    if (
-      !isRecord(error) ||
-      (error['code'] !== 'ENOENT' && error['code'] !== 'ENOTDIR')
-    ) {
+    if (!hasErrorCode(error, 'ENOENT') && !hasErrorCode(error, 'ENOTDIR')) {
       throw error;
     }
     const parent = dirname(path);

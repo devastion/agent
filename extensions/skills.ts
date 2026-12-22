@@ -10,6 +10,7 @@ import {
   searchSkillCatalog,
   skillCommands,
   stageProjectSkills,
+  errorMessage,
 } from '@devastion/lib';
 import type {
   ProjectSkill,
@@ -37,8 +38,8 @@ const operationLabels = {
   remove: { done: 'Removed', action: 'skill_remove' },
 } as const;
 
-function errorMessage(error: unknown) {
-  return displayLabel(error instanceof Error ? error.message : String(error));
+function errorLabel(error: unknown) {
+  return displayLabel(errorMessage(error));
 }
 
 function offline() {
@@ -65,14 +66,14 @@ function release(
 ) {
   void resource
     .dispose()
-    .catch((error: unknown) => ctx.ui.notify(errorMessage(error), 'warning'));
+    .catch((error: unknown) => ctx.ui.notify(errorLabel(error), 'warning'));
 }
 
 function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
   const back = { label: 'Back', run: () => browser.back() };
 
   function showError(title: string, error: unknown) {
-    browser.push({ title, text: errorMessage(error), actions: [back] });
+    browser.push({ title, text: errorLabel(error), actions: [back] });
   }
 
   function load(
@@ -99,7 +100,7 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
         if (browser.current(working)) {
           browser.replace({
             title,
-            text: errorMessage(error),
+            text: errorLabel(error),
             actions: [
               back,
               {
@@ -194,7 +195,7 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
         if (browser.current(working)) {
           browser.replace({
             title: 'Could not save project skills',
-            text: errorMessage(error),
+            text: errorLabel(error),
             actions: [back],
           });
         }
@@ -525,7 +526,7 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
                     }
                     return [match];
                   } catch (error) {
-                    failed.push(`${item.name}: ${errorMessage(error)}`);
+                    failed.push(`${item.name}: ${errorLabel(error)}`);
                     return [];
                   }
                 });
@@ -540,7 +541,7 @@ function workflow(ctx: ExtensionCommandContext, browser: SkillBrowser) {
             } catch (error) {
               signal.throwIfAborted();
               failed.push(
-                ...group.map((item) => `${item.name}: ${errorMessage(error)}`),
+                ...group.map((item) => `${item.name}: ${errorLabel(error)}`),
               );
             }
           }

@@ -8,6 +8,7 @@ import {
   memoryMatchScore,
   searchMemories,
   workspaceRoot,
+  wordsIn,
 } from '@devastion/lib';
 import type { SavedMemory } from '@devastion/lib';
 import { displayLabel, queueUserDialog } from '@devastion/lib/ui';
@@ -36,12 +37,13 @@ const commonWords = new Set(
 const distinctiveLength = 7;
 
 function recallTerms(prompt: string): ReadonlyArray<string> {
-  const words = prompt.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
-  return [...new Set(words)].filter((word) => !commonWords.has(word));
+  return [...new Set(wordsIn(prompt))].filter(
+    (word) => word.length >= 3 && !commonWords.has(word),
+  );
 }
 
 function isRelevant(text: string, terms: ReadonlyArray<string>): boolean {
-  const words = new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const words = new Set(wordsIn(text));
   const shared = terms.filter((term) => words.has(term));
   return (
     shared.length >= 2 ||

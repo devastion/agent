@@ -1,7 +1,8 @@
 import { matchesKey } from '@earendil-works/pi-tui';
 import type { PromptEditor } from './adapter.ts';
 import { printable } from './keys.ts';
-import { search, Text } from './text.ts';
+import type { Text } from './text.ts';
+import { search, withoutLast } from './text.ts';
 
 export function promptSearch(
   prompt: PromptEditor,
@@ -27,10 +28,7 @@ export function promptSearch(
     } else {
       const typed = printable(data);
       if (matchesKey(data, 'backspace')) {
-        query.value = query.value.slice(
-          0,
-          new Text(query.value).step(query.value.length, -1),
-        );
+        query.value = withoutLast(query.value);
       } else if (typed) {
         query.value += typed;
       }

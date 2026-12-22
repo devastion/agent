@@ -18,7 +18,7 @@ import type { PromptEditor } from './adapter.ts';
 import { printable } from './keys.ts';
 import { shortcuts } from './shortcuts.ts';
 import type { Prefix, Shortcut } from './shortcuts.ts';
-import { Text } from './text.ts';
+import { withoutLast } from './text.ts';
 
 export function popupLines(
   theme: Theme,
@@ -136,7 +136,7 @@ function pick(
             );
           } else {
             query = keys.matches(data, 'tui.editor.deleteCharBackward')
-              ? query.slice(0, new Text(query).step(query.length, -1))
+              ? withoutLast(query)
               : (query + (printable(data) ?? '')).slice(0, 100);
             selected = 0;
             matches = results(query);

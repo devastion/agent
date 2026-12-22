@@ -16,7 +16,7 @@ const parameters = Type.Object({
       Type.Object({ ...questionFields, kind: Type.Literal('text') }),
       Type.Object({
         ...questionFields,
-        kind: Type.Union([Type.Literal('single'), Type.Literal('multiple')]),
+        kind: Type.Enum(['single', 'multiple'], { type: 'string' }),
         options: Type.Array(
           Type.Object({
             id: Type.String({ minLength: 1 }),

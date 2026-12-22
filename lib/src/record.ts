@@ -6,3 +6,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 export function hasErrorCode(error: unknown, code: string): boolean {
   return isRecord(error) && error['code'] === code;
 }
+
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { installSkills, resolveSource, searchSkills } from 'skills';
 import type { SkillInfo, SkillSource } from 'skills';
-import { hasErrorCode, isRecord } from './record.ts';
+import { hasErrorCode, isRecord, errorMessage } from './record.ts';
 
 function asRecord(value: unknown) {
   return isRecord(value) ? value : undefined;
@@ -531,7 +531,7 @@ export async function changeProjectSkills(
   try {
     await mkdir(lock);
   } catch (error) {
-    if (asRecord(error)?.['code'] === 'EEXIST') {
+    if (hasErrorCode(error, 'EEXIST')) {
       throw new Error(
         `Another skill operation owns ${lock}. If it stopped unexpectedly, remove the lock after checking for recovery files.`,
         { cause: error },
@@ -553,7 +553,7 @@ export async function changeProjectSkills(
       } catch (error) {
         failed.push({
           name,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: errorMessage(error),
         });
       }
     }

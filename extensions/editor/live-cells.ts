@@ -16,6 +16,7 @@ import type { Component, TuiMouseEvent } from '@earendil-works/pi-tui';
 import { redactionMarker } from '@devastion/lib';
 import { cleanText } from '@devastion/lib/ui';
 import { glyphs } from '@devastion/lib/ui';
+import { isShell } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
 import type { Block } from './transcript.ts';
@@ -77,10 +78,7 @@ function buttons(cell: Cell): Array<Button> {
     result.push({ label: 'TSV', key: 't' });
   }
   if (cell.kind === 'code') {
-    if (
-      ['bash', 'sh', 'zsh', 'shell'].includes(cell.language) &&
-      !redactionMarker.test(cell.text)
-    ) {
+    if (isShell(cell.language) && !redactionMarker.test(cell.text)) {
       result.push({ label: 'Prepare', key: 'r' });
     } else {
       result.push({ label: 'Edit', key: 'e' });

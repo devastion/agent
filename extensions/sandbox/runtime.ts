@@ -3,7 +3,12 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import { exactRedactor, isPathWithin, isRecord } from '@devastion/lib';
+import {
+  exactRedactor,
+  isPathWithin,
+  isRecord,
+  errorMessage,
+} from '@devastion/lib';
 import type { ApprovalSubject } from '@devastion/telemetry';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type {
@@ -154,9 +159,7 @@ export async function createSandbox(
   const { credentials, env } = toolCredentials(policy, process.env, temporary);
   const redactor = exactRedactor(credentials);
   function maskedError(error: unknown) {
-    return new Error(
-      redactor.mask(error instanceof Error ? error.message : String(error)),
-    );
+    return new Error(redactor.mask(errorMessage(error)));
   }
 
   const installedPi = realpathSync(

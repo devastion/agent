@@ -3,6 +3,7 @@ import {
   saveMemory,
   sessionMask,
   workspaceRoot,
+  errorMessage,
 } from '@devastion/lib';
 import {
   askUser,
@@ -255,8 +256,7 @@ export default function memory(
             if (!command) {
               recordAction(context, 'memory_save', 'error');
             }
-            const message =
-              error instanceof Error ? error.message : String(error);
+            const message = errorMessage(error);
             ui.notify(
               `${command ? 'Memory operation failed.' : 'Memory could not be saved.'} ${mask(message)}`,
               'error',

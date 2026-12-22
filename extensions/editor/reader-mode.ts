@@ -7,7 +7,7 @@ import { Keys, modalKey, printable } from './keys.ts';
 import type { Register, Registers } from './keys.ts';
 import { operationRange, registerValue } from './operations.ts';
 import type { Reader } from './reader.ts';
-import { search, Text } from './text.ts';
+import { search, Text, withoutLast } from './text.ts';
 import type { Shape, Span } from './text.ts';
 import { blockText } from './transcript.ts';
 import type { Anchor, Block } from './transcript.ts';
@@ -228,10 +228,7 @@ export function connectReader(
     } else {
       const value = printable(data);
       if (matchesKey(data, 'backspace')) {
-        state.query = state.query.slice(
-          0,
-          new Text(state.query).step(state.query.length, -1),
-        );
+        state.query = withoutLast(state.query);
       } else if (value) {
         state.query += value;
       }

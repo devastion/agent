@@ -30,6 +30,9 @@ export function cellTitle(cell: Cell) {
   }
 }
 
+export const isShell = (language: string) =>
+  ['sh', 'bash', 'zsh', 'shell'].includes(language);
+
 export function actionsFor(
   cell: Cell,
   { cwd, copy: write, insert, edit }: Actions,
@@ -54,8 +57,7 @@ export function actionsFor(
   const command =
     cell.kind === 'tool'
       ? block.tool?.command
-      : cell.kind === 'code' &&
-          ['sh', 'bash', 'zsh', 'shell'].includes(cell.language)
+      : cell.kind === 'code' && isShell(cell.language)
         ? text
         : undefined;
   const primary = command || text;

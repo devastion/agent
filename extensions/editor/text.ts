@@ -448,3 +448,8 @@ export function search(
   const first = matches.findIndex((index) => (index - from) * direction > 0);
   return matches[(Math.max(0, first) + count - 1) % matches.length];
 }
+
+/** Deletes the last visible character, as Backspace does. */
+export function withoutLast(value: string) {
+  return value.slice(0, new Text(value).step(value.length, -1));
+}

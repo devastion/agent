@@ -9,12 +9,8 @@ import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
 
 const states = ['pending', 'running', 'completed', 'cancelled'] as const;
-const state = Type.Union([
-  Type.Literal(states[0]),
-  Type.Literal(states[1]),
-  Type.Literal(states[2]),
-  Type.Literal(states[3]),
-]);
+// Google's API needs a string enum here instead of a union of literals.
+const state = Type.Enum([...states], { type: 'string' });
 const title = Type.String({ minLength: 1, maxLength: 240 });
 const snapshot = Type.Object({
   version: Type.Literal(1),

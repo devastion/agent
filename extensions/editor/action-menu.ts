@@ -16,7 +16,7 @@ import type { Action, Actions } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
 import { modalKey, printable } from './keys.ts';
-import { Text } from './text.ts';
+import { withoutLast } from './text.ts';
 import type { Block } from './transcript.ts';
 
 function preview(cell: Cell) {
@@ -172,10 +172,7 @@ export class ActionMenu implements Component {
         this.#filtering = false;
         return;
       } else if (matchesKey(data, 'backspace')) {
-        this.#query = this.#query.slice(
-          0,
-          new Text(this.#query).step(this.#query.length, -1),
-        );
+        this.#query = withoutLast(this.#query);
       } else if (printable(data)) {
         this.#query += printable(data);
       } else {
