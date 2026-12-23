@@ -61,6 +61,7 @@ in
   };
 
   followup.enable = enabled "Whether to register the /followup command.";
+  guard.enable = enabled "Whether to ask before destructive commands and private file access when the sandbox is off.";
   header.enable = enabled "Whether to show the custom startup header.";
   interviewer.enable = enabled "Whether to register the ask_user tool for interactive terminal sessions.";
   memory = {

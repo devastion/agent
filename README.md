@@ -132,6 +132,7 @@ The following options also work in Home Manager under `programs.agent.extensions
 | `prompts.enable`         | `true`  | Load bundled prompt templates.                                                                               |
 | `doctor.enable`          | `true`  | Enable interactive diagnostics.                                                                              |
 | `followup.enable`        | `true`  | Enable the `/followup` command.                                                                              |
+| `guard.enable`           | `true`  | Ask before destructive commands and private file access when the sandbox is off.                             |
 | `header.enable`          | `true`  | Show the custom startup header.                                                                              |
 | `statusline.enable`      | `true`  | Show the custom status line.                                                                                 |
 
@@ -151,8 +152,16 @@ Linux.
 
 **Without the sandbox, nothing restricts tools.** This is always the case on
 Linux and the default on macOS. Commands and edits run with your full user
-permissions, without approval prompts, network limits or masking of configured
-secrets. `/doctor` shows which mode is active.
+permissions, without network limits or masking of configured secrets. `/doctor`
+shows which mode is active.
+
+In that mode Agent asks before it runs a recognized destructive command, such as
+recursive `rm` or `git reset --hard`, and before a file tool opens a private
+path, such as `.env` or `~/.ssh`. Subagents ask through the parent session.
+Without an interactive approver, for example with `-p`, Agent refuses these
+calls. **This is not a security boundary.** It matches patterns to catch
+mistakes, and a command can still read a private file or delete work in another
+way. Set `extensions.guard.enable = false` to turn it off.
 
 ```nix
 {

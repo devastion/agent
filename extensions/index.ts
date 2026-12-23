@@ -17,6 +17,8 @@ import header from './header.ts';
 import interviewer from './interviewer.ts';
 import memory from './memory/index.ts';
 import followup from './followup.ts';
+import guard from './guard.ts';
+import { approvalQueue } from './sandbox/approval-queue.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { SandboxRuntime } from './sandbox/runtime.ts';
 import skills from './skills/index.ts';
@@ -69,6 +71,7 @@ const extensionConfig = options({
     }),
   ),
   followup: optionalToggle,
+  guard: optionalToggle,
   header: optionalToggle,
   interviewer: optionalToggle,
   memory: Type.Optional(
@@ -148,11 +151,20 @@ export function bundledExtensions(
   const automatic =
     config.checkpoints?.enable !== false &&
     config.checkpoints?.automatic !== false;
+  // The sandbox has its own approvals. One queue keeps parallel subagents from asking at once.
+  const guarded = !sandbox && config.guard?.enable !== false;
+  const approve = approvalQueue(
+    { network: 'allow', destructiveCommands: 'ask' },
+    (text) => text,
+  );
   function childExtensions(context: ExtensionContext, canWrite: boolean) {
     const saves = canWrite && automatic;
     const factories: Array<InlineExtension> = [];
     if (sandbox) {
       factories.push(sandboxExtension(sandbox, context, saves));
+    }
+    if (guarded) {
+      factories.push((pi) => guard(pi, approve, context));
     }
     if (saves) {
       factories.push((pi) =>
@@ -168,6 +180,9 @@ export function bundledExtensions(
     extensions.push((pi) =>
       editor(pi, config.editor?.neovimExecutable ?? undefined),
     );
+  }
+  if (guarded) {
+    extensions.push((pi) => guard(pi, approve));
   }
   if (config.header?.enable !== false) {
     extensions.push(header);

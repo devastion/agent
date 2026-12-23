@@ -4,6 +4,14 @@ import type { ApprovalSubject } from '@devastion/telemetry';
 import { deniedBy, requireApproval } from './approvals.ts';
 import type { SandboxPolicy } from './policy.ts';
 
+const titles: Record<ApprovalSubject, string> = {
+  network: 'Network access',
+  command: 'Destructive operation',
+  overwrite: 'Destructive operation',
+  restore: 'Destructive operation',
+  private_file: 'Private file access',
+};
+
 /** Applies the policy to requests and asks the user one question at a time. */
 export function approvalQueue(
   policy: Pick<SandboxPolicy, 'network' | 'destructiveCommands'>,
@@ -18,13 +26,11 @@ export function approvalQueue(
   ) {
     const decision =
       subject === 'network' ? policy.network : policy.destructiveCommands;
-    const title =
-      subject === 'network' ? 'Network access' : 'Destructive operation';
     const prompt = () =>
       requireApproval(
         decision,
         approver,
-        title,
+        titles[subject],
         mask(description),
         signal,
       ).then(
