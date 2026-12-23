@@ -79,22 +79,30 @@ stdenv.mkDerivation (finalAttrs: {
 
   src = lib.fileset.toSource {
     root = ../.;
-    fileset = lib.fileset.unions [
-      ../LICENSE
-      ../agents
-      ../prompts
-      ../skills
-      ../cli.ts
-      ../extensions
-      ../lib
-      ../telemetry
-      ../tests
-      ../package.json
-      ../pnpm-lock.yaml
-      ../pnpm-workspace.yaml
-      ../tsconfig.json
-      ../vite.config.ts
-    ];
+    fileset = lib.fileset.unions (
+      [
+        ../LICENSE
+        ../agents
+        ../prompts
+        ../skills
+        ../cli.ts
+        ../extensions
+        ../lib/package.json
+        ../lib/src
+        ../telemetry/package.json
+        ../telemetry/src
+        ../package.json
+        ../pnpm-lock.yaml
+        ../pnpm-workspace.yaml
+        ../tsconfig.json
+        ../vite.config.ts
+      ]
+      ++ lib.optionals finalAttrs.doCheck [
+        ../tests
+        ../lib/tests
+        ../telemetry/tests
+      ]
+    );
   };
 
   pnpmDeps = fetchPnpmDeps {
@@ -123,7 +131,8 @@ stdenv.mkDerivation (finalAttrs: {
   # The distribution contains scripts and prebuilt dependencies.
   dontStrip = true;
 
-  doCheck = true;
+  # The full test suite runs through the flake's tests check.
+  doCheck = false;
   checkPhase = ''
     runHook preCheck
     HOME=$(mktemp -d) pnpm exec vp test run --maxWorkers=2 --exclude tests/sandbox/macos.test.ts

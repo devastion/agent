@@ -457,6 +457,20 @@ vp run dev        # rebuild on change
 
 The CLI tests run the built `dist/cli.mjs`, so build before running `vp test` directly. The pre-commit hook runs `vp check --fix` on staged files and `nixfmt` on staged Nix files. The pre-push hook runs `vp run validate`. After a merge that changes `pnpm-lock.yaml`, a hook reminds you to run `vp install`.
 
+### Nix builds and checks
+
+Normal Nix package builds and Home Manager installs do not run the full test suite. They still check the installed executable and bundled runtime assets. Test-only changes do not invalidate the production package.
+
+Run the sandbox-compatible test suite explicitly, or run it along with all other flake checks:
+
+```bash
+system=$(nix eval --impure --raw --expr builtins.currentSystem)
+nix build ".#checks.${system}.tests" --no-link -L
+nix flake check -L
+```
+
+Native macOS sandbox tests remain outside the Nix builder; run them with `vp test run tests/sandbox/macos.test.ts` after building the CLI.
+
 ### Repository layout
 
 Register bundled extensions in `extensions/index.ts`. The CLI passes the enabled factories to pi. Review project resources under `.agents/` and legacy roles under `.pi/agents/` before trusting the project. This repository includes ten local development skills under `.agents/skills/`. The installed Pi documentation is in `node_modules/@earendil-works/pi-coding-agent/docs/`.

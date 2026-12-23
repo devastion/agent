@@ -27,6 +27,11 @@
 
       checks = forAllSystems (pkgs: {
         package = self.packages.${pkgs.stdenv.hostPlatform.system}.agent;
+
+        tests = self.packages.${pkgs.stdenv.hostPlatform.system}.agent.overrideAttrs {
+          doCheck = true;
+        };
+
         module = import ./nix/module-check.nix {
           inherit pkgs;
           module = self.homeManagerModules.default;
