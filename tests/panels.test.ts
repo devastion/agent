@@ -59,6 +59,7 @@ function harness(
   const appendEntry = vi.fn((key: string, data: unknown) =>
     manager.appendCustomEntry(key, data),
   );
+  const sendMessage = vi.fn<ExtensionAPI['sendMessage']>();
   let tool:
     | Pick<Parameters<ExtensionAPI['registerTool']>[0], 'execute'>
     | undefined;
@@ -67,6 +68,7 @@ function harness(
     ExtensionAPI,
     | 'events'
     | 'appendEntry'
+    | 'sendMessage'
     | 'getCommands'
     | 'registerCommand'
     | 'registerTool'
@@ -104,6 +106,7 @@ function harness(
     appendEntry: (key: string, data?: unknown) => {
       appendEntry(key, data);
     },
+    sendMessage,
     getCommands: (): ReturnType<ExtensionAPI['getCommands']> => [
       {
         source: 'prompt',
@@ -225,6 +228,7 @@ function harness(
     getEditorText,
     setEditorText,
     appendEntry,
+    sendMessage,
     emit,
     emitAsync,
     emitAgentSettled: (aborted = false) => emit('agent_settled', { aborted }),
@@ -410,6 +414,23 @@ function reply(manager: SessionManager, text: string) {
   });
 }
 
+test('tasks can park and resume work without counting parked items as active', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const app = harness(dir.path, 'tasks');
+  await app.execute({ title: 'Update the docs', state: 'running' });
+  await app.execute({ id: 1, state: 'parked' });
+  expect(readTasks(app.context)).toEqual([
+    { id: 1, title: 'Update the docs', state: 'parked' },
+  ]);
+  expect(app.setStatus).toHaveBeenLastCalledWith(
+    'agent.tasks',
+    'Tasks 0/0 · 1 parked',
+  );
+  await app.execute({ id: 1, state: 'pending' });
+  expect(readTasks(app.context)[0]?.state).toBe('pending');
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', 'Tasks 0/1');
+});
+
 test('followup hints without opening a dialog and only drafts the chosen action', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'followup-'));
   const app = harness(dir.path, 'followup');
@@ -521,6 +542,94 @@ test('verify rechecks project trust after a user approves execution', async () =
   expect(app.appendEntry).not.toHaveBeenCalled();
 });
 
+test('verify sends bounded command-status evidence to the next model turn', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.select.mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(true);
+  app.exec.mockImplementationOnce(async (_command, _cwd, { onData }) => {
+    onData(Buffer.from('PRIVATE'.repeat(10_000)));
+    return { exitCode: 0 };
+  });
+  const done = app.run();
+  await app.ready();
+  app.close();
+  await done;
+  expect(app.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      customType: 'agent:verification',
+      display: true,
+      content: expect.stringContaining('npm run test: passed (exit 0'),
+    }),
+    { triggerTurn: false },
+  );
+  const evidence = String(app.sendMessage.mock.calls[0]?.[0].content);
+  expect(evidence.length).toBeLessThan(1000);
+  expect(evidence).not.toContain('PRIVATE');
+});
+
+test('marks manual verification evidence stale after an edit and aborted turn', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.select.mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(true);
+  app.exec.mockResolvedValueOnce({ exitCode: 0 });
+  const done = app.run();
+  await app.ready();
+  app.close();
+  await done;
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  app.emitAgentSettled(true);
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('Verification evidence is stale');
+  expect(
+    await app.emitAsync('agent_before_settle', {
+      outcome: 'completed',
+      continue: false,
+      entries: [],
+    }),
+  ).toBeUndefined();
+});
+
+test('automatic successful checks send evidence back to the assistant', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify', true, ['test']);
+  app.exec.mockImplementation(async (command, _cwd, { onData }) => {
+    if (command.startsWith('for f ')) {
+      onData(Buffer.from('package.json\npnpm-lock.yaml\n'));
+      return { exitCode: 0 };
+    }
+    if (command === 'cat package.json') {
+      onData(Buffer.from('{"scripts":{"test":"vitest run"}}'));
+      return { exitCode: 0 };
+    }
+    return { exitCode: 0 };
+  });
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('pnpm run test: passed (exit 0');
+});
+
 test('automatic verification returns the same focused failure excerpt', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
   const app = harness(dir.path, 'verify', true, ['test']);
@@ -553,6 +662,7 @@ test('automatic verification returns the same focused failure excerpt', async ()
     entries: [],
   });
   expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('pnpm run test: failed (exit 1');
   expect(JSON.stringify(boundary)).toContain(
     'FAIL tests/example.test.ts: expected 1 to be 2',
   );

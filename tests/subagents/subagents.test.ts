@@ -740,6 +740,14 @@ test('rejects invalid or unisolated alternatives before starting any child', asy
   expect(create).not.toHaveBeenCalled();
 });
 
+test('keeps alternatives unavailable when taskLimit is below two', async () => {
+  const task = { agent: 'scout', task: 'Compare this candidate' };
+  const app = harness({ options: { taskLimit: 1 } });
+  await expect(app.call({ alternatives: [task, task] })).rejects.toThrow(
+    'between 2 and 1 tasks',
+  );
+});
+
 test('isolates child resources and uses the role model or parent defaults', async () => {
   await writeRole('scout', 'Read files');
   await writeRole('writer', 'Make an edit', {
@@ -981,6 +989,18 @@ test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
     });
   },
 );
+
+test('reports batch-level output truncation as an error', async () => {
+  const app = harness();
+  stubChildren(async () => 'x'.repeat(12_000));
+  const result = await app.call({
+    tasks: Array.from({ length: 4 }, () => ({ agent: 'scout', task: 'find' })),
+  });
+  expect(result).toMatchObject({
+    isError: true,
+    details: Array.from({ length: 4 }, () => ({ status: 'truncated' })),
+  });
+});
 
 test('persists nested tool usage under a stable tool-result label', async () => {
   const app = harness();

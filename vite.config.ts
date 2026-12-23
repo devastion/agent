@@ -130,7 +130,11 @@ export default defineConfig({
   lint: {
     extends: [cloudflare],
     env: cloudflare.env,
-    ignorePatterns: [...cloudflare.ignorePatterns, 'dist/**'],
+    ignorePatterns: [
+      ...cloudflare.ignorePatterns,
+      'dist/**',
+      '.claude/worktrees/**',
+    ],
     options: {
       typeAware: true,
       typeCheck: true,
@@ -139,6 +143,7 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       'dist/**',
+      '.claude/worktrees/**',
       'pnpm-lock.yaml',
       'nix/extension-options.json',
       '.agents/prompts/**',

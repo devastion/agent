@@ -386,16 +386,35 @@ test.skipIf(process.platform !== 'darwin').each([false, true])(
     expect(result.stdout.trim()).toBe(reply);
     expect(childTasks).toEqual(new Set(['first', 'second']));
     expect(agent.childRequests).toHaveLength(6);
+    const networkResults = new Map<string, string>();
     const toolEvidence = requests
       .flatMap((request) => {
         const parsed: unknown = JSON.parse(request);
-        return Array.isArray(parsed)
-          ? parsed.flatMap((message) =>
-              isRecord(message) && message['role'] === 'tool'
-                ? [String(message['content'])]
-                : [],
-            )
-          : [];
+        if (!Array.isArray(parsed)) {
+          return [];
+        }
+        const user = parsed.findLast(
+          (message) => isRecord(message) && message['role'] === 'user',
+        );
+        const userText = JSON.stringify(user) ?? '';
+        const alternative = userText.includes('alternative first')
+          ? 'first'
+          : userText.includes('alternative second')
+            ? 'second'
+            : undefined;
+        return parsed.flatMap((message) => {
+          if (!isRecord(message) || message['role'] !== 'tool') {
+            return [];
+          }
+          const content = String(message['content']);
+          if (alternative && content.includes('NETWORK_DENIED')) {
+            networkResults.set(alternative, 'denied');
+          }
+          if (alternative && content.includes('NETWORK_CONNECTED')) {
+            networkResults.set(alternative, 'connected');
+          }
+          return [content];
+        });
       })
       .join('\n');
     expect(toolEvidence).toContain('Preview only; nothing was applied.');
@@ -406,8 +425,12 @@ test.skipIf(process.platform !== 'darwin').each([false, true])(
     expect(previewEvidence).toContain('candidate-first.txt');
     expect(previewEvidence).toContain('candidate-second.txt');
     expect(toolEvidence).not.toContain('local-env-secret');
-    expect(toolEvidence).toContain('NETWORK_DENIED');
-    expect(toolEvidence).not.toContain('NETWORK_CONNECTED');
+    expect(networkResults).toEqual(
+      new Map([
+        ['first', 'denied'],
+        ['second', 'denied'],
+      ]),
+    );
     expect(await readFile(join(agent.cwd, 'shared.txt'), 'utf8')).toBe(
       'committed',
     );

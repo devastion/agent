@@ -8,6 +8,7 @@ import type {
 import {
   confirmAction,
   confirmCommandPreview,
+  activityFrame,
   createInterview,
   fit,
   frame,
@@ -159,6 +160,7 @@ const tasks = [
     state: 'running',
   },
   { title: 'Update docs', state: 'pending' },
+  { title: 'Rename the option', state: 'parked' },
 ] as const;
 
 const usage = [12.5, 78, 96.4];
@@ -252,6 +254,27 @@ export const samples: ReadonlyArray<Sample> = [
     build: still((width, { theme }) => [
       fit(gradient(theme, 'A gradient sweep across one line'), width),
     ]),
+  },
+  {
+    name: 'Activity',
+    state: 'Parallel jobs',
+    build: still((width, { theme }) =>
+      activityFrame(
+        theme,
+        width,
+        [
+          { name: 'scout', started: 1000, status: 'running' },
+          { name: 'reviewer', started: 500, finished: 2500, status: 'error' },
+          {
+            name: 'verifier',
+            started: 2000,
+            finished: 3500,
+            status: 'success',
+          },
+        ],
+        4000,
+      ),
+    ),
   },
   {
     name: 'Interview',

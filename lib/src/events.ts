@@ -7,3 +7,13 @@ export function isSshRouted(events: EventBus): boolean {
   });
   return routed;
 }
+
+export const subagentActivityStarted = 'agent:activity:subagent-started';
+export const subagentActivityFinished = 'agent:activity:subagent-finished';
+
+export type SubagentActivityOutcome =
+  | 'success'
+  | 'error'
+  | 'cancelled'
+  | 'truncated'
+  | 'deferred';

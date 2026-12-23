@@ -80,6 +80,61 @@ test('previews committed-base changes and untracked files without private files'
   }
 });
 
+test('previews large committed trees without buffering their full inventory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'alternative-large-tree-'));
+  const cwd = join(root, 'repo');
+  await mkdir(cwd);
+  try {
+    git(cwd, 'init', '-q');
+    git(cwd, 'config', 'user.name', 'Alternative fixture');
+    git(cwd, 'config', 'user.email', 'alternatives@example.invalid');
+    const bulk = join(cwd, 'bulk');
+    await mkdir(bulk);
+    await writeFile(join(cwd, 'shared.txt'), 'committed');
+    await writeFile(join(cwd, '.env'), 'private-base-value');
+    await Promise.all(
+      Array.from({ length: 2500 }, (_, index) =>
+        writeFile(
+          join(
+            bulk,
+            `file-${String(index).padStart(4, '0')}-${'x'.repeat(96)}.txt`,
+          ),
+          'bulk',
+        ),
+      ),
+    );
+    git(cwd, 'add', 'shared.txt', 'bulk');
+    git(cwd, 'add', '-f', '.env');
+    git(cwd, 'commit', '-qm', 'Large tree baseline');
+    const base = await resolveAlternativeBase(
+      cwd,
+      new AbortController().signal,
+    );
+    const alternative = await createAlternativeWorkspace(
+      base,
+      new AbortController().signal,
+    );
+    try {
+      await writeFile(join(alternative.root, 'shared.txt'), 'candidate');
+      await writeFile(join(alternative.root, '.env'), 'private-changed-value');
+      const preview = await alternativeDiff(
+        base,
+        alternative.root,
+        new AbortController().signal,
+        createLocalBashOperations(),
+      );
+      expect(preview.changedPaths).toEqual(['shared.txt']);
+      expect(preview.diff).toContain('candidate');
+      expect(preview.diff).not.toContain('private-base-value');
+      expect(preview.diff).not.toContain('private-changed-value');
+    } finally {
+      await alternative.dispose();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('creates independent detached copies of HEAD, not working-tree changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'alternatives-test-'));
   const cwd = join(root, 'repo');
@@ -95,6 +150,17 @@ test('creates independent detached copies of HEAD, not working-tree changes', as
       cwd,
       new AbortController().signal,
     );
+    const unsafeTemporaryRoot = join(cwd, 'temporary');
+    await mkdir(unsafeTemporaryRoot);
+    await expect(
+      createAlternativeWorkspace(
+        base,
+        new AbortController().signal,
+        undefined,
+        unsafeTemporaryRoot,
+      ),
+    ).rejects.toThrow('inside the repository');
+    expect(await readdir(unsafeTemporaryRoot)).toEqual([]);
     const controller = new AbortController();
     const abortingShell: BashOperations = {
       async exec() {

@@ -65,7 +65,7 @@ export function renderTaskList(
   theme: Theme,
   tasks: ReadonlyArray<{
     title: string;
-    state: 'pending' | 'running' | 'completed' | 'cancelled';
+    state: 'pending' | 'running' | 'parked' | 'completed' | 'cancelled';
   }>,
   width: number,
   expanded = false,
@@ -75,12 +75,17 @@ export function renderTaskList(
   }
   const s = styles(theme);
   const g = glyphs();
-  const active = tasks.filter(({ state }) => state !== 'cancelled');
+  const active = tasks.filter(
+    ({ state }) => state !== 'cancelled' && state !== 'parked',
+  );
+  const parked = tasks.filter(({ state }) => state === 'parked').length;
   const done = active.filter(({ state }) => state === 'completed').length;
   const heading = renderToolTitle(
     theme,
     'Tasks',
-    tasks.length ? `${done}/${active.length}` : 'none yet',
+    tasks.length
+      ? `${done}/${active.length}${parked ? `, ${parked} parked` : ''}`
+      : 'none yet',
     width,
   );
   const limit = expanded ? tasks.length : collapsedTasks;
@@ -96,12 +101,14 @@ export function renderTaskList(
     const box = {
       pending: g.box.off,
       running: `[${g.marker}]`,
+      parked: '[=]',
       completed: g.box.on,
       cancelled: '[-]',
     }[state];
     const tone = {
       pending: 'text',
       running: 'accent',
+      parked: 'warning',
       completed: 'muted',
       cancelled: 'dim',
     } as const;

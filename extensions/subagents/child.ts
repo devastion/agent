@@ -1,11 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import {
   executeChild,
-  projectFile,
   isFileMutation,
+  isRecord,
+  projectFile,
   projectPath,
   resolveToolPath,
+  subagentActivityFinished,
+  subagentActivityStarted,
 } from '@devastion/lib';
-import { isRecord } from '@devastion/lib';
 import type { ChildRequest } from '@devastion/lib';
 import type {
   ExtensionAPI,
@@ -53,7 +56,7 @@ export async function runChild(
     extensions?: ReadonlyArray<InlineExtension>;
   },
 ) {
-  const { context, signal, role, kind, toolCallId, queuedAt } = request;
+  const { pi, context, signal, role, kind, toolCallId, queuedAt } = request;
   // Refuse a write before other extensions act on it.
   const extensions: Array<InlineExtension> = [
     ...(isTestRole(role.name)
@@ -66,18 +69,38 @@ export async function runChild(
   ];
   const telemetry = startChildTelemetry(context, {
     kind,
+    role: role.name,
     tools: role.tools,
     toolCallId,
     queuedAt,
   });
+  const activityId = kind === 'subagent' ? randomUUID() : undefined;
+  const emit = (channel: string, value: unknown) => {
+    try {
+      pi.events.emit(channel, value);
+    } catch {
+      // Activity display must not affect delegated work.
+    }
+  };
+  if (activityId) {
+    emit(subagentActivityStarted, { id: activityId, name: role.name });
+  }
+  let outcome: 'success' | 'error' | 'cancelled' | 'truncated' | 'deferred' =
+    'error';
   try {
     const result = await executeChild(request, extensions, (event) =>
       telemetry?.observe(event, signal.aborted),
     );
+    outcome = result.outcome;
     telemetry?.finish(result.outcome);
     return result;
   } catch (error) {
-    telemetry?.finish(signal.aborted ? 'cancelled' : 'error');
+    outcome = signal.aborted ? 'cancelled' : 'error';
+    telemetry?.finish(outcome);
     throw error;
+  } finally {
+    if (activityId) {
+      emit(subagentActivityFinished, { id: activityId, outcome });
+    }
   }
 }

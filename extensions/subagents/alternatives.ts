@@ -1,7 +1,12 @@
 import { access, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { isPathWithin, privatePath, runCommand } from '@devastion/lib';
+import {
+  credentialPaths,
+  isPathWithin,
+  privatePath,
+  runCommand,
+} from '@devastion/lib';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 
 export interface AlternativeBase {
@@ -18,6 +23,11 @@ const gitEnvironment =
   'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_CONFIG -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u GIT_EXEC_PATH -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM -u GIT_SHALLOW_FILE GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0';
 /** Git without the user's settings. */
 export const isolatedGit = `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null`;
+
+const shellCredentialPattern = credentialPaths.replaceAll(
+  /[a-z]/gu,
+  (letter) => `[${letter}${letter.toUpperCase()}]`,
+);
 
 /** Quotes a value for Bash. */
 export const quote = (value: string): string =>
@@ -60,6 +70,30 @@ export async function git(
     throw new Error('Git could not prepare an isolated alternative.');
   }
   return result.output.replace(/\r?\n$/u, '');
+}
+
+async function privateGitPaths(
+  base: AlternativeBase,
+  workspace: string,
+  signal: AbortSignal,
+  shell: BashOperations,
+) {
+  const command =
+    `AGENT_PRIVATE_PATH_REGEX=${quote(shellCredentialPattern)}; set -o pipefail; ` +
+    `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null ` +
+    `-c core.attributesFile=/dev/null -C ${quote(workspace)} ` +
+    `ls-tree -r -z --name-only ${base.commit} | ` +
+    `while IFS= read -r -d '' path; do ` +
+    `if [[ "$path" =~ $AGENT_PRIVATE_PATH_REGEX ]]; then ` +
+    `printf '%s\\0' "$path"; fi; done | base64`;
+  const result = await runCommand(command, workspace, signal, shell);
+  if (result.code !== 0 || result.truncated) {
+    throw new Error('Git could not prepare an isolated alternative.');
+  }
+  return Buffer.from(result.output, 'base64')
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean);
 }
 
 export async function resolveAlternativeBase(
@@ -175,19 +209,7 @@ export async function alternativeDiff(
   signal: AbortSignal,
   shell: BashOperations,
 ) {
-  const committedPaths = (
-    await gitBytes(
-      `-C ${quote(workspace)} ls-tree -r -z --name-only ${base.commit}`,
-      workspace,
-      signal,
-      shell,
-    )
-  )
-    .toString()
-    .split('\0')
-    .filter(Boolean);
-  const exclusions = committedPaths
-    .filter(privatePath)
+  const exclusions = (await privateGitPaths(base, workspace, signal, shell))
     .map((path) => quote(`:(exclude,literal)${path}`))
     .join(' ');
   const names = await gitBytes(

@@ -267,11 +267,38 @@ test('branch navigation and compaction preserve the correct task snapshot', () =
     version: 1,
     tasks: [{ ...task, state: 'completed' }],
   });
-  sessionManager.appendCompaction('Summary', start, 15);
   expect(readTasks(ctx)[0]?.state).toBe('completed');
+  sessionManager.appendCustomEntry('agent.tasks', {
+    version: 2,
+    tasks: [{ ...task, state: 'parked' }],
+  });
+  sessionManager.appendCompaction('Summary', start, 15);
+  expect(readTasks(ctx)[0]?.state).toBe('parked');
   sessionManager.branch(start);
   expect(readTasks(ctx)).toEqual([task]);
   expect(usageReport(ctx)).toContain('Input 0   Output 0');
+});
+
+test('resumed sessions restore parked version-2 tasks', () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const manager = SessionManager.create(dir.path, join(dir.path, 'sessions'));
+  manager.appendMessage({
+    role: 'user',
+    content: 'Park this work for later',
+    timestamp: 0,
+  });
+  manager.appendCustomEntry('agent.tasks', {
+    version: 2,
+    tasks: [{ id: 1, title: 'Update the docs', state: 'parked' }],
+  });
+  const path = manager.getSessionFile();
+  if (!path) {
+    throw new Error('Missing persisted session file');
+  }
+  const resumed = SessionManager.open(path);
+  expect(readTasks({ sessionManager: resumed })).toEqual([
+    { id: 1, title: 'Update the docs', state: 'parked' },
+  ]);
 });
 
 test(

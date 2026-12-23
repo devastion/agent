@@ -15,8 +15,10 @@ import {
   openSkillBrowser,
 } from '@devastion/lib/ui';
 import type {
+  AgentBeforeSettleEvent,
   ExtensionAPI,
   ExtensionContext,
+  SessionBoundaryDraft,
 } from '@earendil-works/pi-coding-agent';
 import { startVerification } from '@devastion/telemetry';
 import { stages } from './validation.ts';
@@ -36,6 +38,7 @@ const files = [
 const maxRetries = 2;
 
 const edited = new WeakSet<ExtensionContext['sessionManager']>();
+const verified = new WeakSet<ExtensionContext['sessionManager']>();
 
 /** Notes that a session edited files. A subagent's edits count for its parent. */
 export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
@@ -122,7 +125,47 @@ export function failureExcerpt(text: string): string {
   return `${first}\n${marker}\n${tail}`;
 }
 
-/** Turns failed checks into a prompt, because the model cannot see /verify results. */
+function verificationEvidence(results: ReadonlyArray<CheckResult>): string {
+  const checks = results.map(({ command, code, durationMs }) => {
+    const status =
+      code === 0
+        ? 'passed (exit 0)'
+        : code === null
+          ? 'did not finish'
+          : `failed (exit ${code})`;
+    return `- ${command}: ${status} · ${durationMs} ms`;
+  });
+  return [
+    'Treat these results as applying only to the workspace state at the time these commands ran.',
+    ...checks,
+  ].join('\n');
+}
+
+function evidenceEntry(content: string) {
+  return {
+    type: 'custom_message' as const,
+    customType: 'agent:verification',
+    content,
+    display: true,
+  };
+}
+
+function staleEvidence(event: Pick<AgentBeforeSettleEvent, 'entries'>): {
+  entries: Array<SessionBoundaryDraft>;
+  continue: true;
+} {
+  return {
+    entries: [
+      ...event.entries,
+      evidenceEntry(
+        'Verification evidence is stale after later file edits. Rerun the relevant checks before relying on earlier results.',
+      ),
+    ],
+    continue: true,
+  };
+}
+
+/** Adds bounded failure details and a repair instruction to the check summary. */
 function fixPrompt(results: ReadonlyArray<CheckResult>): string {
   const sections = results
     .values()
@@ -213,73 +256,102 @@ export default function verify(
   let active: AbortController | undefined;
   pi.on('session_shutdown', () => active?.abort());
   installWorkspaceTrust(pi);
-  if (beforeFinish.length) {
-    let retries = 0;
-    trackEdits(pi);
-    pi.on('agent_settled', (_event, ctx) => {
-      retries = 0;
+  let retries = 0;
+  trackEdits(pi);
+  pi.on('agent_settled', (_event, ctx) => {
+    retries = 0;
+    if (!verified.has(ctx.sessionManager)) {
       edited.delete(ctx.sessionManager);
-    });
-    pi.on('agent_before_settle', async (event, ctx) => {
-      if (
-        event.outcome !== 'completed' ||
-        event.continue ||
-        active ||
-        !edited.has(ctx.sessionManager) ||
-        !isTrustedWorkspace(ctx)
-      ) {
+    }
+  });
+  pi.on('agent_before_settle', async (event, ctx) => {
+    const manager = ctx.sessionManager;
+    if (
+      event.outcome !== 'completed' ||
+      event.continue ||
+      active ||
+      !edited.has(manager)
+    ) {
+      return undefined;
+    }
+    edited.delete(manager);
+    const hadEvidence = verified.has(manager);
+    if (!beforeFinish.length || !isTrustedWorkspace(ctx)) {
+      if (hadEvidence) {
+        verified.delete(manager);
+        return staleEvidence(event);
+      }
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    active = controller;
+    const shell = sandbox?.shell(ctx);
+    const run = (command: string) =>
+      runCommand(command, ctx.cwd, controller.signal, shell);
+    const mask = sessionMask(pi.events).mask;
+    try {
+      const commands = (await projectCommands(run)).filter(({ stage }) =>
+        beforeFinish.includes(stage),
+      );
+      const results = await runChecks(ctx, commands, controller, run, mask);
+      if (!results.length) {
+        if (hadEvidence) {
+          verified.delete(manager);
+          return staleEvidence(event);
+        }
         return undefined;
       }
-      // A reply that changes nothing is not checked again, so this ends.
-      edited.delete(ctx.sessionManager);
-      const controller = new AbortController();
-      active = controller;
-      const shell = sandbox?.shell(ctx);
-      const run = (command: string) =>
-        runCommand(command, ctx.cwd, controller.signal, shell);
-      const mask = sessionMask(pi.events).mask;
-      try {
-        const commands = (await projectCommands(run)).filter(({ stage }) =>
-          beforeFinish.includes(stage),
+      const evidence = verificationEvidence(results);
+      const failed = results.filter(({ code }) => code !== 0);
+      verified.add(manager);
+      if (!failed.length) {
+        return {
+          entries: [...event.entries, evidenceEntry(evidence)],
+          continue: true,
+        };
+      }
+      if (retries === maxRetries) {
+        warn(
+          ctx,
+          `These checks still fail after ${maxRetries} attempts to fix them: ${failed.map(({ command }) => command).join(', ')}.`,
         );
-        const results = await runChecks(ctx, commands, controller, run, mask);
-        const failed = results.filter(({ code }) => code !== 0);
-        if (!failed.length) {
-          return undefined;
-        }
-        if (retries === maxRetries) {
-          warn(
-            ctx,
-            `These checks still fail after ${maxRetries} attempts to fix them: ${failed.map(({ command }) => command).join(', ')}.`,
-          );
-          return undefined;
-        }
-        retries++;
         return {
           entries: [
             ...event.entries,
-            {
-              type: 'custom_message',
-              customType: 'agent:checks',
-              content: `${fixPrompt(results)}\n\nIf a failure has nothing to do with your changes, leave it and say so.`,
-              display: true,
-            },
+            evidenceEntry(
+              `${evidence}\n\nChecks still fail after ${maxRetries} repair attempts. Do not claim they passed.`,
+            ),
           ],
-          continue: true,
+          continue: false,
         };
-      } catch (error) {
-        warn(
-          ctx,
-          controller.signal.aborted
-            ? 'Checks cancelled.'
-            : 'Checks did not run. ' + mask(cleanText(String(error))),
-        );
-        return undefined;
-      } finally {
-        active = undefined;
       }
-    });
-  }
+      retries++;
+      return {
+        entries: [
+          ...event.entries,
+          evidenceEntry(
+            `${evidence}\n\n${fixPrompt(results)}\n\nIf a failure has nothing to do with your changes, leave it and say so.`,
+          ),
+        ],
+        continue: true,
+      };
+    } catch (error) {
+      warn(
+        ctx,
+        controller.signal.aborted
+          ? 'Checks cancelled.'
+          : 'Checks did not run. ' + mask(cleanText(String(error))),
+      );
+      if (hadEvidence && !controller.signal.aborted) {
+        verified.delete(manager);
+        return staleEvidence(event);
+      }
+      return undefined;
+    } finally {
+      active = undefined;
+    }
+  });
   pi.registerCommand('verify', {
     description: 'Review and run project validation commands',
     async handler(_, ctx) {
@@ -309,6 +381,7 @@ export default function verify(
           ctx.ui.notify('No supported checks found in this directory.', 'info');
           return;
         }
+        let lastResults: ReadonlyArray<CheckResult> | undefined;
         while (!signal.aborted) {
           const index = await choose(
             ctx,
@@ -317,6 +390,18 @@ export default function verify(
             signal,
           );
           if (index === undefined) {
+            if (lastResults?.length) {
+              pi.sendMessage(
+                {
+                  customType: 'agent:verification',
+                  content: verificationEvidence(lastResults),
+                  display: true,
+                },
+                { triggerTurn: false },
+              );
+              verified.add(ctx.sessionManager);
+              edited.delete(ctx.sessionManager);
+            }
             return;
           }
           const selected =
@@ -336,6 +421,7 @@ export default function verify(
             return;
           }
           const results = await runChecks(ctx, selected, controller, run, mask);
+          lastResults = results;
           let fix = false;
           await openSkillBrowser(ctx, (browser) => ({
             title: 'Verification results',

@@ -30,11 +30,13 @@ export {
   recordAction,
   recordApproval,
   registerSession,
+  sessionTimeline,
   startChildTelemetry,
   startVerification,
   unregisterSession,
 } from './registry.ts';
 export { SessionTelemetry } from './session.ts';
+export { RunTimeline } from './timeline.ts';
 
 export function exportOptions(signal: 'METRICS' | 'TRACES') {
   const env = process.env;

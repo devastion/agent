@@ -334,7 +334,7 @@ Press `Space s` to stash the draft or `Space S` to choose a stashed draft. The s
 
 Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
 
-- Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
+- Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. Set a task to `parked` to pause it; resume it by setting it to `pending` or `running`. Parked tasks stay visible in a separate footer count. Task snapshots follow the current session branch across compaction and resume.
 - The `code` tool finds definitions, references and symbols, and renames a symbol in every file that uses it. When an edit adds errors to a TypeScript, JavaScript or Nix file, its result lists them, so the model can fix them at once. See [Code intelligence](#code-intelligence).
 - The `jobs` tool runs servers, watchers and slow commands in the background while the model works. A message wakes the model when a job ends or, if it asked for that, prints a given text. Use `/jobs` to watch the output and stop a job. Up to 8 jobs run at once, and all stop when you close, reload or switch the session. Jobs ask for approval like Bash commands. In the sandbox, network access lasts as long as the job.
 - Background writers change files in their own copy of the project while the model works. Use `/patches` to review, apply or reject what they did. See [Background writers](#background-writers).
@@ -344,6 +344,7 @@ Start with `/doctor` to check the active model, workspace trust, extensions, exe
 - Set `verify.beforeFinish`, for example to `["check", "test"]`, to run those checks before Agent finishes a run that edited files. Agent runs the ones the project defines and sends failures back to the model, at most twice. It needs explicit workspace trust, and it runs project code without asking. Only the `edit` and `write` tools count as edits, including those of subagents. Press Esc to cancel the checks.
 - Use `/goal <outcome>` to work on something until it is done. Agent drafts acceptance criteria and opens them in an editor. Change them if needed and submit to start, or cancel. Each time the model finishes, the `verifier` role checks every criterion independently, and the model continues with those that do not pass. The goal ends when all pass, when two rounds make no progress, or at the limit in `goal.rounds`, `goal.minutes` or `goal.costLimit`. Press Esc to interrupt and steer it with a message. Run `/goal` to see or stop it. It also ends with the session. It needs explicit workspace trust, and the verifier runs project commands.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
+- Use `/runs` to inspect active and recent model, tool, compaction, verification and subagent operations. The in-memory timeline works without an OTLP endpoint and keeps at most 128 active and 200 recent operations for the current session. In wide TUI windows, the Activity HUD shows active subagents and briefly keeps their results visible.
 - Set `usage.costLimit` to stop a run once the session has cost that many US dollars. Agent checks after each turn, when the tools have finished. A subagent's cost counts when it returns, so a batch can pass the limit. Some prices are estimates. After the limit, each new run stops after one reply.
 
 `/verify` and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
@@ -548,7 +549,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 agent
 
 For a remote collector, set the same variable to its HTTPS URL. If it requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to the required headers. The exporter uses OTLP over HTTP with Protobuf. The standard per-signal endpoint and header variables can override the shared values. Each process exports a random `service.instance.id`, so a collector can tell agents that run at the same time apart. Set `OTEL_RESOURCE_ATTRIBUTES` to add your own attributes.
 
-Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
+OTLP export is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
 
 ## Development
 

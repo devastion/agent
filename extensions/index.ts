@@ -5,6 +5,7 @@ import type {
   InlineExtension,
 } from '@earendil-works/pi-coding-agent';
 
+import activity from './activity.ts';
 import { bundle, selectedSkills } from './bundle.ts';
 import checkpoints, { saveFiles } from './checkpoints/index.ts';
 import code from './code/index.ts';
@@ -23,6 +24,7 @@ import type { ApprovalState } from './sandbox/approval-state.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { SandboxRuntime } from './sandbox/runtime.ts';
 import type { SandboxConfiguration } from './sandbox/configuration.ts';
+import runs from './runs.ts';
 import { sandboxCommandsExtension } from './sandbox/commands-extension.ts';
 import router from './router.ts';
 import skills from './skills/index.ts';
@@ -226,6 +228,7 @@ export function bundledExtensions(
   if (config.followup?.enable !== false) {
     extensions.push(followup);
   }
+  extensions.push(activity, runs);
   if (config.telemetry?.enable !== false) {
     extensions.push(telemetry);
   }
