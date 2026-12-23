@@ -1,8 +1,9 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect, test } from 'vite-plus/test';
 import {
   childPrompt,
@@ -11,9 +12,12 @@ import {
   reply,
 } from '../harness/agent-cli.ts';
 
+const exec = promisify(execFile);
+
 test.each([true, false])(
   'sets subagent registration from the launcher configuration (%s)',
-  (enabled) => {
+  { concurrent: true, timeout: 30_000 },
+  async (enabled) => {
     const cwd = mkdtempSync(join(tmpdir(), 'subagents-cli-'));
     try {
       const extension = join(cwd, 'inspect.mjs');
@@ -28,13 +32,11 @@ test.each([true, false])(
     `,
       );
       const bin = join(import.meta.dirname, '../../dist/cli.mjs');
-      const result = spawnSync(
+      const running = exec(
         process.execPath,
         [bin, '--mode', 'rpc', '--no-session', '--extension', extension],
         {
           cwd,
-          input: '{"type":"get_commands"}\n',
-          encoding: 'utf8',
           env: {
             ...process.env,
             AGENT_CODING_AGENT_DIR: join(cwd, 'profile'),
@@ -46,37 +48,41 @@ test.each([true, false])(
           timeout: 15_000,
         },
       );
-      expect(result.error).toBeUndefined();
-      expect(result.status).toBe(0);
-      expect(result.stderr.includes('subagent registered')).toBe(enabled);
+      running.child.stdin?.end('{"type":"get_commands"}\n');
+      const { stderr } = await running;
+      expect(stderr.includes('subagent registered')).toBe(enabled);
     } finally {
       rmSync(cwd, { force: true, recursive: true });
     }
   },
-  20_000,
 );
 
-test('automatically routes trusted trace requests before the parent response', async () => {
-  await using agent = await localAgent(() => undefined, {
-    prompt: 'Trace resolveModel',
-    role: '---\nname: scout\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
-  });
-  const result = await agent.run([], {
-    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
-      subagents: { routing: { enable: true } },
-    }),
-  });
-  expect(result.stdout.trim()).toBe(reply);
-  expect(agent.requestOrder).toEqual(['child', 'parent']);
-  expect(agent.childRequests).toHaveLength(1);
-  expect(agent.childRequests[0]?.messages).toContain(
-    'Locate the definition of resolveModel',
-  );
-  expect(agent.childRequests[0]?.toolNames).toEqual(['read']);
-});
+test(
+  'automatically routes trusted trace requests before the parent response',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    await using agent = await localAgent(() => undefined, {
+      prompt: 'Trace resolveModel',
+      role: '---\nname: scout\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
+    });
+    const result = await agent.run([], {
+      AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+        subagents: { routing: { enable: true } },
+      }),
+    });
+    expect(result.stdout.trim()).toBe(reply);
+    expect(agent.requestOrder).toEqual(['child', 'parent']);
+    expect(agent.childRequests).toHaveLength(1);
+    expect(agent.childRequests[0]?.messages).toContain(
+      'Locate the definition of resolveModel',
+    );
+    expect(agent.childRequests[0]?.toolNames).toEqual(['read']);
+  },
+);
 
 test.each([true, false])(
   'delivers review evidence to the parent only when routing is enabled (%s)',
+  { concurrent: true, timeout: 30_000 },
   async (enable) => {
     const requests: Array<string> = [];
     await using agent = await localAgent(
@@ -107,118 +113,138 @@ test.each([true, false])(
   },
 );
 
-test('supports a configured automatic role and disabled routing', async () => {
-  await using agent = await localAgent(() => undefined, {
-    prompt: 'Trace resolveModel',
-    roleName: 'navigator',
-    role: '---\nname: navigator\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
-  });
-  const routed = await agent.run([], {
-    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
-      subagents: { routing: { enable: true, trace: 'navigator' } },
-    }),
-  });
-  expect(routed.stdout.trim()).toBe(reply);
-  expect(agent.childRequests).toHaveLength(1);
-  const parentOnly = await agent.run([], {
-    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
-      subagents: { routing: { enable: false } },
-    }),
-  });
-  expect(agent.requestOrder).toEqual(['child', 'parent', 'parent']);
-  expect(parentOnly.stdout.trim()).toBe(reply);
-});
+test(
+  'supports a configured automatic role and disabled routing',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    await using agent = await localAgent(() => undefined, {
+      prompt: 'Trace resolveModel',
+      roleName: 'navigator',
+      role: '---\nname: navigator\ndescription: Fixture role\ntools: [read]\n---\nRespond to the task.\n',
+    });
+    const routed = await agent.run([], {
+      AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+        subagents: { routing: { enable: true, trace: 'navigator' } },
+      }),
+    });
+    expect(routed.stdout.trim()).toBe(reply);
+    expect(agent.childRequests).toHaveLength(1);
+    const parentOnly = await agent.run([], {
+      AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+        subagents: { routing: { enable: false } },
+      }),
+    });
+    expect(agent.requestOrder).toEqual(['child', 'parent', 'parent']);
+    expect(parentOnly.stdout.trim()).toBe(reply);
+  },
+);
 
-test('the delegated model request honors the parent CLI restrictions', async () => {
-  await using agent = await localAgent();
-  const baseline = await agent.run();
-  const restricted = await agent.run([
-    '--exclude-tools',
-    'b*',
-    '--no-context-files',
-  ]);
-  expect(baseline.stdout.trim()).toBe(reply);
-  expect(restricted.stdout).toBe(baseline.stdout);
-  expect(agent.childRequests).toHaveLength(2);
-  expect(agent.childRequests.every((request) => request.authenticated)).toBe(
-    true,
-  );
-  const [unrestrictedChild, restrictedChild] = agent.childRequests;
-  expect(unrestrictedChild?.toolNames).toEqual(['read', 'bash']);
-  expect(restrictedChild?.toolNames).toEqual(['read']);
-  expect(unrestrictedChild?.messages).toContain(contextMarker);
-  expect(restrictedChild?.messages).not.toContain(contextMarker);
-}, 20_000);
+test(
+  'the delegated model request honors the parent CLI restrictions',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    await using agent = await localAgent();
+    const baseline = await agent.run();
+    const restricted = await agent.run([
+      '--exclude-tools',
+      'b*',
+      '--no-context-files',
+    ]);
+    expect(baseline.stdout.trim()).toBe(reply);
+    expect(restricted.stdout).toBe(baseline.stdout);
+    expect(agent.childRequests).toHaveLength(2);
+    expect(agent.childRequests.every((request) => request.authenticated)).toBe(
+      true,
+    );
+    const [unrestrictedChild, restrictedChild] = agent.childRequests;
+    expect(unrestrictedChild?.toolNames).toEqual(['read', 'bash']);
+    expect(restrictedChild?.toolNames).toEqual(['read']);
+    expect(unrestrictedChild?.messages).toContain(contextMarker);
+    expect(restrictedChild?.messages).not.toContain(contextMarker);
+  },
+);
 
-test('recovers a child length response through compaction and retry', async () => {
-  let response = 0;
-  const requests: Array<string> = [];
-  await using agent = await localAgent((messages) => {
-    response++;
-    requests.push(JSON.stringify(messages));
-    if (response === 1) {
-      return {
-        name: 'subagent',
-        input: { tasks: [{ agent: 'scout', task: childPrompt }] },
-      };
-    }
-    if (response === 2) {
-      return {
-        name: 'read',
-        input: { path: 'large.txt' },
-      };
-    }
-    if (response === 3) {
-      return {
-        name: 'read',
-        input: { path: 'large-two.txt' },
-      };
-    }
-    if (response === 4) {
-      return 'length';
-    }
-    return undefined;
-  });
+test(
+  'recovers a child length response through compaction and retry',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    let response = 0;
+    const requests: Array<string> = [];
+    await using agent = await localAgent((messages) => {
+      response++;
+      requests.push(JSON.stringify(messages));
+      if (response === 1) {
+        return {
+          name: 'subagent',
+          input: { tasks: [{ agent: 'scout', task: childPrompt }] },
+        };
+      }
+      if (response === 2) {
+        return {
+          name: 'read',
+          input: { path: 'large.txt' },
+        };
+      }
+      if (response === 3) {
+        return {
+          name: 'read',
+          input: { path: 'large-two.txt' },
+        };
+      }
+      if (response === 4) {
+        return 'length';
+      }
+      return undefined;
+    });
 
-  writeFileSync(join(agent.cwd, 'large.txt'), 'context '.repeat(6000));
-  writeFileSync(join(agent.cwd, 'large-two.txt'), 'context '.repeat(6000));
-  const result = await agent.run();
-  expect(result.stdout.trim()).toBe(reply);
-  expect(response).toBe(7);
-  expect(agent.childRequests).toHaveLength(4);
-  expect(agent.childRequests.every((request) => request.authenticated)).toBe(
-    true,
-  );
-  expect(requests[4]).toContain('checkpoint');
-  expect(agent.childRequests[3]?.messages).toContain('Original Request');
-}, 20_000);
+    writeFileSync(join(agent.cwd, 'large.txt'), 'context '.repeat(6000));
+    writeFileSync(join(agent.cwd, 'large-two.txt'), 'context '.repeat(6000));
+    const result = await agent.run();
+    expect(result.stdout.trim()).toBe(reply);
+    expect(response).toBe(7);
+    expect(agent.childRequests).toHaveLength(4);
+    expect(agent.childRequests.every((request) => request.authenticated)).toBe(
+      true,
+    );
+    expect(requests[4]).toContain('checkpoint');
+    expect(agent.childRequests[3]?.messages).toContain('Original Request');
+  },
+);
 
-test('the built CLI lists its shipped roles in a clean profile', async () => {
-  const requests: Array<string> = [];
-  await using agent = await localAgent((messages) => {
-    requests.push(JSON.stringify(messages));
-    if (requests.length === 1) {
-      return { name: 'subagent', input: {} };
-    }
-    return undefined;
-  });
-  await unlink(join(agent.cwd, 'profile', 'agents', 'scout.md'));
+test(
+  'the built CLI lists its shipped roles in a clean profile',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    const requests: Array<string> = [];
+    await using agent = await localAgent((messages) => {
+      requests.push(JSON.stringify(messages));
+      if (requests.length === 1) {
+        return { name: 'subagent', input: {} };
+      }
+      return undefined;
+    });
+    await unlink(join(agent.cwd, 'profile', 'agents', 'scout.md'));
 
-  const result = await agent.run([], {
-    AGENT_BUNDLED_EXTENSIONS: JSON.stringify({ subagents: { rolesDir: null } }),
-  });
-  expect(result.stdout.trim()).toBe(reply);
-  for (const file of await readdir(join(import.meta.dirname, '../../agents'))) {
-    if (file.endsWith('.md')) {
-      expect(requests[1]).toContain(`- ${file.slice(0, -3)} (`);
+    const result = await agent.run([], {
+      AGENT_BUNDLED_EXTENSIONS: JSON.stringify({
+        subagents: { rolesDir: null },
+      }),
+    });
+    expect(result.stdout.trim()).toBe(reply);
+    for (const file of await readdir(
+      join(import.meta.dirname, '../../agents'),
+    )) {
+      if (file.endsWith('.md')) {
+        expect(requests[1]).toContain(`- ${file.slice(0, -3)} (`);
+      }
     }
-  }
-  expect(requests[1]).toContain('- scout (read, grep, find, ls)');
-  expect(requests[1]).toContain('- reviewer (read, grep, find, ls)');
-  expect(requests[1]).toContain(
-    '- implementer (read, grep, find, ls, edit, write)',
-  );
-}, 20_000);
+    expect(requests[1]).toContain('- scout (read, grep, find, ls)');
+    expect(requests[1]).toContain('- reviewer (read, grep, find, ls)');
+    expect(requests[1]).toContain(
+      '- implementer (read, grep, find, ls, edit, write)',
+    );
+  },
+);
 
 test.each([
   ['read,subagent', ['read']],
@@ -227,6 +253,7 @@ test.each([
   ['-bash', ['read']],
 ] as const)(
   'limits delegated tools with --tools %s',
+  { concurrent: true, timeout: 30_000 },
   async (selection, expected) => {
     await using agent = await localAgent();
     await agent.run(['--tools', selection]);
@@ -234,50 +261,53 @@ test.each([
       expected,
     ]);
   },
-  20_000,
 );
 
-test('tester blocks production writes and allows test edits through the built CLI', async () => {
-  let turn = 0;
-  await using agent = await localAgent(() => {
-    turn++;
-    if (turn === 1) {
-      return {
-        name: 'subagent',
-        input: { tasks: [{ agent: 'tester', task: childPrompt }] },
-      };
-    }
-    if (turn === 2) {
-      return {
-        name: 'write',
-        input: { path: 'production.ts', content: 'invalid' },
-      };
-    }
-    if (turn === 3) {
-      return {
-        name: 'write',
-        input: { path: 'tests/demo.ts', content: 'valid' },
-      };
-    }
-    if (turn === 4 || turn === 5) {
-      return {
-        name: 'edit',
-        input: {
-          path: turn === 4 ? 'existing.ts' : 'tests/demo.ts',
-          edits: [{ oldText: 'valid', newText: 'edited' }],
-        },
-      };
-    }
-    return undefined;
-  });
-  const existing = join(agent.cwd, 'existing.ts');
-  writeFileSync(existing, 'valid');
-  await agent.run();
-  await expect(
-    readFile(join(agent.cwd, 'production.ts'), 'utf8'),
-  ).rejects.toMatchObject({ code: 'ENOENT' });
-  expect(await readFile(existing, 'utf8')).toBe('valid');
-  expect(await readFile(join(agent.cwd, 'tests', 'demo.ts'), 'utf8')).toBe(
-    'edited',
-  );
-}, 15_000);
+test(
+  'tester blocks production writes and allows test edits through the built CLI',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    let turn = 0;
+    await using agent = await localAgent(() => {
+      turn++;
+      if (turn === 1) {
+        return {
+          name: 'subagent',
+          input: { tasks: [{ agent: 'tester', task: childPrompt }] },
+        };
+      }
+      if (turn === 2) {
+        return {
+          name: 'write',
+          input: { path: 'production.ts', content: 'invalid' },
+        };
+      }
+      if (turn === 3) {
+        return {
+          name: 'write',
+          input: { path: 'tests/demo.ts', content: 'valid' },
+        };
+      }
+      if (turn === 4 || turn === 5) {
+        return {
+          name: 'edit',
+          input: {
+            path: turn === 4 ? 'existing.ts' : 'tests/demo.ts',
+            edits: [{ oldText: 'valid', newText: 'edited' }],
+          },
+        };
+      }
+      return undefined;
+    });
+    const existing = join(agent.cwd, 'existing.ts');
+    writeFileSync(existing, 'valid');
+    await agent.run();
+    await expect(
+      readFile(join(agent.cwd, 'production.ts'), 'utf8'),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(existing, 'utf8')).toBe('valid');
+    expect(await readFile(join(agent.cwd, 'tests', 'demo.ts'), 'utf8')).toBe(
+      'edited',
+    );
+  },
+);

@@ -6,7 +6,7 @@ import { bundle } from '../extensions/bundle.ts';
 import { readTasks } from '../extensions/tasks.ts';
 import { usageReport } from '../extensions/usage.ts';
 
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempDisposableSync,
@@ -16,10 +16,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect, test } from 'vite-plus/test';
 import { validationCommands } from '../extensions/verify.ts';
 import { localAgent } from './harness/agent-cli.ts';
 
+const exec = promisify(execFile);
 const root = join(import.meta.dirname, '..');
 test('discovers project validation tasks without running the config', () => {
   expect(
@@ -45,22 +47,26 @@ test('discovers project validation tasks without running the config', () => {
   expect(validationCommands(new Set(), null, '')).toEqual([]);
 });
 
-test('persists task updates across model turns', async () => {
-  const requests: Array<string> = [];
-  await using agent = await localAgent((messages) => {
-    requests.push(JSON.stringify(messages));
-    const input = [
-      { title: 'Verify new tasks' },
-      { id: 1, state: 'completed' },
-      {},
-    ][requests.length - 1];
-    return input ? { name: 'tasks', input } : undefined;
-  });
-  await agent.run();
-  expect(requests).toHaveLength(4);
-  expect(requests.at(-1)).toContain('Verify new tasks');
-  expect(requests.at(-1)).toContain('completed');
-}, 15_000);
+test(
+  'persists task updates across model turns',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    const requests: Array<string> = [];
+    await using agent = await localAgent((messages) => {
+      requests.push(JSON.stringify(messages));
+      const input = [
+        { title: 'Verify new tasks' },
+        { id: 1, state: 'completed' },
+        {},
+      ][requests.length - 1];
+      return input ? { name: 'tasks', input } : undefined;
+    });
+    await agent.run();
+    expect(requests).toHaveLength(4);
+    expect(requests.at(-1)).toContain('Verify new tasks');
+    expect(requests.at(-1)).toContain('completed');
+  },
+);
 
 test('discovers prompts and selected skills from one bundled resource extension', () => {
   let discover:
@@ -92,111 +98,116 @@ test('discovers prompts and selected skills from one bundled resource extension'
   ]);
 });
 
-test('loads packaged commands and respects prompt overrides and flags', () => {
-  using project = mkdtempDisposableSync(join(tmpdir(), 'agent-commands-'));
-  function commands(...flags: Array<string>) {
-    const output = execFileSync(
-      process.execPath,
-      [
-        join(root, 'dist/cli.mjs'),
-        '--mode',
-        'rpc',
-        '--no-session',
-        '--approve',
-        '--agent-dir',
-        join(project.path, 'profile'),
-        ...flags,
-      ],
-      {
-        env: {
-          ...process.env,
-          HOME: project.path,
-          PI_OFFLINE: '1',
-          AGENT_BUNDLED_EXTENSIONS: '{}',
+test(
+  'loads packaged commands and respects prompt overrides and flags',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    using project = mkdtempDisposableSync(join(tmpdir(), 'agent-commands-'));
+    async function commands(...flags: Array<string>) {
+      const running = exec(
+        process.execPath,
+        [
+          join(root, 'dist/cli.mjs'),
+          '--mode',
+          'rpc',
+          '--no-session',
+          '--approve',
+          '--agent-dir',
+          join(project.path, 'profile'),
+          ...flags,
+        ],
+        {
+          env: {
+            ...process.env,
+            HOME: project.path,
+            PI_OFFLINE: '1',
+            AGENT_BUNDLED_EXTENSIONS: '{}',
+          },
+          cwd: project.path,
+          timeout: 15_000,
         },
-        cwd: project.path,
-        encoding: 'utf8',
-        input: '{"type":"get_commands"}\n',
-        stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: 10_000,
-      },
-    );
-    for (const line of output.trim().split('\n')) {
-      const response: unknown = JSON.parse(line);
-      if (isRecord(response) && response['command'] === 'get_commands') {
-        const data = response['data'];
-        if (isRecord(data) && Array.isArray(data['commands'])) {
-          return data['commands'].filter(isRecord);
+      );
+      running.child.stdin?.end('{"type":"get_commands"}\n');
+      const { stdout: output } = await running;
+      for (const line of output.trim().split('\n')) {
+        const response: unknown = JSON.parse(line);
+        if (isRecord(response) && response['command'] === 'get_commands') {
+          const data = response['data'];
+          if (isRecord(data) && Array.isArray(data['commands'])) {
+            return data['commands'].filter(isRecord);
+          }
         }
       }
+      throw new Error('Missing get_commands response');
     }
-    throw new Error('Missing get_commands response');
-  }
-  const loaded = commands();
-  for (const name of [
-    'address-review',
-    'audit',
-    'commit',
-    'commit-message',
-    'discuss',
-    'document',
-    'explore',
-    'fix',
-    'handoff',
-    'implement',
-    'optimize',
-    'plan',
-    'pr-description',
-    'refactor',
-    'reflect',
-    'research',
-    'review-code',
-    'simplify',
-    'test',
-    'verify-claims',
-  ]) {
+    const [loaded, disabled] = await Promise.all([
+      commands(),
+      commands('--no-prompt-templates'),
+    ]);
+    for (const name of [
+      'address-review',
+      'audit',
+      'commit',
+      'commit-message',
+      'discuss',
+      'document',
+      'explore',
+      'fix',
+      'handoff',
+      'implement',
+      'optimize',
+      'plan',
+      'pr-description',
+      'refactor',
+      'reflect',
+      'research',
+      'review-code',
+      'simplify',
+      'test',
+      'verify-claims',
+    ]) {
+      expect(
+        loaded.filter((command) => command['name'] === name),
+        name,
+      ).toMatchObject([{ source: 'prompt' }]);
+      expect(
+        readFileSync(join(root, 'dist/prompts', name + '.md'), 'utf8'),
+      ).toBe(readFileSync(join(root, 'prompts', name + '.md'), 'utf8'));
+    }
     expect(
-      loaded.filter((command) => command['name'] === name),
-      name,
-    ).toMatchObject([{ source: 'prompt' }]);
-    expect(readFileSync(join(root, 'dist/prompts', name + '.md'), 'utf8')).toBe(
-      readFileSync(join(root, 'prompts', name + '.md'), 'utf8'),
-    );
-  }
-  expect(
-    loaded.filter((command) => command['name'] === 'followup'),
-  ).toMatchObject([{ source: 'extension' }]);
-  for (const name of [
-    'checkpoint',
-    'checkpoints',
-    'restore',
-    'verify',
-    'usage',
-    'tasks',
-    'doctor',
-  ]) {
-    expect(
-      loaded.filter((command) => command['name'] === name),
-      name,
+      loaded.filter((command) => command['name'] === 'followup'),
     ).toMatchObject([{ source: 'extension' }]);
-  }
-  const disabled = commands('--no-prompt-templates');
-  expect(disabled).not.toContainEqual(
-    expect.objectContaining({ source: 'prompt' }),
-  );
-  for (const name of ['verify']) {
-    expect(disabled).toContainEqual(
-      expect.objectContaining({ name, source: 'extension' }),
+    for (const name of [
+      'checkpoint',
+      'checkpoints',
+      'restore',
+      'verify',
+      'usage',
+      'tasks',
+      'doctor',
+    ]) {
+      expect(
+        loaded.filter((command) => command['name'] === name),
+        name,
+      ).toMatchObject([{ source: 'extension' }]);
+    }
+    expect(disabled).not.toContainEqual(
+      expect.objectContaining({ source: 'prompt' }),
     );
-  }
-  const directory = join(project.path, '.agents', 'prompts');
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(join(directory, 'plan.md'), 'Custom project plan');
-  const custom = commands();
-  expect(custom.filter((command) => command['name'] === 'plan')).toMatchObject([
-    { description: 'Custom project plan' },
-  ]);
-}, 30_000);
+    for (const name of ['verify']) {
+      expect(disabled).toContainEqual(
+        expect.objectContaining({ name, source: 'extension' }),
+      );
+    }
+    const directory = join(project.path, '.agents', 'prompts');
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'plan.md'), 'Custom project plan');
+    const custom = await commands();
+    expect(
+      custom.filter((command) => command['name'] === 'plan'),
+    ).toMatchObject([{ description: 'Custom project plan' }]);
+  },
+);
 
 test('branch navigation and compaction preserve the correct task snapshot', () => {
   const sessionManager = SessionManager.inMemory(root);
@@ -217,29 +228,33 @@ test('branch navigation and compaction preserve the correct task snapshot', () =
   expect(usageReport(ctx)).toContain('Input 0   Output 0');
 });
 
-test('checkpoints the intermediate version between mutations in one response', async () => {
-  let sent = false;
-  const path = 'batch.txt';
-  await using agent = await localAgent(() => {
-    if (sent) {
-      return undefined;
-    }
-    sent = true;
-    return [
-      { name: 'write', input: { path, content: 'middle' } },
-      {
-        name: 'edit',
-        input: { path, edits: [{ oldText: 'middle', newText: 'last' }] },
-      },
-    ];
-  });
-  const { stderr } = await agent.run();
-  expect(stderr).toBe('');
-  expect(readFileSync(join(agent.cwd, path), 'utf8')).toBe('last');
-  const store = await checkpointStore(join(agent.cwd, 'profile'), agent.cwd);
-  const snapshots = await Promise.all((await store.list()).map(store.load));
-  expect(snapshots.map((file) => file.bytes)).toEqual([
-    Buffer.from('middle').toString('base64'),
-    null,
-  ]);
-}, 15_000);
+test(
+  'checkpoints the intermediate version between mutations in one response',
+  { concurrent: true, timeout: 30_000 },
+  async () => {
+    let sent = false;
+    const path = 'batch.txt';
+    await using agent = await localAgent(() => {
+      if (sent) {
+        return undefined;
+      }
+      sent = true;
+      return [
+        { name: 'write', input: { path, content: 'middle' } },
+        {
+          name: 'edit',
+          input: { path, edits: [{ oldText: 'middle', newText: 'last' }] },
+        },
+      ];
+    });
+    const { stderr } = await agent.run();
+    expect(stderr).toBe('');
+    expect(readFileSync(join(agent.cwd, path), 'utf8')).toBe('last');
+    const store = await checkpointStore(join(agent.cwd, 'profile'), agent.cwd);
+    const snapshots = await Promise.all((await store.list()).map(store.load));
+    expect(snapshots.map((file) => file.bytes)).toEqual([
+      Buffer.from('middle').toString('base64'),
+      null,
+    ]);
+  },
+);

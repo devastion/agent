@@ -135,7 +135,7 @@ stdenv.mkDerivation (finalAttrs: {
   doCheck = false;
   checkPhase = ''
     runHook preCheck
-    HOME=$(mktemp -d) pnpm exec vp test run --maxWorkers=2 --exclude tests/sandbox/macos.test.ts
+    HOME=$(mktemp -d) pnpm exec vp test run --maxWorkers=2 --exclude 'tests/sandbox/macos-*.test.ts'
     runHook postCheck
   '';
 

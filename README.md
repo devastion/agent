@@ -257,7 +257,7 @@ treated as secrets. List shorter secrets in `redactEnvironmentVariables` or
 cannot start, Agent exits before running tools. macOS deprecates
 [`sandbox-exec`](https://keith.github.io/xcode-man-pages/sandbox-exec.1.html).
 Run the native integration tests outside the Nix builder with
-`vp test run tests/sandbox/macos.test.ts` after building the CLI.
+`vp test run tests/sandbox/macos-` after building the CLI.
 
 ## Extensions
 
@@ -469,7 +469,7 @@ nix build ".#checks.${system}.tests" --no-link -L
 nix flake check -L
 ```
 
-Native macOS sandbox tests remain outside the Nix builder; run them with `vp test run tests/sandbox/macos.test.ts` after building the CLI.
+Native macOS sandbox tests remain outside the Nix builder; run them with `vp test run tests/sandbox/macos-` after building the CLI.
 
 ### Repository layout
 
