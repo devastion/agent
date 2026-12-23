@@ -208,6 +208,8 @@ const systemDirectories = [
   '/private/etc/ssl',
   '/private/var/db/timezone',
   '/nix/store',
+  // Links into the store for tools that a Nix user profile installs.
+  '/private/etc/profiles/per-user',
   '/opt/homebrew/bin',
   '/opt/homebrew/lib',
   '/opt/homebrew/opt',

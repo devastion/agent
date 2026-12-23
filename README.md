@@ -199,8 +199,9 @@ the secret values at startup.
 | `redactionFile`                       | `null`  | Read extra strings to mask from a private file at startup.                                                                                          |
 
 Start Agent from the directory that tools need to modify. The workspace and a
-private temporary directory are writable. System tools and packaged
-dependencies are readable, as are the paths listed in `extraReadPaths`.
+private temporary directory are writable. System tools, packaged dependencies
+and tools from a Nix user profile in `/etc/profiles/per-user` are readable, as
+are the paths listed in `extraReadPaths`.
 The sandbox also applies to interactive `!` and `!!` commands.
 
 If the workspace is inside a folder whose name marks credentials, such as
