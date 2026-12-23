@@ -6,6 +6,7 @@ export * from './events.ts';
 export * from './workspace.ts';
 export * from './commands.ts';
 export * from './child.ts';
+export * from './destructive.ts';
 export * from './usage.ts';
 export * from './outcome.ts';
 export * from './checkpoints.ts';

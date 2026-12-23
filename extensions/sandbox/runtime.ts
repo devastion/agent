@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import {
+  isDestructive,
   privatePath,
   isPathWithin,
   isRecord,
@@ -15,7 +16,6 @@ import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
-import { isDestructive } from './approvals.ts';
 import { approvalQueue } from './approval-queue.ts';
 import { terminalOutput } from './terminal.ts';
 import { workerClient } from './worker-client.ts';
