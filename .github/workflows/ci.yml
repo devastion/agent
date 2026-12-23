@@ -4,10 +4,12 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - '.github/workflows/ci.yml'
       - '.agents/**'
+      - 'AGENTS.md'
       - 'LICENSE'
+      - 'README.md'
       - 'agents/**'
       - 'cli.ts'
       - 'extensions/**'
@@ -26,27 +28,7 @@ on:
       - 'tsconfig.json'
       - 'vite.config.ts'
   pull_request:
-    paths:
-      - '.github/workflows/ci.yml'
-      - '.agents/**'
-      - 'LICENSE'
-      - 'agents/**'
-      - 'cli.ts'
-      - 'extensions/**'
-      - 'flake.lock'
-      - 'flake.nix'
-      - 'knip.config.ts'
-      - 'lib/**'
-      - 'nix/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'prompts/**'
-      - 'skills/**'
-      - 'telemetry/**'
-      - 'tests/**'
-      - 'tsconfig.json'
-      - 'vite.config.ts'
+    paths: *paths
 
 permissions:
   contents: read
@@ -84,4 +66,4 @@ jobs:
         with:
           extra_nix_config: |
             sandbox = true
-      - run: nix build .#agent --no-link -L
+      - run: nix flake check -L

@@ -79,8 +79,6 @@ stdenv.mkDerivation (finalAttrs: {
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
-      (lib.fileset.maybeMissing ../.pi)
-      (lib.fileset.maybeMissing ../.agents/skills)
       ../LICENSE
       ../agents
       ../prompts

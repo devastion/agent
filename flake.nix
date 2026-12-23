@@ -25,6 +25,14 @@
 
       homeManagerModules.default = import ./nix/hm-module.nix self;
 
+      checks = forAllSystems (pkgs: {
+        package = self.packages.${pkgs.stdenv.hostPlatform.system}.agent;
+        module = import ./nix/module-check.nix {
+          inherit pkgs;
+          module = self.homeManagerModules.default;
+        };
+      });
+
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
