@@ -6,7 +6,7 @@ import type { InterviewResult, InterviewQuestion } from './interview-types.ts';
 import { answerLabel } from './interview.ts';
 import { fit, wrapLines } from './text-layout.ts';
 import { styles } from './text-styles.ts';
-import { glyphs } from './glyphs-and-thresholds.ts';
+import { glyphs } from './glyphs.ts';
 
 const collapsedTasks = 10;
 

@@ -1,0 +1,289 @@
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  hasErrorCode,
+  isRecord,
+  errorMessage,
+} from '@devastion/lib/diagnostics';
+import { skillFolder, listFiles, digestFiles } from './staging.ts';
+import type { StagedSkill } from './staging.ts';
+
+function asRecord(value: unknown) {
+  return isRecord(value) ? value : undefined;
+}
+
+export const projectSkillDirectory = '.agents/skills';
+
+interface SkillRecord {
+  repo: string;
+  skill: string;
+  installedAt: string;
+}
+
+export interface ProjectSkill {
+  name: string;
+  record?: SkillRecord;
+  state: 'managed' | 'local' | 'missing';
+}
+
+async function entry(path: string) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function folder(path: string) {
+  const stat = await entry(path);
+  if (stat && !stat.isDirectory()) {
+    throw new Error(`${path} must be a directory without symlinks.`);
+  }
+  return stat;
+}
+
+function locations(cwd: string) {
+  const root = join(cwd, '.agents');
+  return {
+    root,
+    skills: join(root, 'skills'),
+    manifest: join(root, 'skills-sh.json'),
+    lock: join(root, '.skills-sh-lock'),
+  };
+}
+
+async function readManifest(path: string) {
+  const records = new Map<string, SkillRecord>();
+  const stat = await entry(path);
+  if (!stat) {
+    return records;
+  }
+  try {
+    if (!stat.isFile()) {
+      throw new Error('Expected a regular file.');
+    }
+    const json: unknown = JSON.parse(await readFile(path, 'utf8'));
+    const manifest = asRecord(json);
+    const skills = asRecord(manifest?.['skills']);
+    if (manifest?.['version'] !== 1 || !skills) {
+      throw new Error('Expected a version 1 manifest.');
+    }
+    for (const [name, value] of Object.entries(skills)) {
+      skillFolder(name);
+      const record = asRecord(value);
+      const repo = record?.['repo'];
+      const skill = record?.['skill'];
+      const installedAt = record?.['installedAt'];
+      if (
+        typeof repo !== 'string' ||
+        typeof skill !== 'string' ||
+        typeof installedAt !== 'string'
+      ) {
+        throw new Error('Invalid install record.');
+      }
+      records.set(name, { repo, skill, installedAt });
+    }
+  } catch (error) {
+    throw new Error(`Cannot read ${path}: ${String(error)}`, { cause: error });
+  }
+  return records;
+}
+
+export async function listProjectSkills(
+  cwd: string,
+): Promise<Array<ProjectSkill>> {
+  const { root, skills, manifest } = locations(cwd);
+  await folder(root);
+  const present = (await folder(skills))
+    ? await readdir(skills, { withFileTypes: true })
+    : [];
+  const records = await readManifest(manifest);
+  const items = new Map<string, ProjectSkill>();
+  for (const [name, record] of records) {
+    items.set(name, { name, record, state: 'missing' });
+  }
+  for (const item of present) {
+    const record = records.get(item.name);
+    const marker = item.isDirectory()
+      ? await entry(join(skills, item.name, 'SKILL.md'))
+      : undefined;
+    if (record && marker?.isFile()) {
+      items.set(item.name, {
+        name: item.name,
+        record,
+        state: 'managed',
+      });
+    } else {
+      items.set(item.name, { name: item.name, state: 'local' });
+    }
+  }
+  return [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export type SkillChange =
+  | { kind: 'install'; staged: StagedSkill; previous?: ProjectSkill }
+  | { kind: 'remove'; previous: ProjectSkill };
+
+export function skillChangeName(change: SkillChange) {
+  return skillFolder(
+    change.kind === 'install' ? change.staged.name : change.previous.name,
+  );
+}
+
+export function sameProjectSkill(
+  left: ProjectSkill | undefined,
+  right: ProjectSkill | undefined,
+) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+async function applyChange(cwd: string, change: SkillChange) {
+  const { root, skills, manifest } = locations(cwd);
+  const name = skillChangeName(change);
+  const previous = change.previous;
+  const current = (await listProjectSkills(cwd)).find(
+    (item) => item.name === name,
+  );
+  if (current?.state === 'local') {
+    throw new Error(`${projectSkillDirectory}/${name} belongs to the project.`);
+  }
+  if (
+    !sameProjectSkill(previous, current) ||
+    (change.kind === 'remove' && !current?.record)
+  ) {
+    throw new Error(
+      'The install record changed. Review the current state and try again.',
+    );
+  }
+
+  const records = await readManifest(manifest);
+  const target = join(skills, name);
+  const work = await mkdtemp(join(root, '.skills-sh-write-'));
+  const backup = join(work, 'previous');
+  const prepared = join(work, 'new');
+  const preparedManifest = join(work, 'manifest.json');
+  let keepBackup = false;
+  let backedUp = false;
+  let published = false;
+  try {
+    if (change.kind === 'install') {
+      await cp(change.staged.directory, prepared, {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+      });
+
+      const files = await listFiles(prepared);
+      if ((await digestFiles(prepared, files)) !== change.staged.digest) {
+        throw new Error('The staged files changed after review. Try again.');
+      }
+      records.set(name, {
+        repo: change.staged.repo,
+        skill: change.staged.skill,
+        installedAt: new Date().toISOString(),
+      });
+    } else {
+      records.delete(name);
+    }
+    await writeFile(
+      preparedManifest,
+      `${JSON.stringify({ version: 1, skills: Object.fromEntries([...records].sort(([a], [b]) => a.localeCompare(b))) }, null, 2)}\n`,
+    );
+    const existing = await entry(target);
+    if (existing) {
+      if (current?.state !== 'managed' || !existing.isDirectory()) {
+        throw new Error(
+          'The destination already exists. Review the current state and try again.',
+        );
+      }
+      await rename(target, backup);
+      backedUp = true;
+      if (!(await entry(join(backup, 'SKILL.md')))?.isFile()) {
+        throw new Error(
+          'The skill changed during installation. Review it again.',
+        );
+      }
+    }
+    if (change.kind === 'install') {
+      await rename(prepared, target);
+      published = true;
+    }
+    await rename(preparedManifest, manifest);
+  } catch (error) {
+    try {
+      if (published) {
+        await rm(target, { recursive: true, force: true });
+      }
+      if (backedUp) {
+        await rename(backup, target);
+      }
+    } catch (error_) {
+      keepBackup = true;
+      throw new Error(
+        `${String(error)}. Recovery files are in ${work}: ${String(error_)}`,
+        {
+          cause: error_,
+        },
+      );
+    }
+    throw error;
+  } finally {
+    if (!keepBackup) {
+      await rm(work, { recursive: true, force: true });
+    }
+  }
+}
+
+export async function changeProjectSkills(
+  cwd: string,
+  changes: ReadonlyArray<SkillChange>,
+) {
+  const { root, skills, lock } = locations(cwd);
+  await folder(root);
+  await mkdir(root, { recursive: true });
+  try {
+    await mkdir(lock);
+  } catch (error) {
+    if (hasErrorCode(error, 'EEXIST')) {
+      throw new Error(
+        `Another skill operation owns ${lock}. If it stopped unexpectedly, remove the lock after checking for recovery files.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+  const changed: Array<string> = [];
+  const failed: Array<{ name: string; reason: string }> = [];
+  try {
+    await folder(skills);
+    await mkdir(skills, { recursive: true });
+    for (const change of changes) {
+      const name = skillChangeName(change);
+      try {
+        await applyChange(cwd, change);
+        changed.push(name);
+      } catch (error) {
+        failed.push({
+          name,
+          reason: errorMessage(error),
+        });
+      }
+    }
+    return { changed, failed };
+  } finally {
+    await rm(lock, { recursive: true, force: true });
+  }
+}

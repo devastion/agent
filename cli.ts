@@ -6,7 +6,7 @@ process.env['PI_SKIP_VERSION_CHECK'] ??= '1';
 
 const { getAgentDir, main } = await import('@earendil-works/pi-coding-agent');
 const { bundledExtensions, readExtensionConfig } =
-  await import('./extensions/index.ts');
+  await import('./extensions/register-extensions.ts');
 
 const setup: unknown = await import(
   new URL(
@@ -25,7 +25,7 @@ const extensionConfig = readExtensionConfig(
 );
 const policyPath = process.env['AGENT_SANDBOX_POLICY'];
 const { createApprovalState } =
-  await import('./extensions/sandbox/approval-state.ts');
+  await import('./extensions/sandbox/approvals/session-state.ts');
 const { resolveSandboxConfiguration } =
   await import('./extensions/sandbox/configuration.ts');
 const { createPreviewSandbox, createSandbox } =

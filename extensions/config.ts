@@ -2,7 +2,7 @@ import { isAbsolute } from 'node:path';
 import { Type } from 'typebox';
 import type { Static, TProperties } from 'typebox';
 import { Check, Default, Errors } from 'typebox/value';
-import { stages } from './validation.ts';
+import { stages } from './verify/stages.ts';
 
 function toggle(description: string, isOn = true) {
   return Type.Optional(Type.Boolean({ default: isOn, description }));

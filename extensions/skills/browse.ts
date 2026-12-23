@@ -2,14 +2,15 @@ import { displayLabel } from '@devastion/lib/ui';
 import type { Installer, Stage } from './install.ts';
 import { assertOnline, assertWritable, release, stateLabels } from './pages.ts';
 import type { SkillPages } from './pages.ts';
-import { listProjectSkills, stageProjectSkills } from './project.ts';
+import { listProjectSkills } from './project-installations.ts';
+import { stageProjectSkills } from './staging.ts';
 import {
   fetchSkillSource,
   matchSkill,
   parseSkillSource,
   searchSkillCatalog,
-} from './source.ts';
-import type { SkillReference } from './source.ts';
+} from './catalog.ts';
+import type { SkillReference } from './catalog.ts';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact' });
 

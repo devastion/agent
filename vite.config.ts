@@ -99,7 +99,7 @@ export default defineConfig({
       ],
     },
     {
-      entry: { 'sandbox-worker': 'extensions/sandbox/worker.ts' },
+      entry: { 'sandbox-worker': 'extensions/sandbox/worker/main.ts' },
       deps: { alwaysBundle: [/^(?!node:)/u], onlyBundle: false },
       treeshake: {
         moduleSideEffects: [{ test: /@earendil-works/u, sideEffects: false }],

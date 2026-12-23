@@ -6,7 +6,7 @@ import { scrollThumb } from './scroll-window.ts';
 import type { ScrollWindow } from './scroll-window.ts';
 import { styles } from './text-styles.ts';
 import type { Tone } from './text-styles.ts';
-import { glyphs } from './glyphs-and-thresholds.ts';
+import { glyphs } from './glyphs.ts';
 
 export type FrameVariant = 'box' | 'bracket';
 

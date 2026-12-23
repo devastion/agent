@@ -21,24 +21,26 @@ import type {
   AgentToolResult,
   BashOperations,
 } from '@earendil-works/pi-coding-agent';
-import { approvalQueue } from './approval-queue.ts';
-import { terminalOutput } from './terminal.ts';
-import { workerClient } from './worker-client.ts';
-import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
+import { approvalQueue } from './approvals/queue.ts';
+import { terminalOutput } from './pi-terminal-output.ts';
+import { workerClient } from './worker/client.ts';
+import { gitHookPaths, gitUserFiles, gitWarning } from './git-paths.ts';
+import { loadPolicy, toolCredentials } from './policy.ts';
+import { seatbeltProfile, serverProfile } from './seatbelt-profile.ts';
 import {
-  loadPolicy,
-  seatbeltProfile,
-  serverProfile,
-  toolCredentials,
-} from './policy.ts';
-import { runSeatbelt, startSeatbelt, verifySeatbelt } from './process.ts';
-import type { ReadOptions } from './read-options.ts';
-import type { ApprovalState } from './approval-state.ts';
+  runSeatbelt,
+  startSeatbelt,
+  verifySeatbelt,
+} from './seatbelt-process.ts';
+import type { ReadOptions } from './worker/read-options.ts';
+import type { ApprovalState } from './approvals/session-state.ts';
 
 function removeEmptyTemporaryDirectory(path: string) {
   try {
     rmdirSync(path);
-  } catch {}
+  } catch {
+    // Exit cleanup is best effort. The directory may still contain files.
+  }
 }
 
 function runtimeDirectory(file: string) {

@@ -19,14 +19,14 @@ import {
   selections,
   sessionKey,
   sessionMemories,
-} from './session.ts';
-import type { Entry } from './session.ts';
+} from './session-entries.ts';
+import type { Entry } from './session-entries.ts';
 import {
   changeMemory,
   memoryMatchScore,
   searchMemories,
   workspaceRoot,
-} from './store.ts';
+} from './sqlite-store.ts';
 
 function findMemories(
   path: string,

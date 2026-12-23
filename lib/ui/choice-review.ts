@@ -11,7 +11,7 @@ import type {
 import { fit, joinFitting, wrapLines } from './text-layout.ts';
 import type { OverlayEnv, OverlayView } from './overlay.ts';
 import { scrollOffset } from './scroll-window.ts';
-import { glyphs } from './glyphs-and-thresholds.ts';
+import { glyphs } from './glyphs.ts';
 
 const keyNames: Partial<Record<string, string>> = {
   enter: 'Enter',

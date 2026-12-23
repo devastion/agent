@@ -6,7 +6,7 @@ import {
   stripTerminalSequences,
 } from '@earendil-works/pi-tui';
 
-import { glyphs } from './glyphs-and-thresholds.ts';
+import { glyphs } from './glyphs.ts';
 
 export function fit(text: string, width: number): string {
   return truncateToWidth(

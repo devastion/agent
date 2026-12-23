@@ -15,7 +15,7 @@ import {
   spread,
   styles,
 } from '@devastion/lib/ui';
-import type { PromptEditor } from './adapter.ts';
+import type { PromptEditor } from './prompt/pi-adapter.ts';
 import { shortcuts } from './shortcuts.ts';
 import type { Prefix, Shortcut } from './shortcuts.ts';
 import { fuzzyFilter, visibleWidth } from '@earendil-works/pi-tui';

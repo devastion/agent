@@ -8,13 +8,9 @@ import {
   projectSkillDirectory,
   sameProjectSkill,
   skillChangeName,
-} from './project.ts';
-import type {
-  ProjectSkill,
-  SkillChange,
-  StagedSkill,
-  stageProjectSkills,
-} from './project.ts';
+} from './project-installations.ts';
+import type { ProjectSkill, SkillChange } from './project-installations.ts';
+import type { StagedSkill, stageProjectSkills } from './staging.ts';
 
 const operationLabels = {
   install: { done: 'Installed', action: 'skill_install' },

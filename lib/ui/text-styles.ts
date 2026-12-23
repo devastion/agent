@@ -1,7 +1,7 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { colorToOklch, oklchColor, visibleWidth } from '@earendil-works/pi-tui';
 
-import { usageThresholds } from './glyphs-and-thresholds.ts';
+import { usageThresholds } from './display-thresholds.ts';
 
 export type Tone =
   | 'accent'

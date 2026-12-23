@@ -106,7 +106,9 @@ function disposeOnce(view: OverlayView) {
       disposed = true;
       try {
         view.dispose?.();
-      } catch {}
+      } catch {
+        // A cleanup error must not prevent the overlay from settling.
+      }
     }
   };
 }

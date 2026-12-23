@@ -12,8 +12,8 @@ import {
   selections,
   sessionKey,
   sessionMemories,
-} from './session.ts';
-import { searchMemories, wordsIn, workspaceRoot } from './store.ts';
+} from './session-entries.ts';
+import { searchMemories, wordsIn, workspaceRoot } from './sqlite-store.ts';
 
 const recallLimit = 5;
 const recallHeader =

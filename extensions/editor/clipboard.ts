@@ -5,7 +5,7 @@ import { getNativeClipboard } from '@earendil-works/pi-tui';
 
 import { sanitizeTerminalText } from '@devastion/lib/ui';
 import { plainText } from './plain-text.ts';
-import type { Register } from './keys.ts';
+import type { Register } from './vim/keys.ts';
 
 const limit = 1024 * 1024;
 const timeout = 1500;

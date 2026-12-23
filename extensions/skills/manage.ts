@@ -10,10 +10,10 @@ import type { SkillPages } from './pages.ts';
 import {
   listProjectSkills,
   projectSkillDirectory,
-  stageProjectSkills,
-} from './project.ts';
-import type { ProjectSkill } from './project.ts';
-import { fetchSkillSource, matchSkill } from './source.ts';
+} from './project-installations.ts';
+import { stageProjectSkills } from './staging.ts';
+import type { ProjectSkill } from './project-installations.ts';
+import { fetchSkillSource, matchSkill } from './catalog.ts';
 
 export function createManager(
   { ctx, browser, back, load }: SkillPages,
