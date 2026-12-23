@@ -14,7 +14,7 @@ type RouterModels = Readonly<Record<RouterState['phase'], string>>;
 
 const builds = new WeakMap<ExtensionContext['sessionManager'], string>();
 
-function findModel(
+export function findModel(
   context: Pick<ExtensionContext, 'modelRegistry'>,
   name: string,
 ) {

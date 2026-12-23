@@ -1,6 +1,7 @@
 import { isUtf8 } from 'node:buffer';
 import { access } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
+import { warn } from '@devastion/lib/diagnostics';
 import { isSshRouted } from '@devastion/lib/events';
 import {
   captureThrough,
@@ -16,7 +17,9 @@ import {
   sessionSecretMask,
 } from '@devastion/lib/permissions';
 import type { Sandbox } from '@devastion/lib/permissions';
+import { bashCapture } from './bash-capture.ts';
 import { changedFiles } from './git-status.ts';
+import { headCommit, headVersion } from './head-version.ts';
 import { firstCheckpoints, selectRewindFiles } from './rewind.ts';
 import { checkpointMetadata, checkpointStore } from './snapshot-store.ts';
 import {
@@ -104,14 +107,9 @@ async function checkpointSnapshot(
   ctx: ExtensionContext,
   path: string,
   approver = ctx,
+  signal = ctx.signal,
 ) {
-  const file = await captureThrough(
-    sandbox,
-    ctx.cwd,
-    path,
-    approver,
-    ctx.signal,
-  );
+  const file = await captureThrough(sandbox, ctx.cwd, path, approver, signal);
   if (!file) {
     throw new Error('Snapshot unavailable.');
   }
@@ -147,21 +145,38 @@ export async function saveFiles(
   return skipped;
 }
 
+function usable(ctx: ExtensionContext) {
+  if (
+    ctx.mode === 'tui' &&
+    ctx.hasUI &&
+    ctx.isIdle() &&
+    isTrustedWorkspace(ctx)
+  ) {
+    return true;
+  }
+  ctx.ui.notify(
+    'Use this command in an idle, trusted interactive workspace.',
+    'warning',
+  );
+  return false;
+}
+
 export default function checkpoints(
   pi: ExtensionAPI,
   sandbox?: Sandbox,
   {
     automatic = true,
     retention = 20,
-  }: { automatic?: boolean; retention?: number } = {},
+    bash = true,
+  }: { automatic?: boolean; retention?: number; bash?: boolean } = {},
   parent?: ExtensionContext,
 ) {
   const mask = (value: string) =>
     sanitizeTerminalText(sessionSecretMask(pi.events).mask(value));
-  const capture = (ctx: ExtensionContext, path: string) =>
+  const capture = (ctx: ExtensionContext, path: string, signal = ctx.signal) =>
     isSshRouted(pi.events)
       ? Promise.reject(new Error('Remote checkpoints are unavailable.'))
-      : checkpointSnapshot(sandbox, ctx, path, parent ?? ctx);
+      : checkpointSnapshot(sandbox, ctx, path, parent ?? ctx, signal);
   async function save(
     ctx: ExtensionContext,
     original: FileSnapshot,
@@ -171,7 +186,7 @@ export default function checkpoints(
     const store = await checkpointStore(getAgentDir(), ctx.cwd);
     const id = await store.save(original, auto, retention);
     if (!log) {
-      return;
+      return id;
     }
     const owner = parent ? parents.get(parent.sessionManager) : pi;
     owner?.appendEntry('agent:checkpoint', {
@@ -179,6 +194,7 @@ export default function checkpoints(
       path: mask(original.path),
       automatic: auto,
     });
+    return id;
   }
   if (automatic) {
     if (!sandbox) {
@@ -217,6 +233,30 @@ export default function checkpoints(
         );
       }
     });
+  }
+  if (automatic && bash) {
+    const captures = bashCapture({
+      capture,
+      save: async (ctx, file) => {
+        await save(ctx, file, true);
+      },
+      shell: (ctx) => sandbox?.shell(parent ?? ctx),
+      headCommit,
+      headVersion,
+      warn: (ctx, text) => warn(parent ?? ctx, text),
+    });
+    pi.on('tool_call', async (event, ctx) => {
+      if (event.toolName === 'bash' && !isSshRouted(pi.events)) {
+        await captures.before(event.toolCallId, ctx);
+      }
+    });
+    pi.on('tool_result', async (event, ctx) => {
+      if (event.toolName === 'bash') {
+        await captures.after(event.toolCallId, ctx);
+      }
+    });
+    // Blocked calls never produce a result, so their entries end here.
+    pi.on('agent_settled', () => captures.clear());
   }
   if (parent) {
     return;
@@ -377,7 +417,7 @@ export default function checkpoints(
     original: FileSnapshot,
     log = true,
   ) {
-    await save(ctx, current, false, log);
+    const id = await save(ctx, current, false, log);
     if (sandbox) {
       await sandbox.file(
         'restore',
@@ -393,13 +433,19 @@ export default function checkpoints(
         }),
       );
     }
+    return id;
   }
+
+  // Checkpoints of the versions the last rewind replaced, so /redo can bring
+  // them back.
+  let rewound: Array<string> = [];
 
   async function rewind(
     ctx: ExtensionContext,
     branch: ReadonlyArray<SessionEntry>,
     entryId: string | null,
   ) {
+    rewound = [];
     const ids = firstCheckpoints(branch, entryId);
     if (!ids.length || ctx.mode !== 'tui' || !isTrustedWorkspace(ctx)) {
       return;
@@ -464,7 +510,9 @@ export default function checkpoints(
     }
     const preview = [
       'These files changed after the point you selected. Restoring also replaces later changes to them by you or a command. The replaced versions are saved as checkpoints.',
-      'Changes that Bash made to other files are not captured and stay as they are.',
+      bash
+        ? 'Changes that Bash made to ignored files, and changes from background jobs, are not captured and stay as they are.'
+        : 'Changes that Bash made to other files are not captured and stay as they are.',
       lost,
       chosen
         .map(({ current, original }) => {
@@ -493,7 +541,7 @@ export default function checkpoints(
     let restored = 0;
     for (const { current, original } of chosen) {
       try {
-        await replace(ctx, current, original, false);
+        rewound.push(await replace(ctx, current, original, false));
         recordAction(ctx, 'checkpoint_restore', 'success');
         restored++;
       } catch (error) {
@@ -527,6 +575,129 @@ export default function checkpoints(
     });
     pi.on('session_before_fork', async (event, ctx) => {
       await offer(ctx, ctx.sessionManager.getBranch(), event.entryId);
+    });
+    installUndo();
+  }
+
+  async function restoreRewound(
+    ctx: ExtensionContext,
+    ids: ReadonlyArray<string>,
+  ) {
+    const store = await checkpointStore(getAgentDir(), ctx.cwd);
+    const files: Array<{ current: FileSnapshot; original: FileSnapshot }> = [];
+    for (const id of ids) {
+      try {
+        const original = await store.load(id);
+        const current = await capture(ctx, original.path);
+        if (current.digest !== original.digest) {
+          files.push({ current, original });
+        }
+      } catch {
+        ctx.ui.notify('A file from before /undo cannot be read.', 'warning');
+      }
+    }
+    if (!files.length) {
+      return;
+    }
+    const confirmed = await queueUserDialog(ctx, () =>
+      confirmPreview(
+        ctx,
+        `Restore ${files.length === 1 ? '1 file' : `${files.length} files`} to before /undo?`,
+        mask(files.map(({ original }) => original.path).join('\n')),
+      ),
+    );
+    if (!confirmed) {
+      return;
+    }
+    let restored = 0;
+    for (const { current, original } of files) {
+      try {
+        await replace(ctx, current, original, false);
+        recordAction(ctx, 'checkpoint_restore', 'success');
+        restored++;
+      } catch (error) {
+        recordAction(ctx, 'checkpoint_restore', 'error');
+        ctx.ui.notify(
+          mask(`Did not restore ${original.path}. ${String(error)}`),
+          'error',
+        );
+      }
+    }
+    ctx.ui.notify(`Restored ${restored} of ${files.length} files.`, 'info');
+  }
+
+  function installUndo() {
+    const redo: Array<{ leafId: string | null; files: Array<string> }> = [];
+    // A new prompt or session makes the undone branch stale.
+    pi.on('agent_start', () => {
+      redo.length = 0;
+    });
+    pi.on('session_start', () => {
+      redo.length = 0;
+    });
+    // Not queued as a dialog: navigation runs the rewind, which queues its own.
+    pi.registerCommand('undo', {
+      description: 'Undo the last prompt and restore the files it changed',
+      async handler(_args, ctx) {
+        if (!usable(ctx)) {
+          return;
+        }
+        const prompt = ctx.sessionManager
+          .getBranch()
+          .findLast(
+            (entry) =>
+              entry.type === 'message' && entry.message.role === 'user',
+          );
+        if (!prompt) {
+          ctx.ui.notify('Nothing to undo.', 'info');
+          return;
+        }
+        const leafId = ctx.sessionManager.getLeafId();
+        rewound = [];
+        try {
+          if (
+            (await ctx.navigateTree(prompt.id, { summarize: false })).cancelled
+          ) {
+            return;
+          }
+        } catch (error) {
+          ctx.ui.notify(mask(String(error)), 'error');
+          return;
+        }
+        redo.push({ leafId, files: rewound });
+        rewound = [];
+        ctx.ui.notify(
+          'Undid the last prompt. Use /redo to bring it back.',
+          'info',
+        );
+      },
+    });
+
+    pi.registerCommand('redo', {
+      description: 'Redo the last /undo',
+      async handler(_args, ctx) {
+        if (!usable(ctx)) {
+          return;
+        }
+        const record = redo.pop();
+        if (!record) {
+          ctx.ui.notify('Nothing to redo.', 'info');
+          return;
+        }
+        try {
+          if (
+            record.leafId !== null &&
+            (await ctx.navigateTree(record.leafId, { summarize: false }))
+              .cancelled
+          ) {
+            redo.push(record);
+            return;
+          }
+          await restoreRewound(ctx, record.files);
+        } catch (error) {
+          ctx.ui.notify(mask(String(error)), 'error');
+        }
+      },
     });
   }
   for (const [command, description] of [

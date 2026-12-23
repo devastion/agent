@@ -75,6 +75,9 @@ export const extensionConfig = options({
         20,
         'Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day.',
       ),
+      bash: toggle(
+        'Capture files that Bash commands change, so `/undo` and rewinds can restore them.',
+      ),
     }),
   ),
   code: Type.Optional(
@@ -119,12 +122,24 @@ export const extensionConfig = options({
   header: Type.Optional(
     options({ enable: toggle('Show the custom startup header.') }),
   ),
+  history: Type.Optional(
+    options({
+      enable: toggle(
+        'Register the `session_search` tool and the `/history` command.',
+      ),
+    }),
+  ),
   interviewer: Type.Optional(
     options({ enable: toggle('Register the `ask_user` tool.') }),
   ),
   jobs: Type.Optional(
     options({
       enable: toggle('Enable the background jobs tool and panel.'),
+    }),
+  ),
+  loopGuard: Type.Optional(
+    options({
+      enable: toggle('Steer, then stop, a run that repeats the same step.'),
     }),
   ),
   memory: Type.Optional(
@@ -139,6 +154,27 @@ export const extensionConfig = options({
       ),
       databasePath: path(
         'Set an absolute runtime path for the SQLite memory database.',
+      ),
+    }),
+  ),
+  notifications: Type.Optional(
+    options({
+      enable: toggle(
+        'Send a terminal notification when a run of at least 10 seconds ends or waits for an answer.',
+      ),
+    }),
+  ),
+  outputDigest: Type.Optional(
+    options({
+      enable: toggle(
+        'Add the first lines and error lines of long Bash output to the result.',
+      ),
+    }),
+  ),
+  planMode: Type.Optional(
+    options({
+      enable: toggle(
+        'Register `/plan-mode`, a read-only planning mode that ends with your approval.',
       ),
     }),
   ),
@@ -214,6 +250,15 @@ export const extensionConfig = options({
     options({
       enable: toggle(
         'Load the telemetry extension. Export requires an endpoint.',
+      ),
+    }),
+  ),
+  toolTimeout: Type.Optional(
+    options({
+      enable: toggle('Stop a run when one tool call runs too long.'),
+      minutes: limit(
+        30,
+        'Stop a run when one tool call runs longer than this many minutes. `ask_user` and `subagent` are exempt.',
       ),
     }),
   ),

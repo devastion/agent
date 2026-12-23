@@ -16,11 +16,16 @@ import code from './language-server/code-tool.ts';
 import doctor from './doctor.ts';
 import editor from './editor/extension.ts';
 import header from './session-ui/header.ts';
+import history from './history/extension.ts';
 import interviewer from './ask-user.ts';
 import jobs from './jobs/extension.ts';
+import loopGuard from './loop-guard/extension.ts';
 import memory from './memory/extension.ts';
+import notifications from './notifications.ts';
+import outputDigest from './output-digest.ts';
 import followup from './session-ui/followup.ts';
 import goal from './goal/extension.ts';
+import planMode from './plan-mode/extension.ts';
 import guard from './sandbox/unsandboxed-guard.ts';
 import { approvalQueue } from './sandbox/approvals/queue.ts';
 import { createApprovalState } from './sandbox/approvals/session-state.ts';
@@ -37,6 +42,7 @@ import { runChild } from './subagents/run-child.ts';
 import subagents from './subagents/extension.ts';
 import { discoverRoles } from './subagents/roles.ts';
 import tasks from './tasks.ts';
+import toolTimeout from './tool-timeout.ts';
 import telemetry from './telemetry/extension.ts';
 import usage from './usage.ts';
 import verify, { markEdited, trackEdits } from './verify/extension.ts';
@@ -67,11 +73,19 @@ export function bundledExtensions(
       config.guard?.enable !== false,
     )(pi);
   });
+  // Before the guard, so a blocked call never asks for approval first.
+  if (config.planMode?.enable !== false) {
+    extensions.push((pi) => planMode(pi, config.router?.build ?? undefined));
+  }
   const automatic =
     config.checkpoints?.enable !== false &&
     config.checkpoints?.automatic !== false;
 
   const guarded = !sandbox && config.guard?.enable !== false;
+  const loopGuardEnabled = config.loopGuard?.enable !== false;
+  const timeoutEnabled = config.toolTimeout?.enable !== false;
+  const openPrompts = { count: 0 };
+  const digestEnabled = config.outputDigest?.enable !== false;
   const verifyEnabled = config.verify?.enable !== false;
   const limit =
     config.usage?.enable === false ? null : (config.usage?.costLimit ?? null);
@@ -90,6 +104,17 @@ export function bundledExtensions(
   ) {
     const saves = canWrite && automatic && !previewOnly;
     const factories: Array<InlineExtension> = [];
+    if (loopGuardEnabled) {
+      factories.push((pi) => loopGuard(pi));
+    }
+    if (timeoutEnabled) {
+      factories.push((pi) =>
+        toolTimeout(pi, config.toolTimeout?.minutes, openPrompts),
+      );
+    }
+    if (digestEnabled) {
+      factories.push((pi) => outputDigest(pi));
+    }
     if (childSandbox) {
       factories.push(sandboxExtension(childSandbox, context, saves));
     }
@@ -130,6 +155,17 @@ export function bundledExtensions(
   }
   if (config.header?.enable !== false) {
     extensions.push(header);
+  }
+  if (config.history?.enable !== false) {
+    extensions.push(history);
+  }
+  if (loopGuardEnabled) {
+    extensions.push(loopGuard);
+  }
+  if (timeoutEnabled) {
+    extensions.push((pi) =>
+      toolTimeout(pi, config.toolTimeout?.minutes, openPrompts),
+    );
   }
   if (config.interviewer?.enable !== false) {
     extensions.push(interviewer);
@@ -215,6 +251,12 @@ export function bundledExtensions(
   }
   if (config.usage?.enable !== false) {
     extensions.push((pi) => usage(pi, config.usage));
+  }
+  if (config.notifications?.enable !== false) {
+    extensions.push(notifications);
+  }
+  if (digestEnabled) {
+    extensions.push(outputDigest);
   }
   if (config.checkpoints?.enable !== false) {
     extensions.push((pi) => checkpoints(pi, sandbox, config.checkpoints));

@@ -20,6 +20,11 @@
           "maximum": 9007199254740991,
           "default": 20,
           "description": "Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day."
+        },
+        "bash": {
+          "type": "boolean",
+          "default": true,
+          "description": "Capture files that Bash commands change, so `/undo` and rewinds can restore them."
         }
       },
       "additionalProperties": false,
@@ -149,6 +154,18 @@
       "additionalProperties": false,
       "default": {}
     },
+    "history": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Register the `session_search` tool and the `/history` command."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
     "interviewer": {
       "type": "object",
       "properties": {
@@ -168,6 +185,18 @@
           "type": "boolean",
           "default": true,
           "description": "Enable the background jobs tool and panel."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
+    "loopGuard": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Steer, then stop, a run that repeats the same step."
         }
       },
       "additionalProperties": false,
@@ -205,6 +234,42 @@
           ],
           "default": null,
           "description": "Set an absolute runtime path for the SQLite memory database."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
+    "notifications": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Send a terminal notification when a run of at least 10 seconds ends or waits for an answer."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
+    "outputDigest": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Add the first lines and error lines of long Bash output to the result."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
+    "planMode": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Register `/plan-mode`, a read-only planning mode that ends with your approval."
         }
       },
       "additionalProperties": false,
@@ -411,6 +476,25 @@
           "type": "boolean",
           "default": true,
           "description": "Load the telemetry extension. Export requires an endpoint."
+        }
+      },
+      "additionalProperties": false,
+      "default": {}
+    },
+    "toolTimeout": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stop a run when one tool call runs too long."
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 30,
+          "description": "Stop a run when one tool call runs longer than this many minutes. `ask_user` and `subagent` are exempt."
         }
       },
       "additionalProperties": false,

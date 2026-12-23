@@ -9,6 +9,7 @@ import {
 import { sessionSecretMask } from '@devastion/lib/permissions';
 import type { ApprovalContext } from '@devastion/lib/permissions';
 import { isPotentiallyDestructiveCommand } from './destructive-commands.ts';
+import { needsOverwriteApproval } from './overwrite-approval.ts';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -39,7 +40,8 @@ export default function guard(
         const command = isRecord(event.input) && event.input['command'];
         if (
           typeof command === 'string' &&
-          isPotentiallyDestructiveCommand(command)
+          (isPotentiallyDestructiveCommand(command) ||
+            (await needsOverwriteApproval(command, ctx.cwd)))
         ) {
           await ask('command', command);
         }

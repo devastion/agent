@@ -12,6 +12,7 @@ import type {
   SandboxFileOperation,
 } from '@devastion/lib/permissions';
 import { isPotentiallyDestructiveCommand } from './destructive-commands.ts';
+import { needsOverwriteApproval } from './overwrite-approval.ts';
 import { exactRedactor } from './redactor.ts';
 import type {
   AgentToolResult,
@@ -152,7 +153,10 @@ export async function createSandbox(
         async exec(command, cwd, { onData, timeout, signal }) {
           try {
             const directory = workingDirectory(cwd);
-            if (isPotentiallyDestructiveCommand(command)) {
+            if (
+              isPotentiallyDestructiveCommand(command) ||
+              (await needsOverwriteApproval(command, directory))
+            ) {
               await approve(approver, 'command', command, signal);
             }
             if (network) {

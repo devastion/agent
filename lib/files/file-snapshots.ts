@@ -29,6 +29,17 @@ function snapshot(
   };
 }
 
+export function snapshotFromBytes(
+  path: string,
+  mode: number,
+  bytes: Buffer | null,
+): FileSnapshot {
+  if (bytes && bytes.length > limit) {
+    throw new Error('Checkpoints require regular files up to 2 MiB.');
+  }
+  return snapshot(path, mode & 0o777, bytes?.toString('base64') ?? null);
+}
+
 export function isValidSnapshot(value: unknown): value is FileSnapshot {
   if (!isRecord(value)) {
     return false;
