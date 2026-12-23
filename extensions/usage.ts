@@ -2,6 +2,7 @@ import {
   entryUsage,
   onRestartAfterError,
   sessionRetries,
+  warn,
 } from '@devastion/lib';
 import { displayLabel, openSkillBrowser } from '@devastion/lib/ui';
 import type {
@@ -99,14 +100,6 @@ export function usageReport(
         ]
       : []),
   ].join('\n');
-}
-
-function warn(ctx: ExtensionContext, text: string) {
-  if (ctx.hasUI) {
-    ctx.ui.notify(text, 'warning');
-  } else {
-    process.stderr.write(text + '\n');
-  }
 }
 
 /** Warns near the limit, then stops a run that would continue past it. */

@@ -39,7 +39,17 @@ let
 in
 {
   tasks.enable = enabled "Whether to load the tasks extension.";
-  verify.enable = enabled "Whether to load the verify extension.";
+  verify = {
+    enable = enabled "Whether to load the verify extension.";
+    beforeFinish = selection [
+      "build"
+      "check"
+      "lint"
+      "typecheck"
+      "test"
+      "knip"
+    ] "Project checks to run when a run edited files. Failures go back to the model, at most twice.";
+  };
   usage = {
     enable = enabled "Whether to load the usage extension.";
     costLimit = optional types.numbers.positive "Session cost in USD at which a run stops. Agent warns at 80%.";

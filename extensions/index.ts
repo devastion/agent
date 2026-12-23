@@ -29,7 +29,7 @@ import { discoverRoles } from './subagents/roles.ts';
 import tasks from './tasks.ts';
 import telemetry from './telemetry/index.ts';
 import usage from './usage.ts';
-import verify from './verify.ts';
+import verify, { stages, trackEdits } from './verify.ts';
 
 const optionalPath = Type.Optional(
   Type.Union([Type.String({ minLength: 1 }), Type.Null()]),
@@ -46,7 +46,14 @@ const optionalToggle = Type.Optional(
 );
 const extensionConfig = options({
   tasks: optionalToggle,
-  verify: optionalToggle,
+  verify: Type.Optional(
+    options({
+      enable: Type.Optional(Type.Boolean()),
+      beforeFinish: Type.Optional(
+        Type.Array(Type.Enum([...stages], { type: 'string' })),
+      ),
+    }),
+  ),
   usage: Type.Optional(
     options({
       enable: Type.Optional(Type.Boolean()),
@@ -166,6 +173,9 @@ export function bundledExtensions(
     if (guarded) {
       factories.push((pi) => guard(pi, approve, context));
     }
+    if (canWrite && config.verify?.beforeFinish?.length) {
+      factories.push((pi) => trackEdits(pi, context));
+    }
     if (saves) {
       factories.push((pi) =>
         checkpoints(pi, sandbox, config.checkpoints, context),
@@ -224,7 +234,7 @@ export function bundledExtensions(
     extensions.push(tasks);
   }
   if (config.verify?.enable !== false) {
-    extensions.push((pi) => verify(pi, sandbox));
+    extensions.push((pi) => verify(pi, sandbox, config.verify));
   }
   if (config.usage?.enable !== false) {
     extensions.push((pi) => usage(pi, config.usage));

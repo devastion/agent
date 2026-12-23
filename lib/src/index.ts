@@ -4,6 +4,7 @@ export * from './record.ts';
 export * from './secrets.ts';
 export * from './events.ts';
 export * from './workspace.ts';
+export * from './warn.ts';
 export * from './commands.ts';
 export * from './child.ts';
 export * from './destructive.ts';

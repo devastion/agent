@@ -4,6 +4,7 @@ import {
   sessionMask,
   installWorkspaceTrust,
   isTrustedWorkspace,
+  warn,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
 import {
@@ -12,7 +13,10 @@ import {
   cleanText,
   openSkillBrowser,
 } from '@devastion/lib/ui';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from '@earendil-works/pi-coding-agent';
 import { startVerification } from '@devastion/telemetry';
 
 const files = [
@@ -26,7 +30,30 @@ const files = [
   'pytest.ini',
   'pyproject.toml',
 ];
-const stages = ['build', 'check', 'lint', 'typecheck', 'test', 'knip'];
+export const stages = [
+  'build',
+  'check',
+  'lint',
+  'typecheck',
+  'test',
+  'knip',
+] as const;
+type Stage = (typeof stages)[number];
+const maxRetries = 2;
+
+const edited = new WeakSet<ExtensionContext['sessionManager']>();
+
+/** Notes that a session edited files. A subagent's edits count for its parent. */
+export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
+  pi.on('tool_result', (event, ctx) => {
+    if (
+      !event.isError &&
+      (event.toolName === 'edit' || event.toolName === 'write')
+    ) {
+      edited.add((parent ?? ctx).sessionManager);
+    }
+  });
+}
 
 export function validationCommands(
   present: Set<string>,
@@ -98,10 +125,143 @@ function fixPrompt(results: ReadonlyArray<CheckResult>): string {
   ].join('\n\n');
 }
 
-export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
+type Run = (command: string) => ReturnType<typeof runCommand>;
+
+/** Lists the checks a project defines, without running them. */
+async function projectCommands(run: Run) {
+  const names = await run(
+    `for f in ${files.join(' ')}; do if test -f "$f"; then echo "$f"; fi; done`,
+  );
+  const present = new Set(names.output.split('\n'));
+  const read = async (name: string) =>
+    present.has(name) ? (await run('cat ' + name)).output : '';
+  const manifest = await read('package.json');
+  return validationCommands(
+    present,
+    manifest ? JSON.parse(manifest) : {},
+    await read('vite.config.ts'),
+  );
+}
+
+async function runChecks(
+  ctx: ExtensionContext,
+  commands: ReadonlyArray<string>,
+  controller: AbortController,
+  run: Run,
+  mask: (text: string) => string,
+) {
+  const { signal } = controller;
+  const results: Array<CheckResult> = [];
+  const off = cancelOnInterrupt(ctx.ui, controller);
+  try {
+    for (const command of commands) {
+      signal.throwIfAborted();
+      ctx.ui.setStatus('verify', command + ' (Esc to cancel)');
+      const started = performance.now();
+      const finish = startVerification(ctx, started);
+      let result: Awaited<ReturnType<Run>>;
+      try {
+        result = await run(command);
+      } catch (error) {
+        finish?.(signal.aborted ? 'cancelled' : 'error');
+        throw error;
+      }
+      const durationMs = Math.round(performance.now() - started);
+      finish?.(result.code === 0 ? 'success' : 'error');
+      results.push({
+        command,
+        code: result.code,
+        durationMs,
+        failure:
+          result.code === 0 ? '' : mask(cleanText(result.output)).slice(-3000),
+      });
+    }
+  } finally {
+    off();
+    ctx.ui.setStatus('verify', undefined);
+  }
+  return results;
+}
+
+export default function verify(
+  pi: ExtensionAPI,
+  sandbox?: Sandbox,
+  { beforeFinish = [] }: { beforeFinish?: ReadonlyArray<Stage> } = {},
+) {
   let active: AbortController | undefined;
   pi.on('session_shutdown', () => active?.abort());
   installWorkspaceTrust(pi);
+  if (beforeFinish.length) {
+    let retries = 0;
+    trackEdits(pi);
+    pi.on('agent_settled', (_event, ctx) => {
+      retries = 0;
+      edited.delete(ctx.sessionManager);
+    });
+    pi.on('agent_before_settle', async (event, ctx) => {
+      if (
+        event.outcome !== 'completed' ||
+        event.continue ||
+        active ||
+        !edited.has(ctx.sessionManager) ||
+        !isTrustedWorkspace(ctx)
+      ) {
+        return undefined;
+      }
+      // A reply that changes nothing is not checked again, so this ends.
+      edited.delete(ctx.sessionManager);
+      const controller = new AbortController();
+      active = controller;
+      const shell = sandbox?.shell(ctx);
+      const run = (command: string) =>
+        runCommand(command, ctx.cwd, controller.signal, shell);
+      const mask = sessionMask(pi.events).mask;
+      try {
+        const commands = (await projectCommands(run)).filter((command) =>
+          beforeFinish.some(
+            (stage) =>
+              stage ===
+              /build|typecheck|check|lint|test|knip/u.exec(command)?.[0],
+          ),
+        );
+        const results = await runChecks(ctx, commands, controller, run, mask);
+        const failed = results.filter(({ code }) => code !== 0);
+        if (!failed.length) {
+          return undefined;
+        }
+        if (retries === maxRetries) {
+          warn(
+            ctx,
+            `These checks still fail after ${maxRetries} attempts to fix them: ${failed.map(({ command }) => command).join(', ')}.`,
+          );
+          return undefined;
+        }
+        retries++;
+        return {
+          entries: [
+            ...event.entries,
+            {
+              type: 'custom_message',
+              customType: 'agent:checks',
+              content: `${fixPrompt(results)}\n\nIf a failure has nothing to do with your changes, leave it and say so.`,
+              display: true,
+            },
+          ],
+          continue: true,
+        };
+      } catch (error) {
+        warn(
+          ctx,
+          controller.signal.aborted
+            ? 'Checks cancelled.'
+            : 'Checks did not run. ' + mask(cleanText(String(error))),
+        );
+        return undefined;
+      } finally {
+        active = undefined;
+      }
+    });
+  }
   pi.registerCommand('verify', {
     description: 'Review and run project validation commands',
     async handler(_, ctx) {
@@ -126,18 +286,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
         runCommand(command, ctx.cwd, signal, shell);
       const mask = sessionMask(pi.events).mask;
       try {
-        const names = await run(
-          `for f in ${files.join(' ')}; do if test -f "$f"; then echo "$f"; fi; done`,
-        );
-        const present = new Set(names.output.split('\n'));
-        const read = async (name: string) =>
-          present.has(name) ? (await run('cat ' + name)).output : '';
-        const manifest = await read('package.json');
-        const commands = validationCommands(
-          present,
-          manifest ? JSON.parse(manifest) : {},
-          await read('vite.config.ts'),
-        );
+        const commands = await projectCommands(run);
         if (!commands.length) {
           ctx.ui.notify('No supported checks found in this directory.', 'info');
           return;
@@ -164,37 +313,7 @@ export default function verify(pi: ExtensionAPI, sandbox?: Sandbox) {
           if (!isTrustedWorkspace(ctx) || !ctx.isIdle()) {
             return;
           }
-          const results: Array<CheckResult> = [];
-          const off = cancelOnInterrupt(ctx.ui, controller);
-          try {
-            for (const command of selected) {
-              signal.throwIfAborted();
-              ctx.ui.setStatus('verify', command + ' (Esc to cancel)');
-              const started = performance.now();
-              const finish = startVerification(ctx, started);
-              let result: Awaited<ReturnType<typeof run>>;
-              try {
-                result = await run(command);
-              } catch (error) {
-                finish?.(signal.aborted ? 'cancelled' : 'error');
-                throw error;
-              }
-              const durationMs = Math.round(performance.now() - started);
-              finish?.(result.code === 0 ? 'success' : 'error');
-              results.push({
-                command,
-                code: result.code,
-                durationMs,
-                failure:
-                  result.code === 0
-                    ? ''
-                    : mask(cleanText(result.output)).slice(-3000),
-              });
-            }
-          } finally {
-            off();
-            ctx.ui.setStatus('verify', undefined);
-          }
+          const results = await runChecks(ctx, selected, controller, run, mask);
           let fix = false;
           await openSkillBrowser(ctx, (browser) => ({
             title: 'Verification results',
