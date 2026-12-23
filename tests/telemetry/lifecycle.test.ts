@@ -275,7 +275,10 @@ test('expires failed subagent activity rows after a short linger', async () => {
     app.event(subagentActivityFinished, { id: 'one', outcome: 'error' });
     const hud = () => plain(activity.view?.render(42) ?? []).join('\n');
     expect(hud()).toContain('scout');
+    const redraws = activity.redraws;
     await vi.advanceTimersByTimeAsync(2000);
+    expect(activity.redraws).toBeGreaterThan(redraws);
+    expect(vi.getTimerCount()).toBe(0);
     expect(hud()).not.toContain('scout');
     await app.emit('session_shutdown');
   } finally {

@@ -46,7 +46,7 @@ export interface ChildTelemetryOptions {
 const unknownTool = '_other';
 const childShutdownMs = 2000;
 const maxChecks = 128;
-const maxUntrackedTools = 128;
+const maxUntrackedTools = 256;
 
 interface SessionOptions {
   agent: AgentKind;
@@ -65,7 +65,7 @@ export class SessionTelemetry {
   readonly timeline: RunTimeline;
   private readonly tools = new Map<string, Activity>();
   private readonly untrackedTools = new Set<string>();
-  private untrackedToolCount = 0;
+  private suppressUnknownToolEnds = false;
   private readonly checks = new Set<Activity>();
   private run: Activity | undefined;
   private compact: Activity | undefined;
@@ -381,7 +381,8 @@ export class SessionTelemetry {
           this.untrackedTools.add(event.toolCallId);
         } else {
           this.tools.delete(event.toolCallId);
-          this.untrackedToolCount++;
+          // Without more ID slots, unknown ends could match rejected starts.
+          this.suppressUnknownToolEnds = true;
         }
         break;
       }
@@ -398,8 +399,7 @@ export class SessionTelemetry {
         if (this.untrackedTools.delete(event.toolCallId)) {
           break;
         }
-        if (this.untrackedToolCount > 0) {
-          this.untrackedToolCount--;
+        if (this.suppressUnknownToolEnds) {
           break;
         }
         const tool = this.activity(
@@ -462,7 +462,7 @@ export class SessionTelemetry {
     this.tools.clear();
     if (this.closing || this.onFinish) {
       this.untrackedTools.clear();
-      this.untrackedToolCount = 0;
+      this.suppressUnknownToolEnds = false;
     }
     if (this.compact) {
       this.compaction('cancelled');

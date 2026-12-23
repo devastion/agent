@@ -258,7 +258,7 @@ test('does not retain verification handles rejected by the active-row limit', as
   expect(session.timeline.snapshot().running).toBe(0);
 });
 
-test('does not resurrect a tool rejected at the active-row limit', () => {
+test('suppresses dropped tool ends without losing fallback for unseen calls', () => {
   const session = new SessionTelemetry(undefined, {
     agent: 'main',
     isTool: () => true,
@@ -266,28 +266,15 @@ test('does not resurrect a tool rejected at the active-row limit', () => {
   const checks = Array.from({ length: 128 }, () =>
     session.startVerification(0),
   );
-  session.observe({
-    type: 'tool_execution_start',
-    toolName: 'read',
-    toolCallId: 'overflow',
-    args: {},
-  });
+  for (let index = 0; index < 129; index++) {
+    session.observe({
+      type: 'tool_execution_start',
+      toolName: 'read',
+      toolCallId: `overflow-${index}`,
+      args: {},
+    });
+  }
   checks[0]?.('success');
-  session.observe({
-    type: 'tool_execution_end',
-    toolName: 'read',
-    toolCallId: 'overflow',
-    result: {},
-    isError: false,
-    durationMs: 25,
-  });
-  expect(session.timeline.snapshot()).toMatchObject({
-    running: 127,
-    dropped: 1,
-  });
-  expect(session.timeline.snapshot().rows).not.toContainEqual(
-    expect.objectContaining({ label: 'read' }),
-  );
   session.observe({
     type: 'tool_execution_end',
     toolName: 'read',
@@ -296,14 +283,19 @@ test('does not resurrect a tool rejected at the active-row limit', () => {
     isError: false,
     durationMs: 50,
   });
-  expect(session.timeline.snapshot().rows).toContainEqual(
-    expect.objectContaining({
-      label: 'read',
-      status: 'success',
-      durationMs: 50,
-    }),
-  );
-  expect(session.timeline.snapshot().dropped).toBe(1);
+  session.observe({
+    type: 'tool_execution_end',
+    toolName: 'read',
+    toolCallId: 'overflow-128',
+    result: {},
+    isError: false,
+    durationMs: 25,
+  });
+  const snapshot = session.timeline.snapshot();
+  expect(snapshot).toMatchObject({ running: 127, dropped: 129 });
+  expect(snapshot.rows.filter(({ label }) => label === 'read')).toEqual([
+    { label: 'read', status: 'success', durationMs: 50 },
+  ]);
 });
 
 test('enforces the verification handle cap with and without a recorder', async () => {

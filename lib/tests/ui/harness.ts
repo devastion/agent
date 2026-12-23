@@ -131,6 +131,10 @@ export function createTui(rows: number) {
 /** Opens overlays without a terminal. `view` is the one on screen. */
 export function createOverlay(rows: number) {
   const tui = createTui(rows);
+  let redraws = 0;
+  tui.requestRender = () => {
+    redraws++;
+  };
   let current: OverlayView | undefined;
   const custom: OverlayHost['ui']['custom'] = (factory) =>
     new Promise((resolve, reject) => {
@@ -158,6 +162,9 @@ export function createOverlay(rows: number) {
     });
   return {
     custom,
+    get redraws() {
+      return redraws;
+    },
     get view() {
       return current;
     },
