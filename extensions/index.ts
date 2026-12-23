@@ -41,6 +41,11 @@ export function bundledExtensions(
   sandbox?: SandboxRuntime,
   approvalState: ApprovalState = createApprovalState(),
   configuration?: SandboxConfiguration,
+  previewSandbox?: (
+    workspace: string,
+    parentWorkspace: string,
+    signal: AbortSignal,
+  ) => Promise<SandboxRuntime>,
 ): Array<InlineExtension> {
   const extensions: Array<InlineExtension> = [];
   extensions.push((pi) => {
@@ -62,21 +67,26 @@ export function bundledExtensions(
     (text) => text,
     approvalState,
   );
-  function childExtensions(context: ExtensionContext, canWrite: boolean) {
-    const saves = canWrite && automatic;
+  function childExtensions(
+    context: ExtensionContext,
+    canWrite: boolean,
+    childSandbox: SandboxRuntime | undefined = sandbox,
+    previewOnly = false,
+  ) {
+    const saves = canWrite && automatic && !previewOnly;
     const factories: Array<InlineExtension> = [];
-    if (sandbox) {
-      factories.push(sandboxExtension(sandbox, context, saves));
+    if (childSandbox) {
+      factories.push(sandboxExtension(childSandbox, context, saves));
     }
-    if (guarded) {
+    if (guarded && !previewOnly) {
       factories.push((pi) => guard(pi, approve, context));
     }
-    if (canWrite && config.verify?.beforeFinish?.length) {
+    if (!previewOnly && canWrite && config.verify?.beforeFinish?.length) {
       factories.push((pi) => trackEdits(pi, context));
     }
     if (saves) {
       factories.push((pi) =>
-        checkpoints(pi, sandbox, config.checkpoints, context),
+        checkpoints(pi, childSandbox, config.checkpoints, context),
       );
     }
     return factories;
@@ -118,14 +128,20 @@ export function bundledExtensions(
   }
   const selected = selectedSkills(config.skills ?? {});
   if (selected.size > 0 || config.prompts?.enable !== false) {
-    extensions.push((pi) => bundle(pi, selected));
+    extensions.push((pi) =>
+      bundle(pi, selected, config.prompts?.enable !== false),
+    );
   }
   if (config.statusline?.enable !== false) {
     extensions.push(statusline);
   }
   if (config.subagents?.enable !== false) {
     extensions.push((pi) =>
-      subagents(pi, sandbox, { ...config.subagents, childExtensions }),
+      subagents(pi, sandbox, {
+        ...config.subagents,
+        childExtensions,
+        ...(previewSandbox ? { previewSandbox } : null),
+      }),
     );
   }
   if (config.tasks?.enable !== false) {

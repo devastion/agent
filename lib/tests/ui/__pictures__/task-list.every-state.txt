@@ -1,0 +1,6 @@
+Tasks 1/3
+[✓] Read the parser
+[-] Try the old tokenizer
+[❯] Fix the off-by-one in the token window and add a regression test for long
+    input
+[ ] Update docs

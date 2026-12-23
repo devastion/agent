@@ -29,7 +29,14 @@ type Page = {
 
 type Action = { label: string; run: () => void };
 
-function answerLabel({ question, answer }: Page): string {
+/** Words an answer for the user, one value per line. */
+export function answerLabel({
+  question,
+  answer,
+}: {
+  question: Question;
+  answer?: Answer | undefined;
+}): string {
   if (answer?.kind !== 'answered') {
     return answer ? 'Skipped' : 'Unanswered';
   }

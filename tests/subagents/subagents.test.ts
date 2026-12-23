@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createAgentSession,
+  createEventBus,
   createExtensionRuntime,
   ModelRegistry,
   ModelRuntime,
@@ -146,8 +147,10 @@ function harness({
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the context methods used by delegation.
   const context = stub as ExtensionToolContext;
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub the registration methods used by the extension.
-  subagents(api as ExtensionAPI, undefined, options);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub only the API used by delegation.
+  const extension = api as ExtensionAPI;
+  Object.defineProperty(extension, 'events', { value: createEventBus() });
+  subagents(extension, undefined, options);
   if (!tool) {
     throw new Error('Subagent tool registration failed.');
   }
@@ -641,6 +644,61 @@ test('validates every task and model before starting any child', async () => {
   expect(create).not.toHaveBeenCalled();
 });
 
+test('attaches only a successful bounded Git diff to the trusted read-only reviewer', async () => {
+  await writeRole('reviewer', 'Review changes', {
+    extra: 'tools: [read, grep, find, ls]\n',
+  });
+  const app = harness({ trusted: true, trustEvent: true });
+  const patch =
+    'diff --git a/example.ts b/example.ts\n+export const safe = true;';
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'bash',
+    toolCallId: 'diff',
+    input: { command: 'git --no-pager diff --cached --no-color -- example.ts' },
+    content: [{ type: 'text', text: patch }],
+    isError: false,
+    details: undefined,
+  });
+  const received = stubChildren(async (task) => {
+    expect(task).toContain(patch);
+    expect(task).toContain('untrusted Git diff');
+    return 'Reviewed';
+  });
+  await app.call({
+    tasks: [
+      { agent: 'reviewer', task: 'Review changes', includeLastDiff: true },
+    ],
+  });
+  expect(received).toHaveLength(1);
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'bash',
+    toolCallId: 'status',
+    input: { command: 'git status --short' },
+    content: [{ type: 'text', text: 'working tree clean' }],
+    isError: false,
+    details: undefined,
+  });
+  await expect(
+    app.call({
+      tasks: [
+        { agent: 'reviewer', task: 'Review changes', includeLastDiff: true },
+      ],
+    }),
+  ).rejects.toThrow('No eligible Git diff result');
+});
+
+test('rejects Git diff forwarding to non-reviewer roles', async () => {
+  const app = harness({ trusted: true, trustEvent: true });
+  await expect(
+    app.call({
+      tasks: [{ agent: 'scout', task: 'Trace this', includeLastDiff: true }],
+    }),
+  ).rejects.toThrow('read-only reviewer role');
+  expect(create).not.toHaveBeenCalled();
+});
+
 test('applies the configured batch size to the tool schema and execution', async () => {
   await writeRole('scout', 'Read files');
   const { call, parameters } = harness({ options: { taskLimit: 2 } });
@@ -655,6 +713,30 @@ test('applies the configured batch size to the tool schema and execution', async
   expect(create).not.toHaveBeenCalled();
   stubChildren(async (text) => text);
   expect((await call({ tasks: [task, task] })).details).toHaveLength(2);
+});
+
+test('rejects invalid or unisolated alternatives before starting any child', async () => {
+  const task = { agent: 'implementer', task: 'Try a change' };
+  const alternatives = [task, task];
+  const app = harness({
+    trusted: true,
+    trustEvent: true,
+    options: { taskLimit: 2 },
+  });
+  await expect(app.call({ alternatives, tasks: [task] })).rejects.toThrow(
+    'not both',
+  );
+  for (const invalid of [[task], [...alternatives, task]]) {
+    await expect(app.call({ alternatives: invalid })).rejects.toThrow(
+      'between 2 and 2',
+    );
+  }
+  await expect(
+    app.call({ alternatives: [task, { ...task, includeLastDiff: true }] }),
+  ).rejects.toThrow('includeLastDiff');
+  await expect(app.call({ alternatives })).rejects.toThrow('isolation');
+  await expect(harness().call({ alternatives })).rejects.toThrow('trusted');
+  expect(create).not.toHaveBeenCalled();
 });
 
 test('isolates child resources and uses the role model or parent defaults', async () => {
@@ -880,7 +962,7 @@ test('rejects project skills without trust', async () => {
 });
 
 test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
-  'keeps the start of long successful replies (%#)',
+  'marks long successful replies as truncated (%#)',
   async (reply) => {
     const app = harness();
     stubChildren(async () => reply);
@@ -888,10 +970,10 @@ test.each(['x'.repeat(16_385), 'line\n'.repeat(501)])(
       tasks: [{ agent: 'scout', task: 'find' }],
     });
     expect(result).toMatchObject({
-      isError: false,
+      isError: true,
       details: [
         {
-          status: 'completed',
+          status: 'truncated',
           output: expect.stringMatching(/^[xl].*\[Output truncated/su),
         },
       ],

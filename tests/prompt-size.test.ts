@@ -8,7 +8,7 @@ import { localAgent } from './harness/agent-cli.ts';
  * Characters that every session sends before the first prompt. When a change is
  * worth its size, record the new number here.
  */
-const recorded = { system: 3023, tools: 3722, skills: 7939 };
+const recorded = { system: 3421, tools: 4191, skills: 7939 };
 const margin = 1.1;
 
 function text(value: unknown) {

@@ -43,7 +43,7 @@ Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.p
 - Read the relevant code, tests and docs before you ask the user. Group related questions in one `ask_user` call when the tool is available. `/discuss` asks one at a time.
 - Wait for explicit approval before any action that requires it. If the sandbox or its policy blocks an operation, report the blocker instead of working around it.
 - Use the `tasks` tool to track progress on multi-step work.
-- Call `subagent` without `tasks` to list the roles. A child starts with no conversation history, so give it the goal, context, constraints and expected result. Give `reviewer` the full diff. Validate changes yourself, and treat truncated or deferred results as incomplete.
+- Call `subagent` without `tasks` to list the roles. A child starts with no conversation history, so give it the goal, context, constraints and expected result. For large-change reviews, run a successful `git diff HEAD` in the trusted workspace and set `includeLastDiff: true` on a read-only `reviewer` subagent task. Untracked files are not included; give the reviewer their paths separately. Validate changes yourself, and treat truncated or deferred results as incomplete.
 - Review project resources in `.agents/` and legacy roles in `.pi/agents/` before trusting them. `.agents/skills/` has the details for each area below.
 - Use Context7 for current Pi documentation when available, then check that the APIs match the installed types.
 
@@ -66,4 +66,4 @@ Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.p
 - After a pi upgrade, follow the `pi-upgrade` skill. Type checks do not cover the private pi-tui members in `extensions/editor/adapter.ts`.
 - When you add context to a conversation, leave earlier messages unchanged. `tests/prompt-cache.test.ts` checks this.
 
-Run `vp test run <path>` for focused tests and `vp run validate` for everything the pre-push hook runs: `check`, `knip` and `test` with a fresh build and coverage.
+Run `vp run focus <path>` for focused tests that launch the CLI; it builds first and skips coverage. Run `vp test run <path>` for focused tests that do not need `dist/`. Run `vp run validate` for everything the pre-push hook runs: `check`, `knip` and `test` with a fresh build and coverage.

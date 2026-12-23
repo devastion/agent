@@ -7,7 +7,12 @@ import type {
 import { Check } from 'typebox/value';
 import { expect, test, vi } from 'vite-plus/test';
 import interviewer from '../extensions/interviewer.ts';
-import { createOverlay, plain, problems } from '../lib/tests/ui/harness.ts';
+import {
+  createOverlay,
+  plain,
+  problems,
+  theme,
+} from '../lib/tests/ui/harness.ts';
 
 const up = '\u001b[A';
 const down = '\u001b[B';
@@ -147,6 +152,58 @@ test('registers exactly one sequential ask_user tool', () => {
     true,
   );
   expect(Check(tool.parameters, { questions: [] })).toBe(false);
+});
+
+test('draws the questions with their answers instead of JSON', () => {
+  const { tool } = harness();
+  const args = { questions: [single, multiple, text] };
+  const draw = (details: unknown, content = 'raw text', isError = false) => {
+    const options = { expanded: false, isPartial: false };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The renderers read only the arguments and flags.
+    const context = { ...options, args, isError } as Parameters<
+      NonNullable<typeof tool.renderCall>
+    >[2];
+    const result = {
+      content: [{ type: 'text' as const, text: content }],
+      details,
+    };
+    return plain([
+      ...(tool.renderCall?.(args, theme, context).render(60) ?? []),
+      ...(tool.renderResult?.(result, options, theme, context).render(60) ??
+        []),
+    ]).map((line) => line.trimEnd());
+  };
+  const lines = draw({
+    status: 'submitted',
+    answers: [
+      {
+        questionId: '10',
+        kind: 'answered',
+        values: [{ kind: 'option', optionId: 'green' }],
+      },
+      {
+        questionId: '2',
+        kind: 'answered',
+        values: [
+          { kind: 'option', optionId: 'basil' },
+          { kind: 'custom', text: 'Pesto' },
+        ],
+      },
+      { questionId: 'name', kind: 'skipped' },
+    ],
+  });
+  expect(lines.map((line) => line.replace(/^ {2}\S /u, '- '))).toEqual([
+    'Ask user 3 questions',
+    'Choose a color',
+    '- Green',
+    'Choose toppings',
+    '- Basil',
+    '- Custom: Pesto',
+    'Enter a name',
+    '    Skipped',
+  ]);
+  expect(draw({ status: 'cancelled' })).toContain('Cancelled without answers');
+  expect(draw(undefined, 'No terminal.', true)).toContain('No terminal.');
 });
 
 test('keeps pasted lines separate in free text and custom answers', async () => {

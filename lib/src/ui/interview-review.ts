@@ -8,9 +8,17 @@ import type {
   Question,
   Review,
 } from './interview-types.ts';
-import { fit, wrapLines } from './layout.ts';
+import { fit, joinFitting, wrapLines } from './layout.ts';
 import type { OverlayEnv, OverlayView } from './overlay.ts';
 import { scrollOffset } from './scroll.ts';
+import { glyphs } from './tokens.ts';
+
+const keyNames: Partial<Record<string, string>> = {
+  enter: 'Enter',
+  escape: 'Esc',
+  pageUp: 'PgUp',
+  pageDown: 'PgDn',
+};
 
 export function reviewChoice(
   env: OverlayEnv,
@@ -23,7 +31,32 @@ export function reviewChoice(
   let offset = 0;
   let bodyRows = 1;
   const guard = displayGuard<{ selected: number; offset: number }>(env);
-  const choices = question.options.map(({ label }) => displayLabel(label));
+  const confirming = review.original === undefined;
+  const choices = [
+    ...question.options.map(({ label }) => displayLabel(label)),
+    ...(confirming ? [] : ['Show original']),
+  ];
+
+  function keyName(id: Keybinding) {
+    const name = env.keys.getKeys(id)[0] ?? '';
+    return keyNames[name] ?? name;
+  }
+
+  function confirmHints(width: number, scrolls: boolean) {
+    return joinFitting(
+      [
+        { text: `${keyName('tui.select.confirm')} choose`, priority: 1 },
+        { text: `${keyName('tui.select.cancel')} cancel`, priority: 2 },
+        {
+          text: scrolls
+            ? `${keyName('tui.select.pageUp')}/${keyName('tui.select.pageDown')} scroll`
+            : '',
+        },
+      ],
+      width,
+      '   ',
+    );
+  }
 
   return {
     capturesViewportInput: true,
@@ -42,22 +75,22 @@ export function reviewChoice(
       const framed = width >= 7 && height >= 4;
       const room = framed ? innerWidth(width) : width;
       const available = height - (framed ? frameRows : 0);
-      const options = original
-        ? ['Back to draft']
-        : [...choices, 'Show original'];
+      const options = original ? ['Back to draft'] : choices;
       const menuRows = Math.min(options.length, Math.max(0, available - 1));
       const menuStart = scrollOffset(0, selected, menuRows, options.length);
       const text = cleanText(
-        original ? review.original : question.prompt,
+        original ? (review.original ?? '') : question.prompt,
       ).replaceAll('\t', '  ');
       const lines = wrapLines(text, room);
       const key = (id: Keybinding) => env.keys.getKeys(id)[0] ?? '';
       const scroll = `${key('tui.select.pageUp')}/${key('tui.select.pageDown')} scroll`;
       const keys = `${key('tui.select.confirm')} choose  ${key('tui.select.cancel')} cancel`;
-      const hints = wrapLines(`${scroll}  ${keys}`, room).slice(
-        0,
-        Math.max(0, available - menuRows - 1),
-      );
+      const hints = confirming
+        ? []
+        : wrapLines(`${scroll}  ${keys}`, room).slice(
+            0,
+            Math.max(0, available - menuRows - 1),
+          );
       bodyRows = available - menuRows - hints.length;
       offset = Math.max(0, Math.min(offset, lines.length - bodyRows));
       guard.show({ selected, offset });
@@ -67,7 +100,8 @@ export function reviewChoice(
           .slice(menuStart, menuStart + menuRows)
           .map((label, index) => {
             const active = selected === menuStart + index;
-            const row = fit(`${active ? '> ' : '  '}${label}`, room);
+            const marker = confirming ? glyphs().marker : '>';
+            const row = fit(`${active ? marker : ' '} ${label}`, room);
             return active ? env.theme.fg('accent', row) : row;
           }),
         ...hints.map((line) => env.theme.fg('muted', line)),
@@ -76,6 +110,9 @@ export function reviewChoice(
         ? frame(env.theme, width, body, {
             title: original ? 'Original input' : review.title,
             scroll: { first: 0, offset, rows: bodyRows, total: lines.length },
+            ...(confirming
+              ? { footer: confirmHints(width - 6, lines.length > bodyRows) }
+              : null),
           })
         : body;
     },
@@ -97,7 +134,7 @@ export function reviewChoice(
         const direction = matches('tui.select.up') ? -1 : 1;
         selected = Math.max(
           0,
-          Math.min(selected + direction, original ? 0 : choices.length),
+          Math.min(selected + direction, original ? 0 : choices.length - 1),
         );
       } else if (
         matches('tui.select.confirm') &&

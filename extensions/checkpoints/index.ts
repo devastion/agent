@@ -14,12 +14,13 @@ import {
   validSnapshot,
 } from '@devastion/lib';
 import { changedFiles } from './changes.ts';
-import { firstCheckpoints } from './rewind.ts';
+import { firstCheckpoints, selectRewindFiles } from './rewind.ts';
 import { checkpointMetadata, checkpointStore } from './store.ts';
 import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
   choose,
   cleanText,
+  confirmAction,
   confirmCommandPreview,
   displayLabel,
   openSkillBrowser,
@@ -308,7 +309,11 @@ export default function checkpoints(
       }));
       if (
         remove &&
-        (await ctx.ui.confirm('Delete this checkpoint?', selected.label))
+        (await confirmAction(ctx, {
+          title: 'Delete this checkpoint?',
+          body: selected.label,
+          action: 'Delete checkpoint',
+        }))
       ) {
         await store.remove(selected.id);
         ctx.ui.notify('Checkpoint deleted.', 'info');
@@ -401,11 +406,43 @@ export default function checkpoints(
       }
       return;
     }
+    const selectedPaths = new Set(files.map(({ original }) => original.path));
+    const selected = await openSkillBrowser(ctx, (browser) => ({
+      title: 'Select files to restore',
+      summary: 'All files selected. Space toggles a file; Tab opens review.',
+      badge: () => `${selectedPaths.size} selected`,
+      vim: true,
+      items: files.map(({ original }) => ({
+        label: displayLabel(mask(original.path)),
+        checked: () => selectedPaths.has(original.path),
+        run() {
+          if (selectedPaths.has(original.path)) {
+            selectedPaths.delete(original.path);
+          } else {
+            selectedPaths.add(original.path);
+          }
+        },
+      })),
+      actions: [
+        {
+          label: 'Review selected files',
+          run: () => browser.close(true),
+        },
+      ],
+    }));
+    if (!selected) {
+      return;
+    }
+    const chosen = selectRewindFiles(files, selectedPaths);
+    if (!chosen.length) {
+      ctx.ui.notify('No files selected for restoration.', 'info');
+      return;
+    }
     const preview = [
       'These files changed after the point you selected. Restoring also replaces later changes to them by you or a command. The replaced versions are saved as checkpoints.',
       'Changes that Bash made to other files are not captured and stay as they are.',
       lost,
-      files
+      chosen
         .map(({ current, original }) => {
           const action =
             original.bytes === null
@@ -422,7 +459,7 @@ export default function checkpoints(
     const confirmed = await queueUserDialog(ctx, () =>
       confirmCommandPreview(
         ctx,
-        `Restore ${files.length === 1 ? '1 file' : `${files.length} files`} to this point?`,
+        `Restore ${chosen.length === 1 ? '1 file' : `${chosen.length} files`} to this point?`,
         mask(preview),
       ),
     );
@@ -430,7 +467,7 @@ export default function checkpoints(
       return;
     }
     let restored = 0;
-    for (const { current, original } of files) {
+    for (const { current, original } of chosen) {
       try {
         // An entry here would look like a change made after the selected point.
         await replace(ctx, current, original, false);
@@ -444,7 +481,7 @@ export default function checkpoints(
         );
       }
     }
-    ctx.ui.notify(`Restored ${restored} of ${files.length} files.`, 'info');
+    ctx.ui.notify(`Restored ${restored} of ${chosen.length} files.`, 'info');
   }
   if (automatic) {
     // Restoring must not stop the navigation or the fork.

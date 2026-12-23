@@ -1,3 +1,4 @@
+import { confirmAction } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import type { ApprovalState } from './approval-state.ts';
 import { sandboxCommands } from './commands.ts';
@@ -68,10 +69,11 @@ export function sandboxCommandsExtension(
           );
           return;
         }
-        const confirmed = await ctx.ui.confirm(
-          'Enable YOLO?',
-          `Destructive commands and file overwrites will be approved automatically, including in subagents. Network, restore and private-file approvals remain unchanged. ${sandbox ? 'Seatbelt isolation remains active.' : 'Tools retain ordinary user permissions because no sandbox is active.'}`,
-        );
+        const confirmed = await confirmAction(ctx, {
+          title: 'Enable YOLO?',
+          body: `Destructive commands and file overwrites will be approved automatically, including in subagents. Network, restore and private-file approvals remain unchanged. ${sandbox ? 'Seatbelt isolation remains active.' : 'Tools retain ordinary user permissions because no sandbox is active.'}`,
+          action: 'Enable YOLO',
+        });
         if (confirmed && ctx.isIdle()) {
           approvalState.enable();
           ctx.ui.setStatus('yolo', 'YOLO ON');

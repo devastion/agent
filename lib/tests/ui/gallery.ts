@@ -6,16 +6,21 @@ import type {
 } from '@earendil-works/pi-tui';
 
 import {
+  confirmAction,
+  confirmCommandPreview,
   createInterview,
   fit,
   frame,
   glyphs,
   gradient,
   meter,
+  renderAnswers,
+  renderTaskList,
   ruleLine,
   styles,
   usageTone,
 } from '@devastion/lib/ui';
+import type { OverlayHost } from '@devastion/lib/ui';
 
 export interface SampleEnv {
   theme: Theme;
@@ -41,6 +46,39 @@ function still(
     invalidate() {},
   });
 }
+
+/** Builds the view of a dialog that opens as an overlay. */
+function dialog(open: (host: OverlayHost) => Promise<boolean>) {
+  return ({ tui, theme, keys, done }: SampleEnv): Component => {
+    let view: Component | Promise<Component> | undefined;
+    const host: OverlayHost = {
+      mode: 'tui',
+      ui: {
+        custom: (factory) =>
+          new Promise((resolve) => {
+            view = factory(tui, theme, keys, resolve);
+          }),
+        notify() {},
+      },
+    };
+    void open(host).then(done);
+    if (!view || !('render' in view)) {
+      throw new Error('The dialog did not open.');
+    }
+    return view;
+  };
+}
+
+const tasks = [
+  { title: 'Read the parser', state: 'completed' },
+  { title: 'Try the old tokenizer', state: 'cancelled' },
+  {
+    title:
+      'Fix the off-by-one in the token window and add a regression test for long input',
+    state: 'running',
+  },
+  { title: 'Update docs', state: 'pending' },
+] as const;
 
 const usage = [12.5, 78, 96.4];
 
@@ -143,5 +181,109 @@ export const samples: ReadonlyArray<Sample> = [
         [{ id: 'name', kind: 'text', prompt: 'Enter a name' }],
         () => env.done(),
       ),
+  },
+  {
+    name: 'Command preview',
+    state: 'Approve',
+    build: dialog((host) =>
+      confirmCommandPreview(
+        host,
+        'Destructive operation',
+        'rm -rf build dist && git clean -fdx',
+      ),
+    ),
+  },
+  {
+    name: 'Confirm action',
+    state: 'Short',
+    build: dialog((host) =>
+      confirmAction(host, {
+        title: 'Enable YOLO?',
+        body: 'Destructive commands and file overwrites will be approved automatically, including in subagents.',
+        action: 'Enable YOLO',
+      }),
+    ),
+  },
+  {
+    name: 'Confirm action',
+    state: 'Long body',
+    build: dialog((host) =>
+      confirmAction(host, {
+        title: 'Forget project memory?',
+        body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1}`).join('\n'),
+        action: 'Forget memory',
+      }),
+    ),
+  },
+  {
+    name: 'Task list',
+    state: 'Every state',
+    build: still((width, { theme }) => renderTaskList(theme, tasks, width)),
+  },
+  {
+    name: 'Task list',
+    state: 'Collapsed',
+    build: still((width, { theme }) =>
+      renderTaskList(
+        theme,
+        Array.from({ length: 14 }, (_, i) => ({
+          title: `Step ${i + 1}`,
+          state: i < 6 ? 'completed' : 'pending',
+        })),
+        width,
+      ),
+    ),
+  },
+  {
+    name: 'Answers',
+    state: 'Submitted',
+    build: still((width, { theme }) =>
+      renderAnswers(
+        theme,
+        [
+          {
+            id: 'storage',
+            kind: 'single',
+            prompt:
+              'Which storage should the cache use?\n\nSQLite is one file.',
+            options: [{ id: 'sqlite', label: 'SQLite' }],
+          },
+          {
+            id: 'platforms',
+            kind: 'multiple',
+            prompt: 'Which platforms?',
+            options: [{ id: 'macos', label: 'macOS' }],
+          },
+          { id: 'name', kind: 'text', prompt: 'Name the release' },
+        ],
+        {
+          status: 'submitted',
+          answers: [
+            {
+              questionId: 'storage',
+              kind: 'answered',
+              values: [{ kind: 'option', optionId: 'sqlite' }],
+            },
+            {
+              questionId: 'platforms',
+              kind: 'answered',
+              values: [
+                { kind: 'option', optionId: 'macos' },
+                { kind: 'custom', text: 'FreeBSD' },
+              ],
+            },
+            { questionId: 'name', kind: 'skipped' },
+          ],
+        },
+        width,
+      ),
+    ),
+  },
+  {
+    name: 'Answers',
+    state: 'Cancelled',
+    build: still((width, { theme }) =>
+      renderAnswers(theme, [], { status: 'cancelled' }, width),
+    ),
   },
 ];

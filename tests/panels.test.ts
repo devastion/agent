@@ -14,6 +14,7 @@ import type {
   RegisteredCommand,
   BashOperations,
   TerminalInputHandler,
+  ToolRenderers,
 } from '@earendil-works/pi-coding-agent';
 import { saveMemory } from '../extensions/memory/store.ts';
 import type { OverlayHost } from '@devastion/lib/ui';
@@ -23,10 +24,11 @@ import {
   glyphSets,
   plain,
   problems,
+  theme,
 } from '../lib/tests/ui/harness.ts';
 import doctor, { sandboxStatus } from '../extensions/doctor.ts';
 import followup, { lastFollowups } from '../extensions/followup.ts';
-import verify from '../extensions/verify.ts';
+import verify, { failureExcerpt } from '../extensions/verify.ts';
 import { startVerification } from '@devastion/telemetry';
 import tasks, { readTasks } from '../extensions/tasks.ts';
 import { discoverRoles } from '../extensions/subagents/roles.ts';
@@ -40,13 +42,19 @@ function harness(
   cwd: string,
   name: 'tasks' | 'verify' | 'doctor' | 'followup',
   trusted = true,
+  beforeFinish: ReadonlyArray<
+    'build' | 'check' | 'lint' | 'typecheck' | 'test' | 'knip'
+  > = [],
 ) {
   const manager = SessionManager.inMemory(cwd);
   const events: ExtensionAPI['events'] = createEventBus();
   let handler: RegisteredCommand['handler'] | undefined;
   const listeners = new Map<
     string,
-    (event: object, ctx: ExtensionContext) => void
+    (
+      event: object,
+      ctx: ExtensionContext,
+    ) => object | void | Promise<object | void>
   >();
   const appendEntry = vi.fn((key: string, data: unknown) =>
     manager.appendCustomEntry(key, data),
@@ -54,6 +62,7 @@ function harness(
   let tool:
     | Pick<Parameters<ExtensionAPI['registerTool']>[0], 'execute'>
     | undefined;
+  let renderers: ToolRenderers = {};
   const api: Pick<
     ExtensionAPI,
     | 'events'
@@ -64,13 +73,19 @@ function harness(
   > & {
     on(
       event: string,
-      callback: (event: object, ctx: ExtensionContext) => void,
+      callback: (
+        event: object,
+        ctx: ExtensionContext,
+      ) => object | void | Promise<object | void>,
     ): void;
   } = {
     events,
     on: (
       event: string,
-      callback: (event: object, ctx: ExtensionContext) => void,
+      callback: (
+        event: object,
+        ctx: ExtensionContext,
+      ) => object | void | Promise<object | void>,
     ) => {
       listeners.set(event, callback);
     },
@@ -83,6 +98,8 @@ function harness(
     },
     registerTool: (definition) => {
       tool = definition;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Tests pass arguments that fit the tool.
+      renderers = definition as ToolRenderers;
     },
     appendEntry: (key: string, data?: unknown) => {
       appendEntry(key, data);
@@ -130,7 +147,7 @@ function harness(
     tasks(pi);
   }
   if (name === 'verify') {
-    verify(pi, sandbox);
+    verify(pi, sandbox, { beforeFinish });
   }
   if (!handler) {
     throw new Error('Missing command handler');
@@ -195,7 +212,10 @@ function harness(
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Provide only the context members used by the panel.
   const context = ctx as ExtensionCommandContext;
-  const emit = (key: string, event: object = {}) =>
+  const emit = (key: string, event: object = {}) => {
+    void listeners.get(key)?.(event, context);
+  };
+  const emitAsync = (key: string, event: object = {}) =>
     listeners.get(key)?.(event, context);
   emit('project_trust');
   emit('session_start');
@@ -206,9 +226,9 @@ function harness(
     setEditorText,
     appendEntry,
     emit,
-    emitAgentSettled: (aborted = false) =>
-      listeners.get('agent_settled')?.({ aborted }, context),
-    startAgent: () => listeners.get('agent_start')?.({}, context),
+    emitAsync,
+    emitAgentSettled: (aborted = false) => emit('agent_settled', { aborted }),
+    startAgent: () => emit('agent_start'),
     select,
     confirm,
     input,
@@ -232,6 +252,7 @@ function harness(
         ctx as Parameters<typeof tool.execute>[4],
       );
     },
+    renderers,
     run: () => command('', context),
     cancel: () => listener?.('\u001b'),
     close: () => overlay.view?.handleInput?.('\u001b'),
@@ -302,6 +323,44 @@ test('doctor reports failed probes and damaged memory without exposing errors', 
   expect(text).not.toContain('PRIVATE');
   app.close();
   await done;
+});
+
+test('the tasks tool draws its result and keeps the text for the model', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const app = harness(dir.path, 'tasks');
+  await app.execute({ action: 'add', title: 'Read the parser' });
+  await app.execute({ action: 'add', title: 'Update docs' });
+  const result = await app.execute({
+    action: 'update',
+    id: 1,
+    state: 'completed',
+  });
+  expect(result.content).toEqual([
+    { type: 'text', text: JSON.stringify(result.details) },
+  ]);
+  const draw = (value: typeof result, isError = false) => {
+    const options = { expanded: false, isPartial: false };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The renderers read only these flags.
+    const context = { ...options, isError } as Parameters<
+      NonNullable<ToolRenderers['renderCall']>
+    >[2];
+    return plain([
+      ...(app.renderers.renderCall?.({}, theme, context).render(60) ?? []),
+      ...(app.renderers
+        .renderResult?.(value, options, theme, context)
+        .render(60) ?? []),
+    ]).map((line) => line.trimEnd());
+  };
+  expect(draw(result)).toEqual([
+    'Tasks 1/2',
+    expect.stringMatching(/^\[.\] Read the parser$/u),
+    '[ ] Update docs',
+  ]);
+  const failed = {
+    content: [{ type: 'text' as const, text: 'Task not found.' }],
+    details: undefined,
+  };
+  expect(draw(failed, true)).toEqual(['Tasks', 'Task not found.']);
 });
 
 test('tasks adds and updates through the panel, restores branch state and clears status', async () => {
@@ -460,6 +519,59 @@ test('verify rechecks project trust after a user approves execution', async () =
   await app.run();
   expect(app.exec).toHaveBeenCalledTimes(2);
   expect(app.appendEntry).not.toHaveBeenCalled();
+});
+
+test('automatic verification returns the same focused failure excerpt', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify', true, ['test']);
+  app.exec.mockImplementation(async (command, _cwd, { onData }) => {
+    if (command.startsWith('for f ')) {
+      onData(Buffer.from('package.json\npnpm-lock.yaml\n'));
+      return { exitCode: 0 };
+    }
+    if (command === 'cat package.json') {
+      onData(Buffer.from('{"scripts":{"test":"vitest run"}}'));
+      return { exitCode: 0 };
+    }
+    onData(
+      Buffer.from(
+        'FAIL tests/example.test.ts: expected 1 to be 2\n' +
+          'coverage detail\n'.repeat(500) +
+          'Summary: 1 failed, 99 passed',
+      ),
+    );
+    return { exitCode: 1 };
+  });
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain(
+    'FAIL tests/example.test.ts: expected 1 to be 2',
+  );
+  expect(JSON.stringify(boundary)).toContain('Summary: 1 failed, 99 passed');
+  expect(JSON.stringify(boundary)).toContain('[intermediate output omitted]');
+});
+
+test('verification excerpts keep early diagnostics and final summaries under the existing budget', () => {
+  const diagnostic = 'FAIL tests/example.test.ts: expected 1 to be 2';
+  const output = `${diagnostic}\n${'coverage detail\n'.repeat(500)}Summary: 1 failed, 99 passed`;
+  const excerpt = failureExcerpt(output);
+  expect(excerpt).toContain(diagnostic);
+  expect(excerpt).toContain('Summary: 1 failed, 99 passed');
+  expect(excerpt).toContain('[intermediate output omitted]');
+  expect(excerpt.length).toBeLessThanOrEqual(3000);
+  expect(failureExcerpt('short diagnostic')).toBe('short diagnostic');
+  expect(failureExcerpt('unclassified output\n'.repeat(500))).toMatch(
+    /^\[intermediate output omitted\][\s\S]*$/u,
+  );
 });
 
 test('verify runs only approved selections and records masked failures', async () => {

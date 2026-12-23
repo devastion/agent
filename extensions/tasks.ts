@@ -1,5 +1,12 @@
 import { sessionMask } from '@devastion/lib';
-import { choose, displayLabel } from '@devastion/lib/ui';
+import {
+  choose,
+  displayLabel,
+  linesComponent,
+  renderTaskList,
+  renderToolText,
+  renderToolTitle,
+} from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -102,6 +109,19 @@ export default function tasks(pi: ExtensionAPI) {
         content: [{ type: 'text', text: JSON.stringify(next) }],
         details: next,
       };
+    },
+    // The result draws its own title with the count.
+    renderCall: (_args, theme, { isPartial, isError }) =>
+      linesComponent((width) =>
+        isPartial || isError ? renderToolTitle(theme, 'Tasks', '', width) : [],
+      ),
+    renderResult({ content, details }, { expanded }, theme, { isError }) {
+      if (isError || !Check(snapshot.properties.tasks, details)) {
+        return renderToolText(theme, content, isError);
+      }
+      return linesComponent((width) =>
+        renderTaskList(theme, details, width, expanded),
+      );
     },
   });
   pi.registerCommand('tasks', {

@@ -11,7 +11,11 @@ export type Question = {
   optional?: boolean | undefined;
 } & ({ kind: 'text' } | ChoiceQuestion);
 
-export type Review = { title: string; original: string };
+export type Review = {
+  title: string;
+  /** The text that a draft came from. Without it, the view is a confirmation. */
+  original?: string;
+};
 
 export type Value =
   | { kind: 'option'; optionId: string }

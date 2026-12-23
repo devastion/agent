@@ -101,6 +101,27 @@ test('discovers prompts and selected skills from one bundled resource extension'
   expect(resources?.skillPaths).toEqual([
     join(root, 'skills/testing/SKILL.md'),
   ]);
+
+  let promptsDisabled:
+    | (() => { promptPaths: Array<string>; skillPaths: Array<string> })
+    | undefined;
+  const disabledApi: object = {
+    getCommands: () => [],
+    on(
+      event: string,
+      handler: () => { promptPaths: Array<string>; skillPaths: Array<string> },
+    ) {
+      if (event === 'resources_discover') {
+        promptsDisabled = handler;
+      }
+    },
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stub only resource discovery and command lookup.
+  bundle(disabledApi as ExtensionAPI, new Set(['testing']), false);
+  expect(promptsDisabled?.().promptPaths).toEqual([]);
+  expect(promptsDisabled?.().skillPaths).toEqual([
+    join(root, 'skills/testing/SKILL.md'),
+  ]);
 });
 
 test(
@@ -108,7 +129,7 @@ test(
   { concurrent: true, timeout: 30_000 },
   async () => {
     using project = mkdtempDisposableSync(join(tmpdir(), 'agent-commands-'));
-    async function commands(...flags: Array<string>) {
+    async function commands(flags: Array<string> = [], extensions = '{}') {
       const running = exec(
         process.execPath,
         [
@@ -126,7 +147,7 @@ test(
             ...process.env,
             HOME: project.path,
             PI_OFFLINE: '1',
-            AGENT_BUNDLED_EXTENSIONS: '{}',
+            AGENT_BUNDLED_EXTENSIONS: extensions,
           },
           cwd: project.path,
           timeout: 15_000,
@@ -147,7 +168,7 @@ test(
     }
     const [loaded, disabled] = await Promise.all([
       commands(),
-      commands('--no-prompt-templates'),
+      commands(['--no-prompt-templates']),
     ]);
     for (const name of [
       'address-review',
@@ -178,6 +199,11 @@ test(
       expect(
         readFileSync(join(root, 'dist/prompts', name + '.md'), 'utf8'),
       ).toBe(readFileSync(join(root, 'prompts', name + '.md'), 'utf8'));
+      if (name === 'review-code') {
+        expect(
+          readFileSync(join(root, 'dist/prompts', name + '.md'), 'utf8'),
+        ).toContain('independently selectable action per finding, up to eight');
+      }
     }
     expect(
       loaded.filter((command) => command['name'] === 'followup'),
@@ -199,6 +225,19 @@ test(
       ).toMatchObject([{ source: 'extension' }]);
     }
     expect(disabled).not.toContainEqual(
+      expect.objectContaining({ source: 'prompt' }),
+    );
+    const skillsOnly = await commands(
+      [],
+      JSON.stringify({
+        prompts: { enable: false },
+        skills: { include: ['testing'] },
+      }),
+    );
+    expect(skillsOnly).toContainEqual(
+      expect.objectContaining({ name: 'skill:testing', source: 'skill' }),
+    );
+    expect(skillsOnly).not.toContainEqual(
       expect.objectContaining({ source: 'prompt' }),
     );
     for (const name of ['verify']) {

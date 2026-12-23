@@ -4,6 +4,10 @@ import { frame, frameRows, innerWidth } from './frame.ts';
 import { fit, hardWrap } from './layout.ts';
 import { overlay, overlaySizes } from './overlay.ts';
 import type { OverlayHost } from './overlay.ts';
+import { styles } from './style.ts';
+
+/** Quiet time before approval works, so text typed for the prompt can't approve. */
+const approvalDelay = 500;
 
 export function confirmCommandPreview(
   host: OverlayHost,
@@ -41,8 +45,21 @@ export function confirmCommandPreview(
       let pageSize = 0;
       let page = 0;
       const guard = displayGuard<{ page: number; last: boolean }>(env);
+      let ready = false;
+      let timer: NodeJS.Timeout | undefined;
+      function wait() {
+        clearTimeout(timer);
+        ready = false;
+        timer = setTimeout(() => {
+          ready = true;
+          env.redraw();
+        }, approvalDelay);
+      }
       return {
         capturesViewportInput: true,
+        dispose() {
+          clearTimeout(timer);
+        },
         invalidate() {
           guard.clear();
         },
@@ -62,8 +79,12 @@ export function confirmCommandPreview(
             .flatMap((line) => hardWrap(line, innerWidth(width)));
           const last = page === Math.ceil(lines.length / pageSize) - 1;
           guard.show({ page, last });
-          const action = last ? 'approve' : 'next';
+          if (!timer) {
+            wait();
+          }
           const key = last ? approve : (next ?? fallbackNext);
+          const hint = `${key} ${last ? 'approve' : 'next'}`;
+          const action = last && !ready ? styles(env.theme).chrome(hint) : hint;
           return frame(
             env.theme,
             width,
@@ -71,7 +92,7 @@ export function confirmCommandPreview(
             {
               title,
               footer: key
-                ? `${key} ${action}   ${declineKey} decline`
+                ? `${action}   ${declineKey} decline`
                 : `${declineKey} decline`,
             },
           );
@@ -79,18 +100,21 @@ export function confirmCommandPreview(
         handleInput(data) {
           if (declines(data)) {
             done(false);
-          } else if (guard.shows({ page, last: true })) {
-            if (data === approve) {
-              done(true);
-            }
-          } else if (
+            return;
+          }
+          if (ready && data === approve && guard.shows({ page, last: true })) {
+            done(true);
+            return;
+          }
+          if (
             guard.shows({ page, last: false }) &&
             (env.keys.matches(data, 'tui.select.confirm') ||
               data === fallbackNext)
           ) {
             page++;
-            env.redraw();
           }
+          wait();
+          env.redraw();
         },
       };
     },

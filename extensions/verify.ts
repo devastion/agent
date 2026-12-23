@@ -97,6 +97,31 @@ type CheckResult = {
   readonly failure: string;
 };
 
+const failureOutputLimit = 3000;
+const diagnosticLine =
+  /\b(?:FAIL(?:ED)?|AssertionError|Traceback|error TS\d+)\b|(?:panic:|Error:)|expected .+? to be/iu;
+
+export function failureExcerpt(text: string): string {
+  if (text.length <= failureOutputLimit) {
+    return text;
+  }
+  const marker = '[intermediate output omitted]';
+  const tailLimit = failureOutputLimit - marker.length - 1;
+  const lines = text.split(/\r?\n/u);
+  const index = lines.findIndex((line) => diagnosticLine.test(line));
+  if (index < 0) {
+    return `${marker}\n${text.slice(-tailLimit)}`;
+  }
+  const first = lines
+    .slice(Math.max(0, index - 2), Math.min(lines.length, index + 6))
+    .join('\n')
+    .slice(0, 1900);
+  const tail = text.slice(
+    -(failureOutputLimit - first.length - marker.length - 2),
+  );
+  return `${first}\n${marker}\n${tail}`;
+}
+
 /** Turns failed checks into a prompt, because the model cannot see /verify results. */
 function fixPrompt(results: ReadonlyArray<CheckResult>): string {
   const sections = results
@@ -168,7 +193,9 @@ async function runChecks(
         code: result.code,
         durationMs,
         failure:
-          result.code === 0 ? '' : mask(cleanText(result.output)).slice(-3000),
+          result.code === 0
+            ? ''
+            : failureExcerpt(mask(cleanText(result.output))),
       });
     }
   } finally {

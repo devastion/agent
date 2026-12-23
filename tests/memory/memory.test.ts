@@ -468,17 +468,22 @@ test('manually selects, edits, exports and forgets global memories with approval
   await app.run('search preference');
   expect(app.recall('other')).toContain('global preference');
   expect(app.recall('other')).toBe('');
-  app.confirm.mockResolvedValue(false);
-  await app.run('forget');
+  const answer = async (command: string, ...keys: Array<string>) => {
+    const done = app.run(command);
+    await app.ready();
+    app.press(...keys);
+    await done;
+  };
+  await answer('forget', enter);
   expect(app.rows()).toHaveLength(1);
-  app.confirm.mockResolvedValue(true);
   app.editor.mockResolvedValue('new preference');
-  await app.run('edit');
+  await answer('edit', down, enter);
+  app.confirm.mockResolvedValue(true);
   expect(app.recall('other')).toContain('new preference');
   app.filename.mockResolvedValue('export.json');
   await app.run('export');
   expect((await stat(join(directory, 'export.json'))).mode & 0o777).toBe(0o600);
-  await app.run('forget');
+  await answer('forget', down, enter);
   expect(app.rows()).toHaveLength(0);
 });
 

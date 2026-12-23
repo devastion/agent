@@ -13,6 +13,7 @@ import type {
   SessionEntry,
 } from '@earendil-works/pi-coding-agent';
 import {
+  Editor,
   KeybindingsManager,
   stripTerminalSequences,
   visibleWidth,
@@ -362,6 +363,32 @@ test('switches reader history per leaf and removes the reader and live hooks on 
   } finally {
     await emit('session_shutdown');
   }
+});
+
+test('leaves an incompatible editor usable and restores its factory', async () => {
+  const { ui, emit, host } = session('original');
+  ui.setEditorComponent((tui, editorTheme) => new Editor(tui, editorTheme));
+  const incompatible = ui.getEditorComponent();
+  try {
+    await emit('session_start');
+    const nativeEditor = host();
+    expect(nativeEditor).toBeInstanceOf(Editor);
+    expect(ui.getEditorText()).toBe('original');
+    expect(ui.notify).toHaveBeenCalledExactlyOnceWith(
+      'Vim prompt is unavailable with this editor.',
+      'warning',
+    );
+    nativeEditor.handleInput('x');
+    expect(ui.getEditorText()).toBe('originalx');
+    ui.setEditorComponent(incompatible);
+    expect(ui.notify).toHaveBeenCalledExactlyOnceWith(
+      'Vim prompt is unavailable with this editor.',
+      'warning',
+    );
+  } finally {
+    await emit('session_shutdown');
+  }
+  expect(ui.getEditorComponent()).toBe(incompatible);
 });
 
 test('leaves a non-interactive editor alone', async () => {

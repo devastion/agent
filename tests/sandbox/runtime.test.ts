@@ -1,8 +1,11 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vite-plus/test';
-import { runSeatbelt } from '../../extensions/sandbox/process.ts';
+import {
+  runSeatbelt,
+  verifySeatbelt,
+} from '../../extensions/sandbox/process.ts';
 import { createSandbox } from '../../extensions/sandbox/runtime.ts';
 import { policyFixture } from './fixture.ts';
 
@@ -10,6 +13,36 @@ vi.mock(import('../../extensions/sandbox/process.ts'), () => ({
   runSeatbelt: vi.fn(),
   verifySeatbelt: vi.fn(),
 }));
+
+test.skipIf(process.platform !== 'darwin')(
+  'removes temporary files when Seatbelt verification fails during setup',
+  async () => {
+    const cwd = await mkdtemp(join(tmpdir(), 'agent-setup-test-'));
+    const policy = join(cwd, 'policy.json');
+    await writeFile(policy, JSON.stringify(policyFixture));
+    let temporary: string | undefined;
+    const exitHandlers = process.listenerCount('exit');
+    vi.mocked(verifySeatbelt).mockImplementation(({ profile }) => {
+      temporary = /"(\/private\/tmp\/agent-sandbox-[^"]+)"/u.exec(profile)?.[1];
+      throw new Error('synthetic Seatbelt setup failure');
+    });
+    try {
+      await expect(
+        createSandbox(policy, cwd, import.meta.filename, join(cwd, 'profile')),
+      ).rejects.toThrow('synthetic Seatbelt setup failure');
+      if (!temporary) {
+        throw new Error('Seatbelt profile did not include its temp directory.');
+      }
+      await expect(access(temporary)).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+      expect(process.listenerCount('exit')).toBe(exitHandlers);
+    } finally {
+      vi.mocked(verifySeatbelt).mockReset();
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
 
 test.skipIf(process.platform !== 'darwin')(
   'cancels a stalled mutation before commit and releases the queue',

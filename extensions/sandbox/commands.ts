@@ -1,5 +1,5 @@
 import { isTrustedWorkspace, sessionMask } from '@devastion/lib';
-import { cleanText } from '@devastion/lib/ui';
+import { cleanText, confirmAction } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -192,7 +192,13 @@ async function changeMode(
     mode === 'off'
       ? 'Disable sandbox on the next launch?\n\nTools will run with your full user permissions. Filesystem isolation, network restrictions and sandbox secret masking will no longer apply.\n\nThe current session will remain unchanged.'
       : 'Enable sandbox isolation on the next launch? The current session will remain unchanged.';
-  if (!(await ctx.ui.confirm(`Set sandbox ${mode}?`, message))) {
+  if (
+    !(await confirmAction(ctx, {
+      title: `Set sandbox ${mode}?`,
+      body: message,
+      action: `Turn sandbox ${mode}`,
+    }))
+  ) {
     return;
   }
   if (!ctx.isIdle()) {
@@ -391,14 +397,15 @@ export function sandboxCommands(
           return;
         }
         if (
-          !(await ctx.ui.confirm(
-            'Reset sandbox overrides?',
-            `Clear user-added rules and restore the configured mode after restart?${
+          !(await confirmAction(ctx, {
+            title: 'Reset sandbox overrides?',
+            body: `Clear user-added rules and restore the configured mode after restart?${
               basePolicy.switchableDefault === 'off'
                 ? '\n\nAfter restart, tools will run with your full user permissions.'
                 : ''
             }\n\n${sandboxReport(configuration, 'diff')}`,
-          ))
+            action: 'Reset overrides',
+          }))
         ) {
           return;
         }

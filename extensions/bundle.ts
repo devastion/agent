@@ -33,7 +33,11 @@ export function selectedSkills(options: {
     .difference(new Set(options.exclude));
 }
 
-export function bundle(pi: ExtensionAPI, selected: Set<string>) {
+export function bundle(
+  pi: ExtensionAPI,
+  selected: Set<string>,
+  promptsEnabled = true,
+) {
   const { noSkills, noPromptTemplates } = parseArgs(process.argv.slice(2));
   pi.on('resources_discover', () => {
     const directory = bundledDirectory('skills');
@@ -54,14 +58,15 @@ export function bundle(pi: ExtensionAPI, selected: Set<string>) {
             .filter((name) => !existingSkills.has(`skill:${name}`))
             .map((name) => join(directory, name, 'SKILL.md'))
             .toArray(),
-      promptPaths: noPromptTemplates
-        ? []
-        : readdirSync(bundledDirectory('prompts'))
-            .values()
-            .filter((name) => name.endsWith('.md'))
-            .filter((name) => !existingPrompts.has(name.slice(0, -3)))
-            .map((name) => join(bundledDirectory('prompts'), name))
-            .toArray(),
+      promptPaths:
+        noPromptTemplates || !promptsEnabled
+          ? []
+          : readdirSync(bundledDirectory('prompts'))
+              .values()
+              .filter((name) => name.endsWith('.md'))
+              .filter((name) => !existingPrompts.has(name.slice(0, -3)))
+              .map((name) => join(bundledDirectory('prompts'), name))
+              .toArray(),
     };
   });
 }

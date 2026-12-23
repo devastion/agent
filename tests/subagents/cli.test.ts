@@ -1,10 +1,12 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { readdir, readFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { isRecord } from '@devastion/lib';
 import { expect, test } from 'vite-plus/test';
+import { policyFixture } from '../sandbox/fixture.ts';
 import {
   childPrompt,
   contextMarker,
@@ -260,6 +262,174 @@ test.each([
     expect(agent.childRequests.map(({ toolNames }) => toolNames)).toEqual([
       expected,
     ]);
+  },
+);
+
+test.skipIf(process.platform !== 'darwin').each([false, true])(
+  'runs Bash alternatives in disposable snapshots with parent sandbox %s',
+  { timeout: 60_000 },
+  async (sandboxEnabled) => {
+    let delegated = false;
+    const childTasks = new Set<string>();
+    const requests: Array<string> = [];
+    let escaped: Array<string> = [];
+    let networkPort = '';
+    await using agent = await localAgent(
+      (messages) => {
+        requests.push(JSON.stringify(messages));
+        const child = messages.some(
+          (message) =>
+            isRecord(message) &&
+            message['role'] === 'user' &&
+            JSON.stringify(message['content']).includes(childPrompt),
+        );
+        if (!child && !delegated) {
+          delegated = true;
+          return {
+            name: 'subagent',
+            input: {
+              alternatives: [
+                {
+                  agent: 'implementer',
+                  task: `${childPrompt} alternative first`,
+                },
+                {
+                  agent: 'implementer',
+                  task: `${childPrompt} alternative second`,
+                },
+              ],
+            },
+          };
+        }
+        if (!child) {
+          return undefined;
+        }
+        const user = messages.findLast(
+          (message) => isRecord(message) && message['role'] === 'user',
+        );
+        const promptText = JSON.stringify(user);
+        const name = promptText.includes('alternative first')
+          ? 'first'
+          : 'second';
+        const toolResults = messages.filter(
+          (message) => isRecord(message) && message['role'] === 'tool',
+        );
+        if (toolResults.length > 1) {
+          return undefined;
+        }
+        if (toolResults.length === 1) {
+          return {
+            name: 'bash',
+            input: {
+              command: `printf escape > ${JSON.stringify(escaped[name === 'first' ? 0 : 1])}`,
+            },
+          };
+        }
+        childTasks.add(name);
+        return {
+          name: 'bash',
+          input: {
+            command: `printf '%s' '${name}' > shared.txt; printf '%s' '${name} preview' > candidate-${name}.txt; printf '%s' "$LOCAL_TEST_MARKER" > marker-${name}.txt; if (printf x > /dev/tcp/127.0.0.1/${networkPort}) 2>/dev/null; then printf NETWORK_CONNECTED; else printf NETWORK_DENIED; fi`,
+          },
+        };
+      },
+      {
+        roleName: 'implementer',
+        role: '---\nname: implementer\ndescription: Preview fixture\ntools: [read, write, bash]\n---\nTry the requested alternative.\n',
+      },
+    );
+    escaped = ['first', 'second'].map((name) =>
+      join(agent.cwd, `escaped-${name}.txt`),
+    );
+    networkPort = new URL(agent.endpoint).port;
+    const gitEnv = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    };
+    execFileSync('git', ['init', '-q'], { cwd: agent.cwd, env: gitEnv });
+    execFileSync('git', ['config', 'user.name', 'Alternative fixture'], {
+      cwd: agent.cwd,
+      env: gitEnv,
+    });
+    execFileSync(
+      'git',
+      ['config', 'user.email', 'alternatives@example.invalid'],
+      {
+        cwd: agent.cwd,
+        env: gitEnv,
+      },
+    );
+    writeFileSync(join(agent.cwd, 'shared.txt'), 'committed');
+    execFileSync('git', ['add', '-f', 'shared.txt'], {
+      cwd: agent.cwd,
+      env: gitEnv,
+    });
+    execFileSync('git', ['commit', '-qm', 'Alternative baseline'], {
+      cwd: agent.cwd,
+      env: gitEnv,
+    });
+    const policy = join(agent.cwd, 'policy.json');
+    if (sandboxEnabled) {
+      writeFileSync(
+        policy,
+        JSON.stringify({
+          ...policyFixture,
+          allowedEnvironmentVariables: ['LOCAL_TEST_MARKER'],
+        }),
+      );
+    }
+    const result = await agent.run([], {
+      LOCAL_TEST_MARKER: 'local-env-secret',
+      ...(sandboxEnabled ? { AGENT_SANDBOX_POLICY: policy } : null),
+    });
+    expect(result.stdout.trim()).toBe(reply);
+    expect(childTasks).toEqual(new Set(['first', 'second']));
+    expect(agent.childRequests).toHaveLength(6);
+    const toolEvidence = requests
+      .flatMap((request) => {
+        const parsed: unknown = JSON.parse(request);
+        return Array.isArray(parsed)
+          ? parsed.flatMap((message) =>
+              isRecord(message) && message['role'] === 'tool'
+                ? [String(message['content'])]
+                : [],
+            )
+          : [];
+      })
+      .join('\n');
+    expect(toolEvidence).toContain('Preview only; nothing was applied.');
+    const previewEvidence = toolEvidence
+      .split('Preview only; nothing was applied.')
+      .slice(1)
+      .join('\n');
+    expect(previewEvidence).toContain('candidate-first.txt');
+    expect(previewEvidence).toContain('candidate-second.txt');
+    expect(toolEvidence).not.toContain('local-env-secret');
+    expect(toolEvidence).toContain('NETWORK_DENIED');
+    expect(toolEvidence).not.toContain('NETWORK_CONNECTED');
+    expect(await readFile(join(agent.cwd, 'shared.txt'), 'utf8')).toBe(
+      'committed',
+    );
+    const afterStatus = execFileSync(
+      'git',
+      ['status', '--short', '--untracked-files=all'],
+      { cwd: agent.cwd, encoding: 'utf8', env: gitEnv },
+    );
+    expect(afterStatus).not.toContain('agent-alternative-');
+    if (sandboxEnabled) {
+      expect(afterStatus).toContain('?? policy.json');
+    }
+    for (const path of escaped) {
+      await expect(readFile(path, 'utf8')).rejects.toMatchObject({
+        code: 'ENOENT',
+      });
+    }
+    expect(
+      (await readdir(agent.cwd)).some((name) =>
+        name.startsWith('agent-alternative-'),
+      ),
+    ).toBe(false);
   },
 );
 

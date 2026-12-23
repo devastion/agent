@@ -26,7 +26,7 @@ export async function testTarget(cwd: string, path: string) {
   return state === 'file' || state === 'missing';
 }
 
-function restrictTests(pi: ExtensionAPI, name: string) {
+function restrictTests(pi: ExtensionAPI, name: string, cwd: string) {
   pi.on('tool_call', async (event, context) => {
     if (!isFileMutation(event.toolName)) {
       return undefined;
@@ -35,7 +35,7 @@ function restrictTests(pi: ExtensionAPI, name: string) {
     const path = isRecord(input) ? input['path'] : undefined;
     if (
       typeof path === 'string' &&
-      (await testTarget(context.cwd, path).catch(() => false))
+      (await testTarget(cwd, path).catch(() => false))
     ) {
       return undefined;
     }
@@ -57,7 +57,10 @@ export async function runChild(
   // Refuse a write before other extensions act on it.
   const extensions: Array<InlineExtension> = [
     ...(isTestRole(role.name)
-      ? [(pi: ExtensionAPI) => restrictTests(pi, role.name)]
+      ? [
+          (pi: ExtensionAPI) =>
+            restrictTests(pi, role.name, request.cwd ?? context.cwd),
+        ]
       : []),
     ...(request.extensions ?? []),
   ];

@@ -1,7 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Sandbox } from '@devastion/lib';
-import { displayLabel, queueUserDialog } from '@devastion/lib/ui';
+import {
+  confirmAction,
+  displayLabel,
+  queueUserDialog,
+} from '@devastion/lib/ui';
 import { recordAction } from '@devastion/telemetry';
 import type {
   ExtensionAPI,
@@ -169,7 +173,10 @@ export function memoryManager(
           throw new Error('Memory cannot be empty.');
         }
         if (
-          !(await ui.confirm(`${action} ${item.scope} memory?`, next ?? text, {
+          !(await confirmAction(ctx, {
+            title: `${action} ${item.scope} memory?`,
+            body: next ?? text,
+            action: next === null ? 'Forget memory' : 'Save memory',
             signal,
           })) ||
           signal.aborted

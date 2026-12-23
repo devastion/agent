@@ -1,11 +1,20 @@
 import type { Component } from '@earendil-works/pi-tui';
 import { KeybindingsManager, TUI_KEYBINDINGS } from '@earendil-works/pi-tui';
-import { expect, test, vi } from 'vite-plus/test';
+import { afterEach, expect, test, vi } from 'vite-plus/test';
 import { requireApproval } from '../../extensions/sandbox/approvals.ts';
 import type { Approver } from '@devastion/lib';
 import { createTui, keys, plain, theme } from '../../lib/tests/ui/harness.ts';
 
-async function openPreview(bindings = keys) {
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const defaultCommand = Array.from(
+  { length: 10 },
+  (_, index) => `echo line ${index + 1}`,
+).join('\n');
+
+async function openPreview(bindings = keys, command = defaultCommand) {
   const tui = createTui(14);
   let component: Component | undefined;
   const confirm = vi.fn(async () => false);
@@ -22,10 +31,6 @@ async function openPreview(bindings = keys) {
     notify: vi.fn(),
     confirm,
   };
-  const command = Array.from(
-    { length: 10 },
-    (_, index) => `echo line ${index + 1}`,
-  ).join('\n');
   const approval = requireApproval(
     'ask',
     { hasUI: true, mode: 'tui', ui },
@@ -33,6 +38,8 @@ async function openPreview(bindings = keys) {
     command,
   );
   await vi.waitFor(() => expect(component).toBeDefined());
+  // The approval delay starts with the first frame.
+  vi.useFakeTimers();
 
   const render = () => plain(component?.render(52) ?? []).join('\n');
   return {
@@ -61,14 +68,47 @@ test('terminal approval becomes available only on the last preview page', async 
   expect(approved).toBe(false);
   expect(render()).toContain('echo line 10');
   invalidate();
+  vi.advanceTimersByTime(500);
   press('y');
   await Promise.resolve();
   expect(approved).toBe(false);
   expect(render()).toContain('echo line 10');
+  vi.advanceTimersByTime(500);
   press('y');
   await done;
   expect(approved).toBe(true);
   expect(confirm).not.toHaveBeenCalled();
+});
+
+test('text typed for the prompt cannot approve a command', async () => {
+  const { approval, render, press } = await openPreview(keys, 'rm -rf build');
+  let approved = false;
+  const done = approval.then(() => {
+    approved = true;
+  });
+  render();
+  for (const key of 'yes, try y') {
+    press(key);
+    render();
+    vi.advanceTimersByTime(300);
+  }
+  await Promise.resolve();
+  expect(approved).toBe(false);
+  vi.advanceTimersByTime(200);
+  render();
+  press('y');
+  await done;
+  expect(approved).toBe(true);
+});
+
+test('decline works at once and stops the approval delay', async () => {
+  const { approval, render, press } = await openPreview(keys, 'rm -rf build');
+  render();
+  expect(vi.getTimerCount()).toBe(1);
+  const declined = expect(approval).rejects.toThrow('Network access declined.');
+  press('\u001b');
+  await declined;
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 test.each(['approve', 'decline'] as const)(
@@ -87,6 +127,7 @@ test.each(['approve', 'decline'] as const)(
     expect(lastPage).toContain('echo line 10');
     expect(lastPage).toContain('a approve   y decline');
     if (action === 'approve') {
+      vi.advanceTimersByTime(500);
       press('a');
       await expect(approval).resolves.toBe('user');
     } else {

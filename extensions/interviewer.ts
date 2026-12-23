@@ -1,5 +1,12 @@
 import { recordAction } from '@devastion/telemetry';
-import { displayLabel, askUser } from '@devastion/lib/ui';
+import {
+  askUser,
+  displayLabel,
+  linesComponent,
+  renderAnswers,
+  renderToolText,
+  renderToolTitle,
+} from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
@@ -31,6 +38,33 @@ const parameters = Type.Object({
     { minItems: 1 },
   ),
 });
+
+const value = Type.Union([
+  Type.Object({ kind: Type.Literal('option'), optionId: Type.String() }),
+  Type.Object({
+    kind: Type.Enum(['custom', 'text'], { type: 'string' }),
+    text: Type.String(),
+  }),
+]);
+const interviewResult = Type.Union([
+  Type.Object({ status: Type.Literal('cancelled') }),
+  Type.Object({
+    status: Type.Literal('submitted'),
+    answers: Type.Array(
+      Type.Union([
+        Type.Object({
+          questionId: Type.String(),
+          kind: Type.Literal('answered'),
+          values: Type.Array(value),
+        }),
+        Type.Object({
+          questionId: Type.String(),
+          kind: Type.Literal('skipped'),
+        }),
+      ]),
+    ),
+  }),
+]);
 
 function addId(ids: Set<string>, id: string, field: string) {
   if (!id.trim() || ids.has(id)) {
@@ -111,6 +145,33 @@ export default function interviewer(pi: ExtensionAPI) {
           content: [{ type: 'text', text: JSON.stringify(details) }],
           details,
         };
+      },
+      renderCall(args, theme) {
+        const count = Check(parameters, args) ? args.questions.length : 0;
+        const detail = count
+          ? `${count} ${count === 1 ? 'question' : 'questions'}`
+          : '';
+        return linesComponent((width) =>
+          renderToolTitle(theme, 'Ask user', detail, width),
+        );
+      },
+      renderResult(
+        { content, details },
+        { expanded },
+        theme,
+        { args, isError },
+      ) {
+        if (
+          isError ||
+          !Check(parameters, args) ||
+          !Check(interviewResult, details)
+        ) {
+          return renderToolText(theme, content, isError);
+        }
+        const { questions } = args;
+        return linesComponent((width) =>
+          renderAnswers(theme, questions, details, width, expanded),
+        );
       },
     });
   });
