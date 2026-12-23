@@ -23,6 +23,7 @@ interface FixtureCall {
 export async function localAgent(
   scripted?: (
     messages: Array<unknown>,
+    tools: Array<unknown>,
   ) => FixtureCall | Array<FixtureCall> | 'overflow' | 'length' | undefined,
   options: { prompt?: string; role?: string; roleName?: string } = {},
 ) {
@@ -65,11 +66,11 @@ export async function localAgent(
           lastUserText.includes(
             'for correctness, regressions and missing tests.',
           );
+        const tools: Array<unknown> = Array.isArray(payload['tools'])
+          ? payload['tools']
+          : [];
         requestOrder.push(child ? 'child' : 'parent');
         if (child) {
-          const tools: Array<unknown> = Array.isArray(payload['tools'])
-            ? payload['tools']
-            : [];
           const toolNames = tools.flatMap((tool) => {
             const fn = isRecord(tool) ? tool['function'] : undefined;
             return isRecord(fn) && typeof fn['name'] === 'string'
@@ -85,7 +86,7 @@ export async function localAgent(
         }
         const delegate = isRecord(last) && last['role'] === 'user' && !child;
         const result = scripted
-          ? scripted(messages)
+          ? scripted(messages, tools)
           : delegate
             ? {
                 name: 'subagent',
