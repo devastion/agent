@@ -1,4 +1,4 @@
-import { isTrustedWorkspace } from '@devastion/lib';
+import { isTrustedWorkspace } from '@devastion/lib/permissions';
 import { recordAction } from '@devastion/telemetry';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import type {

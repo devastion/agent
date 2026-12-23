@@ -2,7 +2,7 @@ import type {
   ApprovalDecider,
   ApprovalResult,
   ApprovalSubject,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { Action, ActionResult } from './recorder.ts';
 import type { ChildTelemetryOptions, SessionTelemetry } from './session.ts';

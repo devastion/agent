@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isRecord, replaceAtomically } from '@devastion/lib';
+import { isRecord, replaceFileAtomically } from '@devastion/lib';
 import type { SandboxPolicy } from './policy.ts';
 import { parsePolicy } from './policy.ts';
 
@@ -156,16 +156,20 @@ export async function saveOverrides(
           'Sandbox overrides changed in another session. Reload and retry.',
         );
       }
-      await replaceAtomically(path, JSON.stringify(candidate, null, 2) + '\n', {
-        mode: 0o600,
-        confirm: async () => {
-          if (fingerprint(agentDir) !== beforeFingerprint) {
-            throw new Error(
-              'Sandbox overrides changed in another session. Reload and retry.',
-            );
-          }
+      await replaceFileAtomically(
+        path,
+        JSON.stringify(candidate, null, 2) + '\n',
+        {
+          mode: 0o600,
+          confirm: async () => {
+            if (fingerprint(agentDir) !== beforeFingerprint) {
+              throw new Error(
+                'Sandbox overrides changed in another session. Reload and retry.',
+              );
+            }
+          },
         },
-      });
+      );
     } finally {
       await lock.close();
       await unlink(lockPath);

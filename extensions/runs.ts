@@ -5,7 +5,7 @@ import {
   fit,
   frame,
   frameRows,
-  innerWidth,
+  frameInnerWidth,
   overlay,
   overlaySizes,
   spread,
@@ -89,7 +89,7 @@ export default function runs(pi: ExtensionAPI): void {
                 Math.max(0, current.rows.length - page),
               );
               const visible = current.rows.slice(offset, offset + page);
-              const rowWidth = innerWidth(width);
+              const rowWidth = frameInnerWidth(width);
               const body = visible.map((run) => {
                 const right = `${outcome(theme, run.status)} ${duration(run.durationMs)}`;
                 const label = fit(displayLabel(run.label), rowWidth - 24);

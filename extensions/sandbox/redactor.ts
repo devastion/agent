@@ -1,4 +1,4 @@
-import { isRecord } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
 
 export function exactRedactor(values: ReadonlyArray<string>) {
   const unique = [...new Set(values.filter(Boolean))].sort(

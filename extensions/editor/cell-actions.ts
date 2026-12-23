@@ -1,4 +1,4 @@
-import { isSshRouted, redactionMarker } from '@devastion/lib';
+import { isSshRouted, redactionMarkerPattern } from '@devastion/lib';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -21,7 +21,7 @@ export function draftText(
   mode?: 'prepare' | 'restore',
 ) {
   const text = mask(source);
-  if (mode === 'prepare' && redactionMarker.test(text)) {
+  if (mode === 'prepare' && redactionMarkerPattern.test(text)) {
     return undefined;
   }
   if (ctx.ui.getEditorText()) {

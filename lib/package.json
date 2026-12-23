@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./ui": "./src/ui/index.ts"
+    ".": "./index.ts",
+    "./diagnostics": "./diagnostics/index.ts",
+    "./events": "./events/index.ts",
+    "./execution": "./execution/index.ts",
+    "./files": "./files/index.ts",
+    "./permissions": "./permissions/index.ts",
+    "./sessions": "./sessions/index.ts",
+    "./ui": "./ui/index.ts"
   }
 }

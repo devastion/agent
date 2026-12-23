@@ -1,7 +1,11 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { credentialPaths, isRecord, hasErrorCode } from '@devastion/lib';
+import {
+  credentialPathPatternSource,
+  isRecord,
+  hasErrorCode,
+} from '@devastion/lib';
 
 type Decision = 'ask' | 'deny' | 'allow';
 
@@ -358,7 +362,7 @@ export function seatbeltProfile(
     ...policy.deniedPaths,
     ...(policy.redactionFile === null ? [] : [policy.redactionFile]),
   ]);
-  const credentials = credentialPaths.replaceAll(
+  const credentials = credentialPathPatternSource.replaceAll(
     /[a-z]/gu,
     (letter) => `[${letter}${letter.toUpperCase()}]`,
   );

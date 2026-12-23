@@ -1,4 +1,7 @@
-import { installWorkspaceTrust, isTrustedWorkspace } from '@devastion/lib';
+import {
+  installWorkspaceTrust,
+  isTrustedWorkspace,
+} from '@devastion/lib/permissions';
 import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionContext,

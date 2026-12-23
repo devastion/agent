@@ -1,9 +1,9 @@
 import {
-  privatePath,
-  projectFile,
-  projectPath,
+  isPrivatePath,
+  classifyProjectFile,
+  projectRelativePath,
   resolveToolPath,
-} from '@devastion/lib';
+} from '@devastion/lib/files';
 
 export type RoutingOptions = {
   enable?: boolean;
@@ -20,8 +20,10 @@ const symbol = String.raw`[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)
 const path = String.raw`[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\.[A-Za-z0-9_-]+`;
 
 export async function safeReviewTarget(cwd: string, input: string) {
-  const relative = projectPath(cwd, resolveToolPath(input, cwd));
-  return (await projectFile(cwd, relative).catch(() => undefined)) === 'file';
+  const relative = projectRelativePath(cwd, resolveToolPath(input, cwd));
+  return (
+    (await classifyProjectFile(cwd, relative).catch(() => undefined)) === 'file'
+  );
 }
 
 export function matchRoute(
@@ -56,7 +58,7 @@ export function matchRoute(
         (part) =>
           part !== '.' && part !== '..' && part.toLowerCase() !== '.git',
       ) &&
-    !privatePath(file)
+    !isPrivatePath(file)
   ) {
     return { kind: 'review', role, path: file };
   }

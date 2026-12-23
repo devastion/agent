@@ -4,16 +4,16 @@ import { fileURLToPath } from 'node:url';
 import {
   captureFile,
   errorMessage,
-  isFileMutation,
+  isFileMutationTool,
   isSshRouted,
   isTrustedWorkspace,
-  pathInput,
-  projectFile,
-  projectPath,
+  pathFromToolInput,
+  classifyProjectFile,
+  projectRelativePath,
   resolveToolPath,
-  sessionMask,
-  startServer,
-  validSnapshot,
+  sessionSecretMask,
+  startServerProcess,
+  isValidSnapshot,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
 import {
@@ -107,7 +107,7 @@ function open(client: LanguageClient, root: string, file: SourceFile) {
 }
 
 export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
-  const mask = (text: string) => sessionMask(pi.events).mask(text);
+  const mask = (text: string) => sessionSecretMask(pi.events).mask(text);
 
   const known = new Map<string, Promise<ReadonlyArray<Diagnostic>>>();
   const renames = new Set<string>();
@@ -124,7 +124,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       servers = new LanguageServers(root, (program, args, cwd) =>
         sandbox
           ? sandbox.server(program, args, cwd)
-          : startServer(program, args, { cwd }),
+          : startServerProcess(program, args, { cwd }),
       );
     }
     return servers;
@@ -135,7 +135,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     path: string,
     signal?: AbortSignal,
   ): Promise<string | undefined> {
-    const state = await projectFile(context.cwd, path);
+    const state = await classifyProjectFile(context.cwd, path);
     if (state === 'missing') {
       return undefined;
     }
@@ -153,7 +153,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
           )
         ).details
       : await captureFile(context.cwd, path);
-    if (!validSnapshot(snapshot)) {
+    if (!isValidSnapshot(snapshot)) {
       throw new Error(`Cannot read ${path}.`);
     }
     return snapshot.bytes === null
@@ -166,7 +166,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     { path: input, action }: Arguments,
     signal: AbortSignal,
   ): Promise<SourceFile> {
-    const path = input && projectPath(context.cwd, input);
+    const path = input && projectRelativePath(context.cwd, input);
     if (!path) {
       throw new Error(`Provide the path of a project file for ${action}.`);
     }
@@ -192,7 +192,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       const absolute = fileURLToPath(uri);
       return {
         absolute,
-        path: projectPath(root, absolute),
+        path: projectRelativePath(root, absolute),
         line: range.start.line,
       };
     });
@@ -296,7 +296,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
         symbols.map(({ name, kind, location, containerName }) => {
           const path = fileURLToPath(location.uri);
           const line = 'range' in location ? location.range.start.line + 1 : 1;
-          return `${projectPath(root, path) ?? path}:${line}: ${kindName(kind)} ${name}${containerName ? ` in ${containerName}` : ''}`;
+          return `${projectRelativePath(root, path) ?? path}:${line}: ${kindName(kind)} ${name}${containerName ? ` in ${containerName}` : ''}`;
         }),
         locationLimit,
       ) || 'No symbols found.'
@@ -355,7 +355,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     const plan = [];
     for (const [uri, edits] of changes) {
       const absolute = fileURLToPath(uri);
-      const path = projectPath(root, absolute);
+      const path = projectRelativePath(root, absolute);
       if (!path || path.split('/').includes('node_modules')) {
         throw new Error(
           `The rename would change ${absolute}, which is not a file of this project.`,
@@ -410,11 +410,12 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     event: { toolName: string; input: unknown },
     context: ExtensionContext,
   ) {
-    const input = isFileMutation(event.toolName)
-      ? pathInput(event.input)
+    const input = isFileMutationTool(event.toolName)
+      ? pathFromToolInput(event.input)
       : undefined;
     const path =
-      input && projectPath(context.cwd, resolveToolPath(input, context.cwd));
+      input &&
+      projectRelativePath(context.cwd, resolveToolPath(input, context.cwd));
     const language = path ? languageOf(path) : undefined;
     return path &&
       language &&

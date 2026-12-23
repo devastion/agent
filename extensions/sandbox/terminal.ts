@@ -1,4 +1,4 @@
-import { isRecord } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
 
 interface PiTerminalOutput {
   splitIncompleteAnsiSuffix(text: string): {

@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
-import { hasErrorCode, isRecord } from '@devastion/lib';
+import { hasErrorCode, isRecord } from '@devastion/lib/diagnostics';
 
 const stashDirectory = join(homedir(), '.local', 'share', 'pi');
 const stashPath = join(stashDirectory, 'prompt-stash.json');

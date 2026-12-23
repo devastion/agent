@@ -1,6 +1,6 @@
 import { errorMessage, isTrustedWorkspace } from '@devastion/lib';
 import { displayLabel } from '@devastion/lib/ui';
-import type { SkillBrowser, SkillBrowserPage } from '@devastion/lib/ui';
+import type { PageBrowser, BrowserPage } from '@devastion/lib/ui';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 
 export const stateLabels = {
@@ -44,7 +44,7 @@ export type SkillPages = ReturnType<typeof createPages>;
 
 export function createPages(
   ctx: ExtensionCommandContext,
-  browser: SkillBrowser,
+  browser: PageBrowser,
 ) {
   const back = { label: 'Back', run: () => browser.back() };
 
@@ -55,10 +55,10 @@ export function createPages(
   function load(
     title: string,
     summary: string,
-    read: (signal: AbortSignal) => Promise<SkillBrowserPage>,
+    read: (signal: AbortSignal) => Promise<BrowserPage>,
   ) {
     const controller = new AbortController();
-    const working: SkillBrowserPage = {
+    const working: BrowserPage = {
       title,
       summary,
       close: () => controller.abort(),

@@ -4,12 +4,16 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   memoryDatabasePath,
   runCommand,
-  sessionMask,
+  sessionSecretMask,
   installWorkspaceTrust,
   isTrustedWorkspace,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
-import { cleanText, modelLabel, openSkillBrowser } from '@devastion/lib/ui';
+import {
+  sanitizeTerminalText,
+  modelLabel,
+  openPageBrowser,
+} from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -115,9 +119,11 @@ export default function doctor(
           .filter((c) => c.source !== 'extension')
           .map((c) => `${c.source}  ${c.name}  ${c.sourceInfo.path}`),
       );
-      await openSkillBrowser(ctx, (browser) => ({
+      await openPageBrowser(ctx, (browser) => ({
         title: 'Agent diagnostics',
-        text: cleanText(sessionMask(pi.events).mask(lines.join('\n'))),
+        text: sanitizeTerminalText(
+          sessionSecretMask(pi.events).mask(lines.join('\n')),
+        ),
         actions: [{ label: 'Done', run: () => browser.close() }],
       }));
     },

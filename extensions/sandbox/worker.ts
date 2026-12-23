@@ -5,7 +5,7 @@ import { text } from 'node:stream/consumers';
 import {
   captureFile,
   restoreFile,
-  validSnapshot,
+  isValidSnapshot,
   isRecord,
   isSandboxFileOperation,
   errorMessage,
@@ -59,7 +59,7 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
     case 'restore': {
       if (
         !isRecord(args) ||
-        !validSnapshot(args['original']) ||
+        !isValidSnapshot(args['original']) ||
         typeof args['expected'] !== 'string'
       ) {
         throw new Error('Invalid restore request.');

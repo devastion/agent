@@ -4,15 +4,19 @@ import {
   isSshRouted,
   isTrustedWorkspace,
   sessionCost,
-  sessionMask,
+  sessionSecretMask,
   warn,
 } from '@devastion/lib';
-import type { ChildRequest, ChildResult, ChildRole } from '@devastion/lib';
+import type {
+  ChildSessionRequest,
+  ChildSessionResult,
+  ChildSessionRole,
+} from '@devastion/lib';
 import {
   cancelOnInterrupt,
-  cleanText,
+  sanitizeTerminalText,
   displayLabel,
-  openSkillBrowser,
+  openPageBrowser,
   queueUserDialog,
 } from '@devastion/lib/ui';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
@@ -27,7 +31,7 @@ const key = 'goal';
 const maxStaleRounds = 2;
 const maxEvidence = 500;
 
-const writer: ChildRole = {
+const writer: ChildSessionRole = {
   name: 'goal',
   model: undefined,
   tools: ['read', 'grep', 'find', 'ls'],
@@ -59,12 +63,12 @@ interface Goal {
 
 export interface GoalChildren {
   run(
-    request: ChildRequest,
+    request: ChildSessionRequest,
     canWrite: boolean,
-  ): Promise<Pick<ChildResult, 'text' | 'outcome'>>;
+  ): Promise<Pick<ChildSessionResult, 'text' | 'outcome'>>;
   verifier(
     context: ExtensionContext,
-  ): Promise<(ChildRole & { readonly canWrite: boolean }) | undefined>;
+  ): Promise<(ChildSessionRole & { readonly canWrite: boolean }) | undefined>;
 }
 
 export interface GoalLimits {
@@ -74,7 +78,7 @@ export interface GoalLimits {
 }
 
 export function parseCriteria(text: string): Array<string> {
-  return cleanText(text)
+  return sanitizeTerminalText(text)
     .split('\n')
     .map((line) =>
       line
@@ -91,7 +95,7 @@ export function parseVerdicts(
   count: number,
 ): Array<Verdict> | undefined {
   const verdicts = new Map<number, Verdict>();
-  const lines = cleanText(text).matchAll(
+  const lines = sanitizeTerminalText(text).matchAll(
     /^[ \t>*-]*(\d+)[ \t*]*[:.)][ \t*]*(pass|fail|unverified)\b[ \t*:–—-]*(.*)$/gimu,
   );
   for (const [, id, result, evidence = ''] of lines) {
@@ -154,7 +158,7 @@ export default function goalExtension(
   installWorkspaceTrust(pi);
   const includeContextFiles =
     parseArgs(process.argv.slice(2)).noContextFiles !== true;
-  const mask = (text: string) => sessionMask(pi.events).mask(text);
+  const mask = (text: string) => sessionSecretMask(pi.events).mask(text);
   let goal: Goal | undefined;
   let active: AbortController | undefined;
 
@@ -192,7 +196,7 @@ export default function goalExtension(
   async function runChild(
     context: ExtensionContext,
     status: string,
-    role: ChildRole & { readonly canWrite?: boolean },
+    role: ChildSessionRole & { readonly canWrite?: boolean },
     task: string,
   ): Promise<string> {
     const controller = new AbortController();
@@ -287,7 +291,7 @@ export default function goalExtension(
       if (goal === current) {
         warn(
           context,
-          `The goal was not checked. ${mask(cleanText(errorMessage(error)))} Send a message to continue, or stop the goal with /goal.`,
+          `The goal was not checked. ${mask(sanitizeTerminalText(errorMessage(error)))} Send a message to continue, or stop the goal with /goal.`,
         );
       }
       return undefined;
@@ -373,7 +377,7 @@ export default function goalExtension(
   pi.on('session_shutdown', (_event, context) => end(context));
 
   async function show(current: Goal, context: ExtensionContext) {
-    await openSkillBrowser(context, (browser) => ({
+    await openPageBrowser(context, (browser) => ({
       title: 'Goal',
       text: mask(
         `${current.outcome}\n\n${numbered(current.criteria)}\n\nChecked ${current.rounds} of at most ${rounds} times.`,
@@ -401,7 +405,7 @@ export default function goalExtension(
         ui.notify('/goal requires an interactive terminal.', 'warning');
         return;
       }
-      const outcome = cleanText(args).trim();
+      const outcome = sanitizeTerminalText(args).trim();
       if (goal) {
         if (outcome) {
           ui.notify('A goal is active. Stop it with /goal first.', 'warning');
@@ -458,7 +462,7 @@ export default function goalExtension(
         pi.sendUserMessage(goalPrompt(goal));
       } catch (error) {
         ui.notify(
-          `No goal started. ${mask(cleanText(errorMessage(error)))}`,
+          `No goal started. ${mask(sanitizeTerminalText(errorMessage(error)))}`,
           'warning',
         );
       }

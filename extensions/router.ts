@@ -1,4 +1,4 @@
-import { isFileMutation } from '@devastion/lib';
+import { isFileMutationTool } from '@devastion/lib/files';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -19,7 +19,7 @@ function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
     .some(
       (message) =>
         message.role === 'toolResult' &&
-        isFileMutation(message.toolName) &&
+        isFileMutationTool(message.toolName) &&
         !message.isError,
     );
 }

@@ -2,8 +2,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { addAbortListener } from 'node:events';
 import { constants } from 'node:os';
 
-import { killGroup, startServer, stopOnExit } from '@devastion/lib';
-import type { ServerProcess } from '@devastion/lib';
+import {
+  killProcessGroup,
+  startServerProcess,
+  stopOnExit,
+} from '@devastion/lib/execution';
+import type { ServerProcess } from '@devastion/lib/execution';
 import { workerCommitSignal } from './protocol.ts';
 
 const seatbelt = '/usr/bin/sandbox-exec';
@@ -40,7 +44,7 @@ export function verifySeatbelt(invocation: Invocation) {
 }
 
 export function startSeatbelt(invocation: Invocation): ServerProcess {
-  return startServer(seatbelt, launchArguments(invocation), {
+  return startServerProcess(seatbelt, launchArguments(invocation), {
     cwd: invocation.cwd,
     env: invocation.env,
   });
@@ -70,7 +74,7 @@ export function runSeatbelt(
       ...(waitForCommit ? ['pipe' as const] : []),
     ],
   });
-  const stop = () => killGroup(child);
+  const stop = () => killProcessGroup(child);
   child.stdout?.on('data', options.onStdout);
   child.stderr?.on('data', options.onStderr);
   child.stdin?.on('error', () => undefined);

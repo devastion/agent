@@ -1,20 +1,95 @@
-import { isRecord } from '@devastion/lib';
+import { isRecord, redactionMarkerPattern } from '@devastion/lib';
 import {
   AssistantMessageComponent,
   ToolExecutionComponent,
   UserMessageComponent,
 } from '@earendil-works/pi-coding-agent';
-import { Container, MouseRegion, visibleWidth } from '@earendil-works/pi-tui';
+import {
+  Container,
+  MouseRegion,
+  sliceByColumn,
+  truncateToWidth,
+  visibleWidth,
+} from '@earendil-works/pi-tui';
 import type { Component, TuiMouseEvent } from '@earendil-works/pi-tui';
-
-import { redactionMarker } from '@devastion/lib';
-import { cellRail, cleanText, decorateCells, glyphs } from '@devastion/lib/ui';
-import type { RailButton } from '@devastion/lib/ui';
+import { glyphs, sanitizeTerminalText } from '@devastion/lib/ui';
 import { isShell } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
 import { messageId } from './transcript.ts';
 import type { Block } from './transcript.ts';
+
+type RailButton = { label: string; key: string };
+
+function decorateCells(
+  lines: ReadonlyArray<string>,
+
+  plain: ReadonlyArray<string>,
+  width: number,
+  badge: string | undefined,
+) {
+  const decorated = lines.map((line, i) => {
+    if (!/^\s*```[\w.+-]*\s*$/u.test(plain[i] ?? '')) {
+      return line;
+    }
+    const { rule } = glyphs();
+    const fence = line.replace(/```([\w.+-]*)/u, (_, language: string) =>
+      language
+        ? `${rule.repeat(2)} ${language} ${rule.repeat(2)}`
+        : rule.repeat(20),
+    );
+    return truncateToWidth(fence, width, '');
+  });
+  const last = decorated.at(-1) ?? '';
+  const badgeWidth = badge ? visibleWidth(badge) : 0;
+  if (badge && badgeWidth <= width) {
+    const badgeColumn = width - badgeWidth;
+    if (visibleWidth(sanitizeTerminalText(last).trimEnd()) < badgeColumn) {
+      const prefix = sliceByColumn(last, 0, badgeColumn);
+      decorated[decorated.length - 1] =
+        prefix +
+        ' '.repeat(Math.max(0, badgeColumn - visibleWidth(prefix))) +
+        badge;
+    } else {
+      decorated.push(' '.repeat(badgeColumn) + badge);
+    }
+  }
+  return decorated;
+}
+
+function cellRail(
+  line: string,
+  width: number,
+  buttons: ReadonlyArray<RailButton>,
+  paint: (text: string) => string,
+) {
+  const space = width - visibleWidth(sanitizeTerminalText(line).trimEnd()) - 1;
+  const choices = [...buttons];
+  const size = () =>
+    choices.reduce((n, item) => n + visibleWidth(item.label) + 3, 0);
+  while (choices.length > 1 && size() > space) {
+    choices.splice(choices.length - 2, 1);
+  }
+  if (size() > space) {
+    return undefined;
+  }
+  const start = width - size();
+  const hits: Array<{ key: string; start: number; end: number }> = [];
+  let x = start;
+  let rail = '';
+  for (const { label, key } of choices) {
+    const text = `[${label}]`;
+    const end = x + visibleWidth(text);
+    hits.push({ key, start: x, end });
+    rail += paint(text) + ' ';
+    x = end + 1;
+  }
+  const prefix = sliceByColumn(line, 0, start);
+  return {
+    line: prefix + ' '.repeat(Math.max(0, start - visibleWidth(prefix))) + rail,
+    buttons: hits,
+  };
+}
 
 type Source = { id: string; entryId?: string } | { user: string };
 type Hit = { cell: Cell; key: string; start: number; end: number; row: number };
@@ -72,7 +147,7 @@ function buttons(cell: Cell): Array<RailButton> {
     result.push({ label: 'TSV', key: 't' });
   }
   if (cell.kind === 'code') {
-    if (isShell(cell.language) && !redactionMarker.test(cell.text)) {
+    if (isShell(cell.language) && !redactionMarkerPattern.test(cell.text)) {
       result.push({ label: 'Prepare', key: 'r' });
     } else {
       result.push({ label: 'Edit', key: 'e' });
@@ -115,7 +190,7 @@ function thinkingRows(component: Component, width: number) {
 }
 
 function codeKey(text: string) {
-  return cleanText(text).replaceAll(/\s/gu, '');
+  return sanitizeTerminalText(text).replaceAll(/\s/gu, '');
 }
 
 function locate(block: Block, rows: Array<string>, thinking: Set<number>) {
@@ -255,7 +330,7 @@ function createLiveCells(options: Options) {
       layout.width !== width ||
       layout.duration !== duration
     ) {
-      const rows = lines.map(cleanText);
+      const rows = lines.map(sanitizeTerminalText);
       let base = lines;
       if (!('id' in source && source.id.startsWith('tool:'))) {
         base = decorateCells(

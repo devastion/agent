@@ -1,4 +1,4 @@
-import { printable } from '@devastion/lib/ui';
+import { printableKeyText } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 import type { PromptEditor } from './adapter.ts';
 import { splice } from './operations.ts';
@@ -36,7 +36,7 @@ export function replaceMode(
         prompt.redraw();
         return true;
       }
-      const character = printable(data);
+      const character = printableKeyText(data);
       if (character) {
         const end = Math.min(
           text.bounds(text.line(at)).end,

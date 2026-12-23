@@ -1,18 +1,18 @@
 import {
   isRecord,
   runCommand,
-  sessionMask,
+  sessionSecretMask,
   installWorkspaceTrust,
-  isFileMutation,
+  isFileMutationTool,
   isTrustedWorkspace,
   warn,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
 import {
   cancelOnInterrupt,
-  choose,
-  cleanText,
-  openSkillBrowser,
+  chooseOptionIndex,
+  sanitizeTerminalText,
+  openPageBrowser,
 } from '@devastion/lib/ui';
 import type {
   AgentBeforeSettleEvent,
@@ -42,7 +42,7 @@ const verified = new WeakSet<ExtensionContext['sessionManager']>();
 
 export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
   pi.on('tool_result', (event, ctx) => {
-    if (!event.isError && isFileMutation(event.toolName)) {
+    if (!event.isError && isFileMutationTool(event.toolName)) {
       edited.add((parent ?? ctx).sessionManager);
     }
   });
@@ -236,7 +236,7 @@ async function runChecks(
         failure:
           result.code === 0
             ? ''
-            : failureExcerpt(mask(cleanText(result.output))),
+            : failureExcerpt(mask(sanitizeTerminalText(result.output))),
       });
     }
   } finally {
@@ -287,7 +287,7 @@ export default function verify(
     const shell = sandbox?.shell(ctx);
     const run = (command: string) =>
       runCommand(command, ctx.cwd, controller.signal, shell);
-    const mask = sessionMask(pi.events).mask;
+    const mask = sessionSecretMask(pi.events).mask;
     try {
       const commands = (await projectCommands(run)).filter(({ stage }) =>
         beforeFinish.includes(stage),
@@ -339,7 +339,7 @@ export default function verify(
         ctx,
         controller.signal.aborted
           ? 'Checks cancelled.'
-          : 'Checks did not run. ' + mask(cleanText(String(error))),
+          : 'Checks did not run. ' + mask(sanitizeTerminalText(String(error))),
       );
       if (hadEvidence && !controller.signal.aborted) {
         verified.delete(manager);
@@ -372,7 +372,7 @@ export default function verify(
       const shell = sandbox?.shell(ctx);
       const run = (command: string) =>
         runCommand(command, ctx.cwd, signal, shell);
-      const mask = sessionMask(pi.events).mask;
+      const mask = sessionSecretMask(pi.events).mask;
       try {
         const commands = await projectCommands(run);
         if (!commands.length) {
@@ -381,7 +381,7 @@ export default function verify(
         }
         let lastResults: ReadonlyArray<CheckResult> | undefined;
         while (!signal.aborted) {
-          const index = await choose(
+          const index = await chooseOptionIndex(
             ctx,
             'Verify project',
             ['Run all', ...commands.map(({ command }) => command)],
@@ -421,7 +421,7 @@ export default function verify(
           const results = await runChecks(ctx, selected, controller, run, mask);
           lastResults = results;
           let fix = false;
-          await openSkillBrowser(ctx, (browser) => ({
+          await openPageBrowser(ctx, (browser) => ({
             title: 'Verification results',
             text: results
               .map(
@@ -456,7 +456,7 @@ export default function verify(
         ctx.ui.notify(
           signal.aborted
             ? 'Verification cancelled.'
-            : mask(cleanText(String(error))),
+            : mask(sanitizeTerminalText(String(error))),
           signal.aborted ? 'info' : 'error',
         );
       } finally {

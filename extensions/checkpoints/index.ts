@@ -5,25 +5,25 @@ import {
   captureFile,
   installWorkspaceTrust,
   isTrustedWorkspace,
-  isFileMutation,
+  isFileMutationTool,
   isSshRouted,
-  pathInput,
+  pathFromToolInput,
   resolveToolPath,
   restoreFile,
-  sessionMask,
-  validSnapshot,
+  sessionSecretMask,
+  isValidSnapshot,
 } from '@devastion/lib';
 import { changedFiles } from './changes.ts';
 import { firstCheckpoints, selectRewindFiles } from './rewind.ts';
 import { checkpointMetadata, checkpointStore } from './store.ts';
 import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
-  choose,
-  cleanText,
+  chooseOptionIndex,
+  sanitizeTerminalText,
   confirmAction,
-  confirmCommandPreview,
+  confirmPreview,
   displayLabel,
-  openSkillBrowser,
+  openPageBrowser,
   queueUserDialog,
 } from '@devastion/lib/ui';
 import {
@@ -113,7 +113,7 @@ async function captureThrough(
     approver,
     ctx.signal,
   );
-  if (!validSnapshot(file.details) || file.details.path !== path) {
+  if (!isValidSnapshot(file.details) || file.details.path !== path) {
     throw new Error('Snapshot unavailable.');
   }
   return file.details;
@@ -136,7 +136,7 @@ export async function saveFiles(
       );
       pi.appendEntry('agent:checkpoint', {
         id,
-        path: cleanText(sessionMask(pi.events).mask(path)),
+        path: sanitizeTerminalText(sessionSecretMask(pi.events).mask(path)),
         automatic: true,
       });
       recordAction(ctx, 'checkpoint_auto', 'success');
@@ -157,7 +157,8 @@ export default function checkpoints(
   }: { automatic?: boolean; retention?: number } = {},
   parent?: ExtensionContext,
 ) {
-  const mask = (value: string) => cleanText(sessionMask(pi.events).mask(value));
+  const mask = (value: string) =>
+    sanitizeTerminalText(sessionSecretMask(pi.events).mask(value));
   const capture = (ctx: ExtensionContext, path: string) =>
     isSshRouted(pi.events)
       ? Promise.reject(new Error('Remote checkpoints are unavailable.'))
@@ -195,10 +196,10 @@ export default function checkpoints(
       });
     }
     pi.on('tool_call', async (event, ctx) => {
-      if (!isFileMutation(event.toolName)) {
+      if (!isFileMutationTool(event.toolName)) {
         return;
       }
-      const path = pathInput(event.input);
+      const path = pathFromToolInput(event.input);
       if (!path) {
         return;
       }
@@ -240,7 +241,7 @@ export default function checkpoints(
       ).catch(() => []);
       const paths = [...new Set(changed.map((file) => file.path))];
       if (paths.length) {
-        const confirmed = await openSkillBrowser(ctx, (browser) => ({
+        const confirmed = await openPageBrowser(ctx, (browser) => ({
           title: 'Checkpoint files',
           summary: 'Mark files with Space, then Tab to save.',
           vim: true,
@@ -312,7 +313,7 @@ export default function checkpoints(
       ctx.ui.notify('No saved checkpoints in this workspace.', 'info');
       return;
     }
-    const index = await choose(
+    const index = await chooseOptionIndex(
       ctx,
       restore ? 'Select a file to restore' : 'Preview saved checkpoint',
       rows.map((row, i) => `${i + 1} ${row.label}`),
@@ -328,7 +329,7 @@ export default function checkpoints(
       ? 'File matches this checkpoint.'
       : mask(restorePreview(current, original));
     if (!restore) {
-      const remove = await openSkillBrowser(ctx, (browser) => ({
+      const remove = await openPageBrowser(ctx, (browser) => ({
         title: 'Restore preview',
         text: preview,
         vim: true,
@@ -355,12 +356,7 @@ export default function checkpoints(
       return;
     }
     if (
-      !(await confirmCommandPreview(
-        ctx,
-        'Restore this file?',
-        preview,
-        ctx.signal,
-      ))
+      !(await confirmPreview(ctx, 'Restore this file?', preview, ctx.signal))
     ) {
       return;
     }
@@ -436,7 +432,7 @@ export default function checkpoints(
       return;
     }
     const selectedPaths = new Set(files.map(({ original }) => original.path));
-    const selected = await openSkillBrowser(ctx, (browser) => ({
+    const selected = await openPageBrowser(ctx, (browser) => ({
       title: 'Select files to restore',
       summary: 'All files selected. Space toggles a file; Tab opens review.',
       badge: () => `${selectedPaths.size} selected`,
@@ -486,7 +482,7 @@ export default function checkpoints(
       .filter(Boolean)
       .join('\n\n');
     const confirmed = await queueUserDialog(ctx, () =>
-      confirmCommandPreview(
+      confirmPreview(
         ctx,
         `Restore ${chosen.length === 1 ? '1 file' : `${chosen.length} files`} to this point?`,
         mask(preview),

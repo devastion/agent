@@ -1,4 +1,8 @@
-import { modalKey, printable, withoutLast } from '@devastion/lib/ui';
+import {
+  modalKey,
+  printableKeyText,
+  dropLastGrapheme,
+} from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 
 import { cellMotion, cellRange, currentCell } from './cells.ts';
@@ -222,9 +226,9 @@ export function connectReader(
       }
       reader.cursor(reader.anchor ?? state.from);
     } else {
-      const value = printable(data);
+      const value = printableKeyText(data);
       if (matchesKey(data, 'backspace')) {
-        state.query = withoutLast(state.query);
+        state.query = dropLastGrapheme(state.query);
       } else if (value) {
         state.query += value;
       }

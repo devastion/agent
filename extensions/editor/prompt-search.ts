@@ -1,4 +1,4 @@
-import { printable, withoutLast } from '@devastion/lib/ui';
+import { printableKeyText, dropLastGrapheme } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 import type { PromptEditor } from './adapter.ts';
 import type { Text } from './text.ts';
@@ -26,9 +26,9 @@ export function promptSearch(
       }
       query = undefined;
     } else {
-      const typed = printable(data);
+      const typed = printableKeyText(data);
       if (matchesKey(data, 'backspace')) {
-        query.value = withoutLast(query.value);
+        query.value = dropLastGrapheme(query.value);
       } else if (typed) {
         query.value += typed;
       }

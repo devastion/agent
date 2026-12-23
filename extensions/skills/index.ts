@@ -1,5 +1,5 @@
-import { installWorkspaceTrust } from '@devastion/lib';
-import { openSkillBrowser } from '@devastion/lib/ui';
+import { installWorkspaceTrust } from '@devastion/lib/permissions';
+import { openPageBrowser } from '@devastion/lib/ui';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { createBrowse } from './browse.ts';
 import { createInstaller } from './install.ts';
@@ -25,7 +25,7 @@ export default function skills(pi: ExtensionAPI): void {
         return;
       }
       const { kind, arg } = parseSkillCommand(args);
-      const reload = await openSkillBrowser(ctx, (browser) => {
+      const reload = await openPageBrowser(ctx, (browser) => {
         const pages = createPages(ctx, browser);
         const installer = createInstaller(pages);
         const { add, search, sourcePrompt } = createBrowse(pages, installer);

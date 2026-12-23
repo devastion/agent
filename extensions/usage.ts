@@ -5,7 +5,7 @@ import {
   sessionRetries,
   warn,
 } from '@devastion/lib';
-import { displayLabel, openSkillBrowser } from '@devastion/lib/ui';
+import { displayLabel, openPageBrowser } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -157,7 +157,7 @@ export default function usage(
         }
         return;
       }
-      await openSkillBrowser(ctx, (browser) => ({
+      await openPageBrowser(ctx, (browser) => ({
         title: 'Session usage',
         vim: true,
         text,

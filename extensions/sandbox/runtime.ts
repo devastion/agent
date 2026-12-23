@@ -5,14 +5,14 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import {
-  isDestructive,
-  privatePath,
+  isPotentiallyDestructiveCommand,
+  isPrivatePath,
   isPathWithin,
   isRecord,
   errorMessage,
 } from '@devastion/lib';
 import type {
-  Approver,
+  ApprovalContext,
   SandboxFileOperation,
   ServerProcess,
 } from '@devastion/lib';
@@ -61,7 +61,7 @@ export async function createSandbox(
     throw new Error('Agent sandboxing requires macOS.');
   }
   const root = realpathSync(workspace);
-  if (privatePath(root)) {
+  if (isPrivatePath(root)) {
     throw new Error(
       `The sandbox blocks paths that usually hold credentials, such as "sops" or "credentials", so tools cannot read this workspace: ${root}. Rename that folder or move the workspace.`,
     );
@@ -145,7 +145,7 @@ export async function createSandbox(
     }
 
     function shell(
-      approver: Approver,
+      approver: ApprovalContext,
       network = false,
       onStart?: () => void,
     ): BashOperations {
@@ -153,7 +153,7 @@ export async function createSandbox(
         async exec(command, cwd, { onData, timeout, signal }) {
           try {
             const directory = workingDirectory(cwd);
-            if (isDestructive(command)) {
+            if (isPotentiallyDestructiveCommand(command)) {
               await approve(approver, 'command', command, signal);
             }
             if (network) {
@@ -233,7 +233,7 @@ export async function createSandbox(
       name: SandboxFileOperation,
       args: unknown,
       cwd: string,
-      approver: Approver,
+      approver: ApprovalContext,
       signal?: AbortSignal,
       readOptions?: ReadOptions,
     ): Promise<AgentToolResult<Details>> {

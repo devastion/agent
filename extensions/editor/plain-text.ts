@@ -1,5 +1,5 @@
-import { cleanText } from '@devastion/lib/ui';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
 
 export function plainText(value: string) {
-  return cleanText(value).replaceAll('\t', '    ');
+  return sanitizeTerminalText(value).replaceAll('\t', '    ');
 }

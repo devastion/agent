@@ -1,6 +1,6 @@
-import { sessionMask } from '@devastion/lib';
+import { sessionSecretMask } from '@devastion/lib/permissions';
 import {
-  choose,
+  chooseOptionIndex,
   displayLabel,
   linesComponent,
   renderTaskList,
@@ -76,7 +76,7 @@ function refresh(context: ExtensionContext, items = readTasks(context)) {
 
 export default function tasks(pi: ExtensionAPI) {
   const mask = (text: string) =>
-    displayLabel(sessionMask(pi.events).mask(text)).slice(0, 240);
+    displayLabel(sessionSecretMask(pi.events).mask(text)).slice(0, 240);
   function save(context: ExtensionContext, items: Array<Task>) {
     pi.appendEntry(key, { version: 2, tasks: items });
     refresh(context, items);
@@ -158,7 +158,7 @@ export default function tasks(pi: ExtensionAPI) {
       }
       while (true) {
         const items = readTasks(ctx);
-        const index = await choose(ctx, 'Tasks', [
+        const index = await chooseOptionIndex(ctx, 'Tasks', [
           ...items.map((t) => `${t.id}. [${t.state}] ${mask(t.title)}`),
           'Add task',
         ]);
@@ -167,7 +167,9 @@ export default function tasks(pi: ExtensionAPI) {
         }
         const task = items[index];
         if (task) {
-          const selection = await choose(ctx, mask(task.title), [...states]);
+          const selection = await chooseOptionIndex(ctx, mask(task.title), [
+            ...states,
+          ]);
           const selected =
             selection === undefined ? undefined : states[selection];
           if (selected) {

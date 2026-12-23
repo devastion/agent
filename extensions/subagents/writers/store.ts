@@ -1,4 +1,4 @@
-import { errorMessage } from '@devastion/lib';
+import { errorMessage } from '@devastion/lib/diagnostics';
 import type { WriterPatch } from './workspace.ts';
 
 export type WriterState =

@@ -4,12 +4,12 @@ import type {
   ApprovalDecider,
   ApprovalResult,
   ApprovalSubject,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
 export type {
   ApprovalDecider,
   ApprovalResult,
   ApprovalSubject,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
 
 export type AgentKind = 'main' | 'subagent' | 'memory';
 export type Action =

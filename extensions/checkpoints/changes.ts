@@ -2,8 +2,8 @@ import type {
   BashOperations,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-import { privatePath } from '@devastion/lib';
-import { redactionMarker } from '@devastion/lib';
+import { isPrivatePath } from '@devastion/lib';
+import { redactionMarkerPattern } from '@devastion/lib';
 import { runCommand } from '@devastion/lib';
 type GitChange = {
   path: string;
@@ -33,8 +33,8 @@ export function parseChanges(output: string, truncated = false) {
     if (
       typeof path !== 'string' ||
       !path ||
-      privatePath(path) ||
-      redactionMarker.test(path) ||
+      isPrivatePath(path) ||
+      redactionMarkerPattern.test(path) ||
       /[\p{Cc}\p{Cf}]/u.test(path) ||
       path.split('/').includes('..')
     ) {

@@ -1,5 +1,8 @@
-import { isTrustedWorkspace, sessionMask } from '@devastion/lib';
-import { cleanText, confirmAction } from '@devastion/lib/ui';
+import {
+  isTrustedWorkspace,
+  sessionSecretMask,
+} from '@devastion/lib/permissions';
+import { sanitizeTerminalText, confirmAction } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -422,8 +425,10 @@ export function sandboxCommands(
         );
         return;
       }
-      const text = cleanText(
-        sessionMask(pi.events).mask(sandboxReport(configuration, command)),
+      const text = sanitizeTerminalText(
+        sessionSecretMask(pi.events).mask(
+          sandboxReport(configuration, command),
+        ),
       );
       ctx.ui.notify(text, 'info');
     },

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Sandbox } from '@devastion/lib';
+import type { Sandbox } from '@devastion/lib/permissions';
 import {
   confirmAction,
   displayLabel,

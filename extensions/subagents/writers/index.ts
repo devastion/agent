@@ -4,12 +4,11 @@ import {
   isSshRouted,
   isTrustedWorkspace,
   redact,
-  resolveModel,
-  sessionMask,
+  resolveChildModel,
+  sessionSecretMask,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
-import { confirmAction, displayLabel, openPatchPanel } from '@devastion/lib/ui';
-import type { PatchChoice, PatchRow } from '@devastion/lib/ui';
+import { confirmAction, displayLabel, openListPanel } from '@devastion/lib/ui';
 import { truncateHead } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionAPI,
@@ -19,9 +18,121 @@ import type {
 import type { SandboxRuntime } from '../../sandbox/runtime.ts';
 import { runChild } from '../child.ts';
 import type { Role } from '../roles.ts';
-import { isOpen, WriterStore } from './store.ts';
+import { WriterStore, isOpen } from './store.ts';
 import type { Writer } from './store.ts';
 import { applyPatch, createWriterClone, writerPatch } from './workspace.ts';
+import type { OverlayHost, Tone } from '@devastion/lib/ui';
+
+interface PatchRow {
+  readonly id: number;
+
+  readonly label: string;
+  readonly state:
+    | 'working'
+    | 'ready'
+    | 'conflict'
+    | 'merging'
+    | 'applied'
+    | 'closed'
+    | 'failed';
+  readonly detail: string;
+}
+
+interface PatchChoice {
+  readonly id: number;
+  readonly action: 'apply' | 'reject' | 'revise' | 'merge';
+}
+
+interface PatchSource {
+  rows(): ReadonlyArray<PatchRow>;
+
+  text(id: number): string;
+  stop(id: number): void;
+
+  onChange(listener: () => void): () => void;
+}
+
+const tones = {
+  working: 'accent',
+  ready: 'warning',
+  conflict: 'error',
+  merging: 'accent',
+  applied: 'success',
+  closed: 'muted',
+  failed: 'error',
+} as const satisfies Record<PatchRow['state'], Tone>;
+
+function diffTones(
+  lines: ReadonlyArray<string>,
+): ReadonlyArray<Tone | undefined> {
+  const start = lines.findIndex((line) => line.startsWith('diff --git '));
+  return lines.map((line, index) => {
+    if (start === -1 || index < start) {
+      return undefined;
+    }
+    if (/^(?:diff --git |index |--- |\+\+\+ |@@ )/u.test(line)) {
+      return 'muted';
+    }
+    return line.startsWith('+')
+      ? 'success'
+      : line.startsWith('-')
+        ? 'error'
+        : undefined;
+  });
+}
+
+function openPatchPanel(
+  host: OverlayHost,
+  source: PatchSource,
+  selected?: number,
+): Promise<PatchChoice | undefined> {
+  const choice = (
+    key: string,
+    hint: string,
+    action: PatchChoice['action'],
+  ) => ({ key, hint, run: (id: number) => ({ id, action }) });
+  return openListPanel<PatchRow & { tone: Tone }, PatchChoice>(host, {
+    title: 'Patches',
+    empty: 'No background writers',
+    textTitle: 'Report and changes',
+    noText: 'Nothing to show yet',
+    startsAt: 'start',
+    selected,
+    rows: () =>
+      source.rows().map((row) => ({ ...row, tone: tones[row.state] })),
+    text: ({ id }) => source.text(id),
+    lineTones: diffTones,
+    actions({ state }) {
+      switch (state) {
+        case 'working':
+          return [
+            {
+              key: 'x',
+              hint: 'stop',
+              run: (id) => {
+                source.stop(id);
+                return undefined;
+              },
+            },
+          ];
+        case 'ready':
+        case 'conflict':
+          return [
+            choice('a', 'apply', 'apply'),
+            ...(state === 'conflict' ? [choice('m', 'merge', 'merge')] : []),
+            choice('s', 'send back', 'revise'),
+            choice('r', 'reject', 'reject'),
+          ];
+        case 'merging':
+        case 'applied':
+        case 'closed':
+        case 'failed':
+          return [];
+      }
+    },
+    onChange: (listener) => source.onChange(listener),
+  });
+}
 
 const key = 'agent.writers';
 const messageType = 'agent.writer';
@@ -124,7 +235,9 @@ export function installWriters(
 } {
   const { sandbox } = options;
   const mask = (text: string) =>
-    redact(sessionMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text));
+    redact(
+      sessionSecretMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text),
+    );
   const label = ({ role, task }: Writer) =>
     displayLabel(mask(`${role}: ${task}`)).slice(0, 200);
   let ui: ExtensionContext['ui'] | undefined;
@@ -182,7 +295,7 @@ export function installWriters(
     if (!previewSandbox) {
       throw new Error('Background writers need the macOS sandbox.');
     }
-    const model = resolveModel(role, context);
+    const model = resolveChildModel(role, context);
     const clone = await createWriterClone(
       context.cwd,
       signal,

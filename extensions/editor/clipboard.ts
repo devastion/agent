@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { copyToClipboard } from '@earendil-works/pi-coding-agent';
 import { getNativeClipboard } from '@earendil-works/pi-tui';
 
-import { cleanText } from '@devastion/lib/ui';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
 import { plainText } from './plain-text.ts';
 import type { Register } from './keys.ts';
 
@@ -114,7 +114,9 @@ export function clipboard(
         if (Buffer.byteLength(raw) > limit) {
           throw new Error(unavailable);
         }
-        const value = mask(mask(raw).split('\r\n').map(cleanText).join('\r\n'));
+        const value = mask(
+          mask(raw).split('\r\n').map(sanitizeTerminalText).join('\r\n'),
+        );
         if (Buffer.byteLength(value) > limit) {
           throw new Error(unavailable);
         }

@@ -1,6 +1,6 @@
-import { modelOutcome } from '@devastion/lib';
+import { outcomeFromStopReason } from '@devastion/lib';
 import { RunTimeline } from './timeline.ts';
-import type { ChildKind } from '@devastion/lib';
+import type { ChildSessionKind } from '@devastion/lib';
 import type {
   ApprovalDecider,
   ApprovalResult,
@@ -33,7 +33,7 @@ function attempt<Result>(record: () => Result): Result | undefined {
 }
 
 export interface ChildTelemetryOptions {
-  kind: ChildKind;
+  kind: ChildSessionKind;
 
   role?: string;
 
@@ -350,7 +350,7 @@ export class SessionTelemetry {
           break;
         }
         const { provider, model, responseModel, stopReason, usage } = message;
-        const outcome = modelOutcome(stopReason);
+        const outcome = outcomeFromStopReason(stopReason);
         const ms = message.durationMs;
         const duration =
           ms !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : undefined;

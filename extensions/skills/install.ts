@@ -1,5 +1,5 @@
 import { recordAction } from '@devastion/telemetry';
-import type { SkillBrowserPage } from '@devastion/lib/ui';
+import type { BrowserPage } from '@devastion/lib/ui';
 import { assertWritable, errorLabel, release } from './pages.ts';
 import type { SkillPages } from './pages.ts';
 import {
@@ -54,7 +54,7 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
     skipped: Array<string>,
     failed: Array<string>,
   ) {
-    const working: SkillBrowserPage = {
+    const working: BrowserPage = {
       title: 'Saving project skills',
       summary: 'Applying the reviewed changes…',
       locked: true,
@@ -138,7 +138,7 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
     signal: AbortSignal,
     extraFailures: Array<string> = [],
     expected?: Array<ProjectSkill>,
-  ): Promise<SkillBrowserPage> {
+  ): Promise<BrowserPage> {
     const releaseStages = () => stages.forEach((stage) => release(stage, ctx));
     const close = () => {
       if (saving) {

@@ -1,5 +1,10 @@
-import { installMask, redact, secretEvents, sessionMask } from '@devastion/lib';
-import { cleanText, promptLabel } from '@devastion/lib/ui';
+import {
+  installSecretMask,
+  redact,
+  secretEvents,
+  sessionSecretMask,
+} from '@devastion/lib/permissions';
+import { sanitizeTerminalText, promptLabel } from '@devastion/lib/ui';
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionAPI,
@@ -36,7 +41,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
   let liveTui: TUI | undefined;
   let draft: Draft | undefined;
 
-  const mask = (text: string) => sessionMask(pi.events).mask(text);
+  const mask = (text: string) => sessionSecretMask(pi.events).mask(text);
   const transcript = createTranscript(mask, () => maskRevision);
 
   const neovim = neovimLauncher(pi, mask, neovimExecutable);
@@ -105,8 +110,8 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
     const { signal } = session;
     closeMask?.();
     const ownMask =
-      sessionMask(pi.events).mask === redact
-        ? installMask(pi.events)
+      sessionSecretMask(pi.events).mask === redact
+        ? installSecretMask(pi.events)
         : undefined;
     maskRevision++;
     const off = pi.events.on(secretEvents.register, () => {
@@ -136,7 +141,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
             ? block.id === source.id ||
               block.entryId === (source.entryId ?? source.id)
             : block.role === 'user' &&
-              block.text === mask(cleanText(mask(source.user))),
+              block.text === mask(sanitizeTerminalText(mask(source.user))),
         );
       },
       duration: (id) => {

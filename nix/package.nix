@@ -70,7 +70,14 @@ stdenv.mkDerivation (finalAttrs: {
         ../cli.ts
         ../extensions
         ../lib/package.json
-        ../lib/src
+        ../lib/index.ts
+        ../lib/diagnostics
+        ../lib/events
+        ../lib/execution
+        ../lib/files
+        ../lib/permissions
+        ../lib/sessions
+        ../lib/ui
         ../telemetry/package.json
         ../telemetry/src
         ../package.json

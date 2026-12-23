@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { ServerProcess } from '@devastion/lib';
+import type { ServerProcess } from '@devastion/lib/execution';
 import {
   CancellationTokenSource,
   ConfigurationRequest,

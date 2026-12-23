@@ -10,8 +10,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { validSnapshot } from '@devastion/lib';
-import type { FileSnapshot } from '@devastion/lib';
+import { isValidSnapshot } from '@devastion/lib/files';
+import type { FileSnapshot } from '@devastion/lib/files';
 
 let lastTimestamp = 0;
 const originalLifetime = 24 * 60 * 60 * 1000;
@@ -53,7 +53,7 @@ export async function checkpointStore(profile: string, cwd: string) {
     const data: unknown = JSON.parse(
       await readFile(join(directory, id), 'utf8'),
     );
-    if (!validSnapshot(data)) {
+    if (!isValidSnapshot(data)) {
       throw new Error('Damaged checkpoint.');
     }
     return data;
@@ -87,7 +87,7 @@ export async function checkpointStore(profile: string, cwd: string) {
       }
     },
     async save(data: FileSnapshot, automatic: boolean, retention: number) {
-      if (!validSnapshot(data)) {
+      if (!isValidSnapshot(data)) {
         throw new Error('Invalid snapshot.');
       }
 

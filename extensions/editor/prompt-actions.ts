@@ -3,7 +3,7 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import type { TUI, TuiAltScreen } from '@earendil-works/pi-tui';
-import { choose, displayLabel } from '@devastion/lib/ui';
+import { chooseOptionIndex, displayLabel } from '@devastion/lib/ui';
 import type { PromptEditor } from './adapter.ts';
 import { plainText } from './plain-text.ts';
 import type { Clipboard } from './clipboard.ts';
@@ -23,7 +23,7 @@ async function openCommandPalette(
   signal: AbortSignal,
 ) {
   const commands = pi.getCommands();
-  const choice = await choose(
+  const choice = await chooseOptionIndex(
     ctx,
     'Command palette',
     commands.map(({ name, description }) =>
@@ -119,7 +119,7 @@ export function promptActions({
       return;
     }
     if (consume) {
-      const result = await choose(
+      const result = await chooseOptionIndex(
         ctx,
         'Restore a stashed prompt',
         drafts.map(
@@ -239,7 +239,7 @@ export function promptActions({
         (block, index) =>
           `${index + 1} · ${displayLabel(block.text.slice(0, 100).replaceAll(/\s+/gu, ' '))}`,
       );
-      void choose(ctx, 'Select a previous prompt', options, signal)
+      void chooseOptionIndex(ctx, 'Select a previous prompt', options, signal)
         .then((result) => {
           const block = result === undefined ? undefined : blocks[result];
           if (block && canRestore(version, block.text)) {

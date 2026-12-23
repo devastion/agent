@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import {
-  executeChild,
-  isFileMutation,
+  runChildSession,
+  isFileMutationTool,
   isRecord,
-  projectFile,
-  projectPath,
+  classifyProjectFile,
+  projectRelativePath,
   resolveToolPath,
   subagentActivityFinished,
   subagentActivityStarted,
 } from '@devastion/lib';
-import type { ChildRequest } from '@devastion/lib';
+import type { ChildSessionRequest } from '@devastion/lib';
 import type {
   ExtensionAPI,
   InlineExtension,
@@ -18,20 +18,20 @@ import { startChildTelemetry } from '@devastion/telemetry';
 import { isTestRole } from './roles.ts';
 
 export async function testTarget(cwd: string, path: string) {
-  const relative = projectPath(cwd, resolveToolPath(path, cwd));
+  const relative = projectRelativePath(cwd, resolveToolPath(path, cwd));
   if (
     !relative ||
     !/(?:^|\/)(?:tests?|__tests__)\/.+|\.(?:test|spec)\.[^/]+$/u.test(relative)
   ) {
     return false;
   }
-  const state = await projectFile(cwd, relative);
+  const state = await classifyProjectFile(cwd, relative);
   return state === 'file' || state === 'missing';
 }
 
 function restrictTests(pi: ExtensionAPI, name: string, cwd: string) {
   pi.on('tool_call', async (event, context) => {
-    if (!isFileMutation(event.toolName)) {
+    if (!isFileMutationTool(event.toolName)) {
       return undefined;
     }
     const input: unknown = event.input;
@@ -50,7 +50,7 @@ function restrictTests(pi: ExtensionAPI, name: string, cwd: string) {
 }
 
 export async function runChild(
-  request: ChildRequest & {
+  request: ChildSessionRequest & {
     toolCallId?: string;
     queuedAt?: number;
     extensions?: ReadonlyArray<InlineExtension>;
@@ -86,7 +86,7 @@ export async function runChild(
   let outcome: 'success' | 'error' | 'cancelled' | 'truncated' | 'deferred' =
     'error';
   try {
-    const result = await executeChild(request, extensions, (event) =>
+    const result = await runChildSession(request, extensions, (event) =>
       telemetry?.observe(event, signal.aborted),
     );
     outcome = result.outcome;

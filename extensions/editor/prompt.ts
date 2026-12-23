@@ -1,4 +1,4 @@
-import { modalKey, printable } from '@devastion/lib/ui';
+import { modalKey, printableKeyText } from '@devastion/lib/ui';
 import { matchesKey } from '@earendil-works/pi-tui';
 
 import type { PromptEditor } from './adapter.ts';
@@ -543,7 +543,7 @@ export function connectPrompt(
     if (
       !key ||
       (key.length > 1 &&
-        !printable(data) &&
+        !printableKeyText(data) &&
         key !== 'ctrl+r' &&
         key !== 'ctrl+v' &&
         key !== 'ctrl+e' &&
@@ -559,7 +559,7 @@ export function connectPrompt(
     if (!command) {
       return true;
     }
-    return runCommand(command, text, at, printable(data));
+    return runCommand(command, text, at, printableKeyText(data));
   };
 
   function runCommand(

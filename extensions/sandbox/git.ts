@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { isPathWithin } from '@devastion/lib';
+import { isPathWithin } from '@devastion/lib/files';
 
 export function gitUserFiles(home: string): ReadonlyArray<string> {
   const directory = join(home, '.config/git');

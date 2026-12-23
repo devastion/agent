@@ -1,4 +1,4 @@
-import { onRestartAfterError } from '@devastion/lib';
+import { onRestartAfterError } from '@devastion/lib/sessions';
 import {
   openTelemetry,
   registerSession,

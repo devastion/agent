@@ -15,7 +15,11 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { installSkills } from 'skills';
 import type { SkillInfo, SkillSource } from 'skills';
-import { hasErrorCode, isRecord, errorMessage } from '@devastion/lib';
+import {
+  hasErrorCode,
+  isRecord,
+  errorMessage,
+} from '@devastion/lib/diagnostics';
 
 function asRecord(value: unknown) {
   return isRecord(value) ? value : undefined;

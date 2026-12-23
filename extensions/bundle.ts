@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { readdirSync } from 'node:fs';
-import { bundledDirectory } from '@devastion/lib';
+import { bundledDirectory } from '@devastion/lib/files';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import groups from '../skills/groups.json' with { type: 'json' };

@@ -55,11 +55,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      include: [
-        'extensions/**/*.ts',
-        'lib/src/**/*.ts',
-        'telemetry/src/**/*.ts',
-      ],
+      include: ['extensions/**/*.ts', 'lib/**/*.ts', 'telemetry/src/**/*.ts'],
       reporter: ['text'],
     },
   },

@@ -1,9 +1,9 @@
 import { relative } from 'node:path';
 
 import { resolveToolPath } from '@devastion/lib';
-import { redactionMarker } from '@devastion/lib';
+import { redactionMarkerPattern } from '@devastion/lib';
 import type { EditorTarget } from './neovim.ts';
-import { cleanText } from '@devastion/lib/ui';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
 import type { MenuAction, MenuItem } from '@devastion/lib/ui';
 import { cellsFor, exportTable } from './cells.ts';
 import type { Cell } from './cells.ts';
@@ -38,7 +38,7 @@ export function actionsFor(
   cell: Cell,
   { cwd, copy: write, insert, edit }: Actions,
 ) {
-  const copy = (text: string) => write(cleanText(text));
+  const copy = (text: string) => write(sanitizeTerminalText(text));
   const { block, text } = cell;
   const actions: Array<MenuAction> = [];
   const add = (key: string, label: string, run: () => void) =>
@@ -108,7 +108,7 @@ export function actionsFor(
       }
     }
   }
-  if (command && !redactionMarker.test(command)) {
+  if (command && !redactionMarkerPattern.test(command)) {
     add('r', 'Prepare ! command', () => insert(`! ${command}`, 'prepare'));
     add('R', 'Prepare !! command (omit output from context)', () =>
       insert(`!! ${command}`, 'prepare'),
@@ -116,7 +116,7 @@ export function actionsFor(
   }
   if (cell.kind === 'code' || cell.kind === 'tool') {
     const path = /^\+\+\+ (?!\/dev\/null)(?:b\/)?([^\t\n]+)/mu.exec(text)?.[1];
-    if (path?.trim() && !redactionMarker.test(path)) {
+    if (path?.trim() && !redactionMarkerPattern.test(path)) {
       add('d', 'Copy patch', () => copy(text));
       add('f', 'Open affected file', () => edit({ path, line: 1 }));
     }

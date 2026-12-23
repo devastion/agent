@@ -1,13 +1,12 @@
-import { isSshRouted, sessionMask } from '@devastion/lib';
+import { isSshRouted, sessionSecretMask } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
 import {
   displayLabel,
   linesComponent,
-  openJobPanel,
+  openListPanel,
   renderToolText,
   renderToolTitle,
 } from '@devastion/lib/ui';
-import type { JobRow } from '@devastion/lib/ui';
 import {
   createLocalBashOperations,
   truncateTail,
@@ -19,6 +18,63 @@ import type {
 import { Type } from 'typebox';
 import { JobStore } from './store.ts';
 import type { Job } from './store.ts';
+import type { OverlayHost, Tone } from '@devastion/lib/ui';
+
+interface JobRow {
+  readonly id: number;
+  readonly command: string;
+  readonly state: 'running' | 'exited' | 'failed' | 'stopped';
+  readonly detail: string;
+}
+
+interface JobSource {
+  rows(): ReadonlyArray<JobRow>;
+  output(id: number): string;
+  stop(id: number): void;
+
+  onChange(listener: () => void): () => void;
+}
+
+const tones = {
+  running: 'accent',
+  exited: 'success',
+  failed: 'error',
+  stopped: 'muted',
+} as const satisfies Record<JobRow['state'], Tone>;
+
+async function openJobPanel(
+  host: OverlayHost,
+  source: JobSource,
+): Promise<void> {
+  await openListPanel(host, {
+    title: 'Jobs',
+    empty: 'No background jobs',
+    textTitle: 'Output',
+    noText: 'No output yet',
+    startsAt: 'end',
+    rows: () =>
+      source.rows().map((job) => ({
+        ...job,
+        label: job.command,
+        tone: tones[job.state],
+      })),
+    text: ({ id }) => source.output(id),
+    actions: ({ state }) =>
+      state === 'running'
+        ? [
+            {
+              key: 'x',
+              hint: 'stop',
+              run: (id) => {
+                source.stop(id);
+                return undefined;
+              },
+            },
+          ]
+        : [],
+    onChange: (listener) => source.onChange(listener),
+  });
+}
 
 const key = 'agent.jobs';
 const messageType = 'agent.job';
@@ -95,7 +151,7 @@ function rowState({ state }: Job): JobRow['state'] {
 }
 
 export default function jobs(pi: ExtensionAPI, sandbox?: Sandbox): void {
-  const mask = (text: string) => sessionMask(pi.events).mask(text);
+  const mask = (text: string) => sessionSecretMask(pi.events).mask(text);
   const label = (job: Job) => displayLabel(mask(job.command)).slice(0, 120);
   let ui: ExtensionContext['ui'] | undefined;
 

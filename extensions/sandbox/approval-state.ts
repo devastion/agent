@@ -1,4 +1,4 @@
-import type { ApprovalSubject } from '@devastion/lib';
+import type { ApprovalSubject } from '@devastion/lib/permissions';
 
 const eligible = new Set<ApprovalSubject>(['command', 'overwrite']);
 

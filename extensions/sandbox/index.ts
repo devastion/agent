@@ -1,4 +1,8 @@
-import { isSandboxFileOperation, redact, secretEvents } from '@devastion/lib';
+import {
+  isSandboxFileOperation,
+  redact,
+  secretEvents,
+} from '@devastion/lib/permissions';
 import {
   createBashToolDefinition,
   createEditToolDefinition,

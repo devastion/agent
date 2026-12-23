@@ -4,7 +4,7 @@ import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { redact } from '@devastion/lib';
 import { redactData } from './redact-data.ts';
 import { plainText } from './plain-text.ts';
-import { cleanText } from '@devastion/lib/ui';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
 import { Text } from './text.ts';
 import type { Span } from './text.ts';
 
@@ -36,7 +36,7 @@ export type PartialTool = { id: string; name: string; result: unknown };
 
 function content(value: unknown): string {
   if (typeof value === 'string') {
-    return cleanText(value);
+    return sanitizeTerminalText(value);
   }
   if (!Array.isArray(value)) {
     return '';
@@ -51,7 +51,7 @@ function content(value: unknown): string {
         'text' in part &&
         typeof part.text === 'string'
       ) {
-        return [cleanText(part.text)];
+        return [sanitizeTerminalText(part.text)];
       }
       return part.type === 'image' ? ['[image attachment]'] : [];
     })
@@ -124,10 +124,10 @@ function messageBlocks(id: string, message: Message): Array<Block> {
         label: `Shell output · ${message.cancelled ? 'cancelled' : `exit ${message.exitCode ?? '?'}`}`,
         tool: {
           name: 'shell',
-          command: cleanText(message['command']),
+          command: sanitizeTerminalText(message['command']),
           error: message.cancelled || message.exitCode !== 0,
         },
-        text: cleanText(message.output),
+        text: sanitizeTerminalText(message.output),
         foldable: true,
       },
     ];
@@ -210,7 +210,7 @@ export function groupTools(blocks: ReadonlyArray<Block>) {
 }
 
 export function createTranscript(mask = redact, revision = () => 0) {
-  const safeText = (text: string) => mask(cleanText(mask(text)));
+  const safeText = (text: string) => mask(sanitizeTerminalText(mask(text)));
   type Cached = { input: unknown; blocks: ReadonlyArray<Block> };
   let cache = new WeakMap<Entry, Cached>();
   let version = revision();

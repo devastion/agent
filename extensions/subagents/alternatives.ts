@@ -2,9 +2,9 @@ import { access, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
-  credentialPaths,
+  credentialPathPatternSource,
   isPathWithin,
-  privatePath,
+  isPrivatePath,
   runCommand,
 } from '@devastion/lib';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
@@ -24,7 +24,7 @@ const gitEnvironment =
 
 export const isolatedGit = `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null`;
 
-const shellCredentialPattern = credentialPaths.replaceAll(
+const shellCredentialPattern = credentialPathPatternSource.replaceAll(
   /[a-z]/gu,
   (letter) => `[${letter}${letter.toUpperCase()}]`,
 );
@@ -233,7 +233,7 @@ export async function alternativeDiff(
     .toString()
     .split('\0')
     .flatMap((record) => (record.startsWith('?? ') ? [record.slice(3)] : []))
-    .filter((path) => !privatePath(path));
+    .filter((path) => !isPrivatePath(path));
   const addedDiffs: Array<string> = [];
   for (const path of additions) {
     if (!path || path.startsWith('/') || path.split('/').includes('..')) {

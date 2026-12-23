@@ -2,21 +2,21 @@ import { randomUUID } from 'node:crypto';
 import {
   installWorkspaceTrust,
   memoryDatabasePath,
-  sessionMask,
+  sessionSecretMask,
   errorMessage,
 } from '@devastion/lib';
 import type {
   Sandbox,
-  ChildRequest,
-  ChildResult,
-  ChildRole,
+  ChildSessionRequest,
+  ChildSessionResult,
+  ChildSessionRole,
 } from '@devastion/lib';
 import { saveMemory, workspaceRoot } from './store.ts';
 import {
   askUser,
   cancelOnInterrupt,
   queueUserDialog,
-  cleanText,
+  sanitizeTerminalText,
 } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -28,7 +28,7 @@ import { installRecall } from './recall.ts';
 import { sessionKey } from './session.ts';
 import { recordAction } from '@devastion/telemetry';
 
-const writer: ChildRole = {
+const writer: ChildSessionRole = {
   name: 'memory',
   model: undefined,
   tools: [],
@@ -47,8 +47,8 @@ const reviewOptions = [
 const rejectionOptions = ['Rephrase', 'Run original input again', 'Cancel'];
 
 type DraftRunner = (
-  request: ChildRequest,
-) => Promise<Pick<ChildResult, 'text' | 'outcome'>>;
+  request: ChildSessionRequest,
+) => Promise<Pick<ChildSessionResult, 'text' | 'outcome'>>;
 
 async function draftMemory(
   pi: ExtensionAPI,
@@ -77,7 +77,7 @@ async function draftMemory(
     if (output.outcome !== 'success') {
       throw new Error(`Incomplete memory (${output.outcome}).`);
     }
-    const draft = cleanText(output.text);
+    const draft = sanitizeTerminalText(output.text);
     if (!draft.trim()) {
       throw new Error('The subagent returned an empty memory.');
     }
@@ -101,7 +101,7 @@ async function rephraseMemory(
       if (edited === undefined || signal.aborted) {
         return undefined;
       }
-      text = cleanText(edited);
+      text = sanitizeTerminalText(edited);
       if (text.trim()) {
         return text;
       }
@@ -123,8 +123,8 @@ export default function memory(
 ) {
   const path = memoryDatabasePath(configuredPath);
   const mask = (text: string) =>
-    cleanText(
-      sessionMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text),
+    sanitizeTerminalText(
+      sessionSecretMask(pi.events).mask(sandbox?.redactor.mask(text) ?? text),
     );
   installWorkspaceTrust(pi);
   installRecall(pi, path, mask, autoRecall, maxRecallTokens);
@@ -153,7 +153,7 @@ export default function memory(
     },
     async handler(args, context) {
       const { ui } = context;
-      const input = cleanText(args).trim();
+      const input = sanitizeTerminalText(args).trim();
       const action =
         /^(?:(list)|(search|recall|edit|forget|export)(?:\s+([\s\S]*))?)$/u.exec(
           input,

@@ -1,7 +1,7 @@
 import { lstat, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hasErrorCode, privatePath, runCommand } from '@devastion/lib';
+import { hasErrorCode, isPrivatePath, runCommand } from '@devastion/lib';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 import {
   createAlternativeWorkspace,
@@ -70,7 +70,7 @@ async function copyChanges(
   const deleted: Array<string> = [];
   let size = 0;
   for (const path of [...tracked, ...untracked]) {
-    if (privatePath(path) || path.endsWith('/')) {
+    if (isPrivatePath(path) || path.endsWith('/')) {
       continue;
     }
     try {
@@ -164,12 +164,12 @@ export async function writerPatch(
     signal,
     shell,
   );
-  const paths = changed.filter((path) => !privatePath(path));
+  const paths = changed.filter((path) => !isPrivatePath(path));
   if (!paths.length) {
     return { paths, bytes: Buffer.alloc(0), text: '' };
   }
   const exclusions = changed
-    .filter(privatePath)
+    .filter(isPrivatePath)
     .map((path) => quote(`:(exclude,literal)${path}`))
     .join(' ');
   const read = (options: string) =>

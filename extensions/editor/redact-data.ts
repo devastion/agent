@@ -1,4 +1,4 @@
-import { credentialField, isRecord, redact } from '@devastion/lib';
+import { credentialFieldPattern, isRecord, redact } from '@devastion/lib';
 
 export function redactData<T>(data: T, mask = redact): T {
   const copy = structuredClone(data);
@@ -19,7 +19,7 @@ export function redactData<T>(data: T, mask = redact): T {
         throw new Error('Unsafe field name');
       }
       if (
-        credentialField.test(key) &&
+        credentialFieldPattern.test(key) &&
         item !== null &&
         item !== undefined &&
         item !== ''

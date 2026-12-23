@@ -1,7 +1,7 @@
 import { StringDecoder } from 'node:string_decoder';
 import { setTimeout as delay } from 'node:timers/promises';
-import { errorMessage } from '@devastion/lib';
-import { cleanText } from '@devastion/lib/ui';
+import { errorMessage } from '@devastion/lib/diagnostics';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 
 const maxRunning = 8;
@@ -110,7 +110,7 @@ export class JobStore {
       ended: ended.promise,
       matched: matched.promise,
       output: () =>
-        cleanText(
+        sanitizeTerminalText(
           text.length > outputLimit
             ? text.slice(text.indexOf('\n', text.length - outputLimit) + 1)
             : text,
@@ -123,7 +123,7 @@ export class JobStore {
       }
       if (wakeOn !== undefined && !entry.hasMatched) {
         const recent = line + chunk;
-        if (cleanText(recent).includes(wakeOn)) {
+        if (sanitizeTerminalText(recent).includes(wakeOn)) {
           entry.hasMatched = true;
           this.#report(entry, 'matched');
           matched.resolve();

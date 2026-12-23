@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import type { BigIntStats } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 
-import { replaceAtomically } from '@devastion/lib';
+import { replaceFileAtomically } from '@devastion/lib/files';
 
 function version(info: BigIntStats) {
   return [info.dev, info.ino, info.ctimeNs, info.size].join(':');
@@ -42,7 +42,7 @@ export async function replaceFile(
     );
   }
 
-  await replaceAtomically(target, content, {
+  await replaceFileAtomically(target, content, {
     mode: Number(info.mode & 0o777n),
     owner: { uid: Number(info.uid), gid: Number(info.gid) },
     confirm: async () => {

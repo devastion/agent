@@ -5,9 +5,9 @@ import { join } from 'node:path';
 
 import type { TUI } from '@earendil-works/pi-tui';
 
-import { isPathWithin, privatePath, resolveToolPath } from '@devastion/lib';
+import { isPathWithin, isPrivatePath, resolveToolPath } from '@devastion/lib';
 import { hasErrorCode } from '@devastion/lib';
-import { redactionMarker } from '@devastion/lib';
+import { redactionMarkerPattern } from '@devastion/lib';
 
 export type EditorTarget =
   | { path: string; line: number }
@@ -33,12 +33,12 @@ export async function openNeovim(
       if (
         !Number.isSafeInteger(target.line) ||
         target.line < 1 ||
-        redactionMarker.test(target.path)
+        redactionMarkerPattern.test(target.path)
       ) {
         throw new Error('This file reference cannot be opened.');
       }
       const path = resolveToolPath(target.path, cwd);
-      if (!isPathWithin(cwd, path) || privatePath(path)) {
+      if (!isPathWithin(cwd, path) || isPrivatePath(path)) {
         throw new Error(refused);
       }
       const file = await realpath(path).catch((error: unknown) => {
@@ -48,7 +48,7 @@ export async function openNeovim(
       });
       if (
         !isPathWithin(await realpath(cwd), file) ||
-        privatePath(file) ||
+        isPrivatePath(file) ||
         !(await stat(file)).isFile()
       ) {
         throw new Error(refused);

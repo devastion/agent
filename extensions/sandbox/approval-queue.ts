@@ -1,4 +1,7 @@
-import type { ApprovalSubject, Approver } from '@devastion/lib';
+import type {
+  ApprovalSubject,
+  ApprovalContext,
+} from '@devastion/lib/permissions';
 import { recordApproval } from '@devastion/telemetry';
 import { deniedBy, requireApproval } from './approvals.ts';
 import type { SandboxPolicy } from './policy.ts';
@@ -19,7 +22,7 @@ export function approvalQueue(
 ) {
   let pending = Promise.resolve();
   return function approve(
-    approver: Approver,
+    approver: ApprovalContext,
     subject: ApprovalSubject,
     description: string,
     signal?: AbortSignal,

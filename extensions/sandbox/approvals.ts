@@ -1,9 +1,12 @@
-import { confirmCommandPreview } from '@devastion/lib/ui';
-import type { ApprovalDecider, Approver } from '@devastion/lib';
+import { confirmPreview } from '@devastion/lib/ui';
+import type {
+  ApprovalDecider,
+  ApprovalContext,
+} from '@devastion/lib/permissions';
 import type { SandboxPolicy } from './policy.ts';
 
 function confirmCommand(
-  approver: Approver,
+  approver: ApprovalContext,
   title: string,
   preview: string,
   signal: AbortSignal | undefined,
@@ -12,7 +15,7 @@ function confirmCommand(
   if (approver.mode !== 'tui' || !custom || !notify) {
     return confirm(title, preview, { ...(signal && { signal }) });
   }
-  return confirmCommandPreview(
+  return confirmPreview(
     { mode: approver.mode, ui: { custom, notify } },
     title,
     preview,
@@ -34,7 +37,7 @@ export function deniedBy(error: unknown): ApprovalDecider {
 
 export async function requireApproval(
   decision: SandboxPolicy['network'],
-  approver: Approver,
+  approver: ApprovalContext,
   title: string,
   description: string,
   signal?: AbortSignal,

@@ -1,4 +1,4 @@
-import { cleanText, displayLabel } from '@devastion/lib/ui';
+import { sanitizeTerminalText, displayLabel } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -14,7 +14,7 @@ function assistantText(message: SessionMessage) {
   if (message.role !== 'assistant' || message.stopReason !== 'stop') {
     return '';
   }
-  return cleanText(
+  return sanitizeTerminalText(
     message.content
       .filter((block) => block.type === 'text')
       .map((block) => block.text)

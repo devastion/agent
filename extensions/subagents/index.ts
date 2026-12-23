@@ -13,12 +13,12 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import {
-  resolveModel,
+  resolveChildModel,
   installWorkspaceTrust,
   isSshRouted,
   isTrustedWorkspace,
   redact,
-  sessionMask,
+  sessionSecretMask,
   errorMessage,
 } from '@devastion/lib';
 import type { Sandbox } from '@devastion/lib';
@@ -275,7 +275,7 @@ export default function subagents(
       return;
     }
     const text = mask(
-      sessionMask(pi.events).mask(
+      sessionSecretMask(pi.events).mask(
         event.content
           .filter((block) => block.type === 'text')
           .map((block) => block.text)
@@ -684,7 +684,7 @@ export default function subagents(
         return {
           role,
           prompt: childPrompt,
-          model: resolveModel(role, context),
+          model: resolveChildModel(role, context),
         };
       });
 
