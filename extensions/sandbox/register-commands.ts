@@ -12,7 +12,7 @@ export function sandboxCommandsExtension(
   guardEnabled: boolean,
 ) {
   return (pi: ExtensionAPI) => {
-    sandboxCommands(pi, configuration);
+    sandboxCommands(pi, configuration, sandbox);
     pi.registerCommand('yolo', {
       description:
         'Toggle automatic approval of eligible requests for this session',

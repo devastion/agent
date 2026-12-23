@@ -29,6 +29,7 @@ import {
   verifySeatbelt,
 } from './seatbelt-process.ts';
 import type { ReadOptions } from './worker/read-options.ts';
+import type { PathAccess } from './worker/protocol.ts';
 import type { ApprovalState } from './approvals/session-state.ts';
 
 function removeTemporaryDirectory(path: string) {
@@ -301,6 +302,19 @@ export async function createSandbox(
     }
 
     return {
+      root,
+      async inspect(path: string, signal?: AbortSignal): Promise<PathAccess> {
+        const response = await callWorker<PathAccess>(
+          'inspect',
+          path,
+          root,
+          undefined,
+          signal,
+        );
+        return 'error' in response
+          ? { read: 'unknown' }
+          : response.result.details;
+      },
       temporary,
       redactor,
       protectsRepository: policy.protectRepository,

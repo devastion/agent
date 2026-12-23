@@ -1,4 +1,8 @@
-import { isFileMutationTool } from '@devastion/lib/files';
+import {
+  isFileMutationTool,
+  pathFromToolInput,
+  resolveToolPath,
+} from '@devastion/lib/files';
 import {
   isSandboxFileOperation,
   redact,
@@ -22,6 +26,7 @@ import { Type } from 'typebox';
 import type { TSchema } from 'typebox';
 import { recordAction } from '@devastion/telemetry';
 import type { SandboxRuntime } from './runtime.ts';
+import { permissionHint } from './access.ts';
 import { redactBranchSummary, redactCompaction } from './redact-summaries.ts';
 
 export function sandboxExtension(
@@ -76,6 +81,31 @@ export function sandboxExtension(
         };
       }
       return undefined;
+    });
+    pi.on('tool_result', (event, context) => {
+      if (
+        !event.isError ||
+        !isSandboxFileOperation(event.toolName) ||
+        !event.content.some(
+          (block) =>
+            block.type === 'text' && /\b(?:EACCES|EPERM)\b/u.test(block.text),
+        )
+      ) {
+        return undefined;
+      }
+      const input = pathFromToolInput(event.input);
+      if (!input || input.startsWith('file://')) {
+        return undefined;
+      }
+      const hint = permissionHint(
+        sandbox.root,
+        resolveToolPath(input, context.cwd),
+        sandbox.policy,
+        isFileMutationTool(event.toolName),
+      );
+      return {
+        content: [...event.content, { type: 'text' as const, text: hint }],
+      };
     });
     pi.on('user_bash', (_event, context) => {
       recordAction(parent ?? context, 'user_command', 'submitted');

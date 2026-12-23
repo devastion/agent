@@ -1,3 +1,4 @@
+import { resolveToolPath } from '@devastion/lib/files';
 import {
   isTrustedWorkspace,
   sessionSecretMask,
@@ -8,18 +9,21 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import type { SandboxConfiguration } from './configuration.ts';
+import { accessReport } from './access.ts';
+import type { SandboxRuntime } from './runtime.ts';
+import { policyState } from './configuration.ts';
 import {
   editableFields,
   emptyOverrides,
   mergePolicy,
   parseOverrides,
-  resolveMode,
   saveOverrides,
 } from './overrides.ts';
 import type { EditableField, SandboxMode } from './overrides.ts';
 
 const commands = [
   'status',
+  'explain',
   'on',
   'off',
   'add',
@@ -47,6 +51,7 @@ export function sandboxReport(
   if (kind === 'help') {
     return [
       '/sandbox status  Show active isolation and pending changes',
+      '/sandbox explain <path>  Check read access inside the current sandbox',
       '/sandbox on|off  Request a mode change for the next launch',
       '/sandbox add|remove  Manage user-added policy entries',
       '/sandbox list|diff  Inspect effective entries and overrides',
@@ -57,36 +62,20 @@ export function sandboxReport(
       'Mode and policy changes require a full restart.',
     ].join('\n');
   }
-  if (!configuration?.basePolicy || !configuration.policy) {
+  const state = policyState(configuration);
+  if (!configuration || !state) {
     return kind === 'status'
       ? `Sandbox: unavailable\nPlatform: ${process.platform}\nTools run with your full user permissions. No base policy is configured.`
       : 'No sandbox policy is configured.';
   }
-  const {
-    basePolicy,
-    policy: launched,
-    active,
-    switchingAllowed,
-    overrides,
-  } = configuration;
-  const policy = mergePolicy(basePolicy, overrides);
-  const pending = entries.some(
-    ([, field]) =>
-      policy[field].length !== launched[field].length ||
-      policy[field].some((value) => !launched[field].includes(value)),
-  );
+  const { active, switchingAllowed, overrides } = configuration;
+  const { basePolicy, policy, pending, nextActive, restart } = state;
   if (kind === 'status') {
     return [
       `Sandbox: ${active ? 'active' : `off, tools run with your full permissions (${process.platform})`}`,
       `Configured default: ${basePolicy.switchableDefault ?? 'mandatory on'}`,
-      `Next launch: ${resolveMode(basePolicy, switchingAllowed ? overrides.mode : null) ? 'on' : 'off'}`,
-      `Restart required: ${
-        active !==
-          resolveMode(basePolicy, switchingAllowed ? overrides.mode : null) ||
-        pending
-          ? 'yes'
-          : 'no'
-      }`,
+      `Next launch: ${nextActive ? 'on' : 'off'}`,
+      `Restart required: ${restart ? 'yes' : 'no'}`,
       `Mode switching: ${switchingAllowed ? 'allowed' : 'disabled'}`,
       `Configured network policy: ${policy.network}${active ? '' : ' (inactive)'}`,
       `Configured destructive-command policy: ${policy.destructiveCommands}${active ? '' : ' (inactive)'}`,
@@ -316,6 +305,7 @@ async function removeEntry(
 export function sandboxCommands(
   pi: ExtensionAPI,
   configuration?: SandboxConfiguration,
+  sandbox?: SandboxRuntime,
 ) {
   pi.registerCommand('sandbox', {
     description:
@@ -331,12 +321,12 @@ export function sandboxCommands(
       const parts = args.trim().split(/\s+/u).filter(Boolean);
       const selected = parts[0];
       if (
-        parts.length > 1 ||
+        (parts.length > 1 && selected !== 'explain') ||
         (selected !== undefined &&
           !commands.some((command) => command === selected))
       ) {
         ctx.ui.notify(
-          'Usage: /sandbox [status|on|off|add|remove|list|reset|diff|help]',
+          'Usage: /sandbox [status|explain <path>|on|off|add|remove|list|reset|diff|help]',
           'warning',
         );
         return;
@@ -357,6 +347,52 @@ export function sandboxCommands(
           }
           command = chosen;
         }
+      }
+      if (command === 'explain') {
+        if (!sandbox || !configuration?.active) {
+          ctx.ui.notify(
+            'No active sandbox worker. Check /sandbox status.',
+            'info',
+          );
+          return;
+        }
+        const input = selected
+          ? args.trim().slice(command.length).trim()
+          : await ctx.ui.input('Path to check');
+        if (input === undefined) {
+          return;
+        }
+        if (!input.trim() || /[\p{Cc}\p{Cf}]/u.test(input)) {
+          ctx.ui.notify('Usage: /sandbox explain <path>', 'warning');
+          return;
+        }
+        try {
+          const path = resolveToolPath(input, ctx.cwd);
+          const probe = await sandbox.inspect(path, ctx.signal);
+          const state = policyState(configuration);
+          if (!state || ctx.signal?.aborted) {
+            return;
+          }
+          const report = accessReport(
+            sandbox.root,
+            path,
+            probe,
+            configuration.agentDir,
+            state,
+          );
+          ctx.ui.notify(
+            sanitizeTerminalText(sessionSecretMask(pi.events).mask(report)),
+            'info',
+          );
+        } catch {
+          if (!ctx.signal?.aborted) {
+            ctx.ui.notify(
+              'Could not check the path in the sandbox worker.',
+              'warning',
+            );
+          }
+        }
+        return;
       }
       if (
         command === 'on' ||

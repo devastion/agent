@@ -3,7 +3,7 @@ import { defineConfig } from 'knip/config';
 export default defineConfig({
   workspaces: {
     '.': {
-      entry: ['skills/*/scripts/*.mjs'],
+      entry: ['scripts/update-options.ts', 'skills/*/scripts/*.mjs'],
     },
     lib: {
       includeEntryExports: true,

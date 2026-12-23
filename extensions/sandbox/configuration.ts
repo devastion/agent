@@ -2,6 +2,7 @@ import { sandboxArguments } from './arguments.ts';
 import { loadPolicy } from './policy.ts';
 import type { SandboxPolicy } from './policy.ts';
 import {
+  editableFields,
   emptyOverrides,
   loadOverrides,
   mergePolicy,
@@ -74,5 +75,36 @@ export function resolveSandboxConfiguration(
     active,
     switchingAllowed,
     overridesPath: overridesPath(agentDir),
+  };
+}
+
+export function policyState(configuration?: SandboxConfiguration) {
+  if (!configuration?.basePolicy || !configuration.policy) {
+    return undefined;
+  }
+  const {
+    active,
+    switchingAllowed,
+    overrides,
+    basePolicy: base,
+    policy: launched,
+  } = configuration;
+  const policy = mergePolicy(base, overrides);
+  const pending = editableFields.some(
+    (field) =>
+      policy[field].length !== launched[field].length ||
+      policy[field].some((value) => !launched[field].includes(value)),
+  );
+  const nextActive = resolveMode(
+    base,
+    switchingAllowed ? overrides.mode : null,
+  );
+  return {
+    basePolicy: base,
+    launched,
+    policy,
+    pending,
+    nextActive,
+    restart: active !== nextActive || pending,
   };
 }

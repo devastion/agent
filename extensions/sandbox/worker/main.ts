@@ -1,5 +1,5 @@
 import { constants, writeSync } from 'node:fs';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import {
@@ -30,12 +30,36 @@ import {
   workerProbeArgument,
 } from './protocol.ts';
 import { readOptionsSchema } from './read-options.ts';
+import type { PathAccess } from './protocol.ts';
+
+// Keep both probes inside the same offline profile as the file tools.
+async function inspect(path: string): Promise<PathAccess> {
+  const target = await realpath(path).catch(() => undefined);
+  const details: PathAccess = { read: 'unknown', ...(target && { target }) };
+  try {
+    await access(path, constants.R_OK);
+    details.read = 'allowed';
+  } catch (error) {
+    if (hasErrorCode(error, 'EPERM') || hasErrorCode(error, 'EACCES')) {
+      details.read = 'denied';
+    } else if (
+      hasErrorCode(error, 'ENOENT') ||
+      hasErrorCode(error, 'ENOTDIR')
+    ) {
+      details.read = 'missing';
+    }
+  }
+  return details;
+}
 
 async function runTool(input: unknown, commit: () => Promise<void>) {
   if (!isRecord(input)) {
     throw new Error('Invalid sandbox tool request.');
   }
   const name = input['name'];
+  if (name === 'inspect' && typeof input['args'] === 'string') {
+    return { content: [], details: await inspect(input['args']) };
+  }
   if (typeof name !== 'string' || !isSandboxFileOperation(name)) {
     throw new Error('Unknown sandbox tool.');
   }

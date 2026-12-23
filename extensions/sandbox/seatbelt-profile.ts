@@ -94,21 +94,21 @@ function denyAccess(paths: ReadonlyArray<string>): ReadonlyArray<string> {
       ];
 }
 
+export const repositoryProtection = {
+  files: ['.git', '.git/config', '.git/config.worktree', '.git/commondir'],
+  directories: ['.git/hooks', '.agents', '.pi'],
+};
+
 function repositoryRules(
   workspace: string,
   hookPaths: ReadonlyArray<string>,
 ): ReadonlyArray<string> {
   const git = join(workspace, '.git');
-  const gitFiles = pathVariants([
-    git,
-    join(git, 'config'),
-    join(git, 'config.worktree'),
-    join(git, 'commondir'),
-  ]);
+  const gitFiles = pathVariants(
+    repositoryProtection.files.map((file) => join(workspace, file)),
+  );
   const directories = pathVariants([
-    join(git, 'hooks'),
-    join(workspace, '.agents'),
-    join(workspace, '.pi'),
+    ...repositoryProtection.directories.map((dir) => join(workspace, dir)),
     ...hookPaths,
   ]);
 

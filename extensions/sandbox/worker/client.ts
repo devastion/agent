@@ -29,7 +29,7 @@ export function workerClient(
   env: NodeJS.ProcessEnv,
 ) {
   return async function call<Details>(
-    name: SandboxFileOperation,
+    name: SandboxFileOperation | 'inspect',
     args: unknown,
     cwd: string,
     expectedVersion: string | undefined,

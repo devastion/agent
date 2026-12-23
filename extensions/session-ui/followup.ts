@@ -1,4 +1,4 @@
-import { sanitizeTerminalText, displayLabel } from '@devastion/lib/ui';
+import { askUser, sanitizeTerminalText, displayLabel } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -109,6 +109,40 @@ export function lastFollowups(branch: Array<SessionEntry>): Array<string> {
     : [];
 }
 
+async function chooseSteps(
+  context: ExtensionContext,
+  choices: Array<string>,
+  signal: AbortSignal,
+) {
+  const options = choices.map((label, index) => ({ id: String(index), label }));
+  const result = await askUser(
+    context,
+    [
+      {
+        id: 'steps',
+        kind: 'multiple',
+        prompt:
+          'Mark steps with Space, then choose Continue to review the draft.',
+        options,
+      },
+    ],
+    signal,
+  );
+  const answer = result.status === 'submitted' && result.answers[0];
+  if (!answer || answer.kind !== 'answered') {
+    return [];
+  }
+  return options
+    .values()
+    .filter(({ id }) =>
+      answer.values.some(
+        (value) => value.kind === 'option' && value.optionId === id,
+      ),
+    )
+    .map(({ label }) => label)
+    .toArray();
+}
+
 export default function followup(pi: ExtensionAPI) {
   let available: Array<string> = [];
   let revision = 0;
@@ -148,12 +182,21 @@ export default function followup(pi: ExtensionAPI) {
     offer(context);
   });
   pi.registerCommand('followup', {
-    description: 'Choose a suggested next step and put it in the editor',
-    handler: async (_args, context) => {
+    description:
+      'Draft a suggested next step, or use /followup multi to choose several',
+    getArgumentCompletions: (prefix) =>
+      'multi'.startsWith(prefix) ? [{ value: 'multi', label: 'multi' }] : null,
+    handler: async (args, context) => {
+      const mode = args.trim();
+      if (mode && mode !== 'multi') {
+        context.ui.notify('Usage: /followup [multi]', 'warning');
+        return;
+      }
       if (
         context.mode !== 'tui' ||
         !context.hasUI ||
         !context.isIdle() ||
+        picker ||
         !available.length ||
         context.ui.getEditorText().trim()
       ) {
@@ -167,9 +210,16 @@ export default function followup(pi: ExtensionAPI) {
         controller.signal,
         ...[context.signal].filter((source) => source !== undefined),
       ]);
-      let selected: string | undefined;
+      let selected: Array<string>;
       try {
-        selected = await context.ui.select('Follow-up', choices, { signal });
+        if (mode === 'multi') {
+          selected = await chooseSteps(context, choices, signal);
+        } else {
+          const choice = await context.ui.select('Follow-up', choices, {
+            signal,
+          });
+          selected = choice && choices.includes(choice) ? [choice] : [];
+        }
       } catch (error) {
         if (!signal.aborted) {
           throw error;
@@ -181,19 +231,19 @@ export default function followup(pi: ExtensionAPI) {
         }
       }
       if (
-        selected === undefined ||
+        !selected.length ||
+        signal.aborted ||
         revision !== version ||
         !context.isIdle() ||
-        !choices.includes(selected) ||
         context.ui.getEditorText().trim()
       ) {
         return;
       }
-      const offer = displayLabel(selected).trim();
-      if (!offer || /^(?:\/|!|```|~~~)/u.test(offer)) {
-        return;
-      }
-      context.ui.setEditorText(offer);
+      context.ui.setEditorText(
+        selected.length === 1
+          ? (selected[0] ?? '')
+          : selected.map((step) => '- ' + step).join('\n'),
+      );
       available = [];
       revision++;
       context.ui.setStatus(status, undefined);

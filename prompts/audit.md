@@ -13,3 +13,5 @@ Define the scope and exclusions. Map dependencies, trust boundaries, and critica
 - Reliability: follow failures through timeouts, retries, cleanup, and recovery.
 
 Rank findings by impact and likelihood. For each, cite `path:line`, explain the failure scenario, and propose a mitigation and a way to verify it. Note coverage gaps and uncertain conclusions.
+
+When findings have actionable fixes, end with `### Next steps` followed immediately by up to eight bullets in priority order. Give one independently selectable fix per bullet, each on one line under 240 characters. Omit the section when no action remains.
