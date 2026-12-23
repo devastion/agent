@@ -56,7 +56,7 @@ export function openListPanel<Row extends ListPanelRow, Result>(
 
       let skipped = 0;
       let page = 1;
-      const guard = renderStateGuard<{ id: number }>(env);
+      const guard = renderStateGuard<{ id: number; keys: Array<string> }>(env);
       const release = options.onChange(env.redraw);
 
       const timer = setInterval(env.redraw, 1000);
@@ -65,6 +65,9 @@ export function openListPanel<Row extends ListPanelRow, Result>(
         const rows = options.rows();
         const index = rows.findIndex(({ id }) => id === selected);
         const next = Math.max(0, Math.min(rows.length - 1, index + step));
+        if (selected !== rows[next]?.id) {
+          guard.clear();
+        }
         selected = rows[next]?.id;
         skipped = 0;
       }
@@ -138,13 +141,12 @@ export function openListPanel<Row extends ListPanelRow, Result>(
             startsAt === 'start' ? start + page : lines.length - skipped;
           const below = Math.max(0, lines.length - end);
           const shown = lines.slice(start, end);
-          guard.show({ id: current.id });
+          const actions = options.actions(current);
+          guard.show({ id: current.id, keys: actions.map(({ key }) => key) });
           const hints = [
             'j/k select',
             'u/d scroll',
-            ...options
-              .actions(current)
-              .map(({ key, hint }) => `${key} ${hint}`),
+            ...actions.map(({ key, hint }) => `${key} ${hint}`),
             close,
           ];
           return frame(
@@ -190,11 +192,24 @@ export function openListPanel<Row extends ListPanelRow, Result>(
               break;
             default: {
               const shown = guard.current();
-              const row = options.rows().find(({ id }) => id === shown?.id);
-              const action =
-                row &&
-                options.actions(row).find((candidate) => candidate.key === key);
-              const result = row && action?.run(row.id);
+              if (!shown || shown.id !== selected) {
+                break;
+              }
+              const row = options.rows().find(({ id }) => id === shown.id);
+              if (!row) {
+                break;
+              }
+              const actions = options.actions(row);
+              if (
+                actions.length !== shown.keys.length ||
+                actions.some(
+                  (action, index) => action.key !== shown.keys[index],
+                )
+              ) {
+                break;
+              }
+              const action = actions.find((candidate) => candidate.key === key);
+              const result = action?.run(row.id);
               if (result !== undefined) {
                 done(result);
                 return;

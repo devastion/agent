@@ -1,4 +1,5 @@
-import { isRecord, redactionMarkerPattern } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import { redactionMarkerPattern } from '@devastion/lib/permissions';
 import {
   AssistantMessageComponent,
   ToolExecutionComponent,

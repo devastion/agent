@@ -3,14 +3,19 @@ import {
   chooseOptionIndex,
   displayLabel,
   linesComponent,
-  renderTaskList,
+  fit,
+  glyphs,
+  indentedLines,
+  styles,
   renderToolText,
   renderToolTitle,
 } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
   ExtensionContext,
+  Theme,
 } from '@earendil-works/pi-coding-agent';
+import { getKeybindings } from '@earendil-works/pi-tui';
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
@@ -72,6 +77,76 @@ function refresh(context: ExtensionContext, items = readTasks(context)) {
       ? `Tasks ${done}/${active.length}${parked ? ` · ${parked} parked` : ''}`
       : undefined,
   );
+}
+
+const collapsedTasks = 10;
+
+function renderTaskList(
+  theme: Theme,
+  tasks: ReadonlyArray<Task>,
+  width: number,
+  expanded = false,
+): Array<string> {
+  if (width <= 0) {
+    return [];
+  }
+  const s = styles(theme);
+  const g = glyphs();
+  const active = tasks.filter(
+    ({ state }) => state !== 'cancelled' && state !== 'parked',
+  );
+  const parked = tasks.filter(({ state }) => state === 'parked').length;
+  const done = active.filter(({ state }) => state === 'completed').length;
+  const heading = renderToolTitle(
+    theme,
+    'Tasks',
+    tasks.length
+      ? `${done}/${active.length}${parked ? `, ${parked} parked` : ''}`
+      : 'none yet',
+    width,
+  );
+  const limit = expanded ? tasks.length : collapsedTasks;
+  const open = tasks.findIndex(
+    ({ state }) => state === 'pending' || state === 'running',
+  );
+
+  const first = Math.max(
+    0,
+    Math.min((open < 0 ? tasks.length : open) - 1, tasks.length - limit),
+  );
+  const rows = tasks.slice(first, first + limit).flatMap(({ title, state }) => {
+    const box = {
+      pending: g.box.off,
+      running: `[${g.marker}]`,
+      parked: '[=]',
+      completed: g.box.on,
+      cancelled: '[-]',
+    }[state];
+    const tone = {
+      pending: 'text',
+      running: 'accent',
+      parked: 'warning',
+      completed: 'muted',
+      cancelled: 'dim',
+    } as const;
+    return indentedLines(displayLabel(title), width, `${box} `, '    ').map(
+      (line) => s.tone(tone[state], line),
+    );
+  });
+  const hidden = tasks.length - Math.min(limit, tasks.length);
+  const key = getKeybindings().getKeys('app.tools.expand')[0];
+  return [
+    ...heading,
+    ...rows,
+    ...(hidden
+      ? [
+          fit(
+            s.meta(`+${hidden} more${key ? ` (${key} to expand)` : ''}`),
+            width,
+          ),
+        ]
+      : []),
+  ];
 }
 
 export default function tasks(pi: ExtensionAPI) {

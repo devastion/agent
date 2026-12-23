@@ -3,8 +3,8 @@ import type { FSWatcher } from 'node:fs';
 import { access, constants, readFile } from 'node:fs/promises';
 import { delimiter, extname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { hasErrorCode, isRecord } from '@devastion/lib';
-import type { ServerProcess } from '@devastion/lib';
+import { hasErrorCode, isRecord } from '@devastion/lib/diagnostics';
+import type { ServerProcess } from '@devastion/lib/execution';
 import { FileChangeType } from 'vscode-languageserver-protocol/node';
 import { beforeAbort, LanguageClient } from './client.ts';
 
@@ -105,6 +105,8 @@ export function languageOf(path: string): Language | undefined {
 
 interface RunningServer {
   readonly client: Promise<LanguageClient>;
+  readonly stopped: AbortController;
+  process?: ServerProcess;
   readonly changes: Map<string, FileChangeType>;
   readonly idle: NodeJS.Timeout;
   queue: Promise<unknown>;
@@ -144,7 +146,10 @@ export class LanguageServers {
   use<T>(
     language: Language,
     signal: AbortSignal,
-    work: (client: LanguageClient) => Promise<T>,
+    work: (
+      client: LanguageClient,
+      changed: (path: string) => boolean,
+    ) => Promise<T>,
   ): Promise<T> {
     const server = this.#running.get(language) ?? this.#launch(language);
     server.idle.refresh();
@@ -157,7 +162,8 @@ export class LanguageServers {
       }));
       server.changes.clear();
       await client.filesChanged(changes);
-      return work(client);
+      server.stopped.signal.throwIfAborted();
+      return work(client, (path) => server.changes.has(path));
     });
     server.queue = result.catch(() => undefined);
     return beforeAbort(result, signal);
@@ -189,25 +195,42 @@ export class LanguageServers {
           throw new Error('The language server was stopped.');
         }
         const process = this.#start(program, args, this.root);
+        server.process = process;
         void process.ended.then(() => this.#forget(language, server));
         return LanguageClient.start(
           process,
           this.root,
-          AbortSignal.timeout(startLimitMs),
+          AbortSignal.any([
+            server.stopped.signal,
+            AbortSignal.timeout(startLimitMs),
+          ]),
         );
       });
     const server: RunningServer = {
       client,
+      stopped: new AbortController(),
       changes: new Map(),
       idle: setTimeout(() => this.#stop(language), idleLimitMs).unref(),
       queue: Promise.resolve(),
     };
     this.#running.set(language, server);
     client.then(
-      () => this.#failed.delete(language),
       () => {
-        this.#failed.add(language);
-        this.#forget(language, server);
+        if (this.#running.get(language) === server) {
+          this.#failed.delete(language);
+        }
+      },
+      () => {
+        if (server.stopped.signal.aborted) {
+          return;
+        }
+        const current = this.#running.get(language);
+        if (!current || current === server) {
+          this.#failed.add(language);
+        }
+        if (current === server) {
+          this.#stop(language);
+        }
       },
     );
     return server;
@@ -224,10 +247,8 @@ export class LanguageServers {
     const server = this.#running.get(language);
     if (server) {
       this.#forget(language, server);
-      server.client.then(
-        (client) => client.stop(),
-        () => undefined,
-      );
+      server.stopped.abort();
+      server.process?.stop();
     }
   }
 
@@ -259,7 +280,11 @@ export class LanguageServers {
       },
     );
 
-    watcher.on('error', () => watcher.close());
+    watcher.on('error', () => {
+      if (this.#watcher === watcher) {
+        this.close();
+      }
+    });
     watcher.unref();
     this.#watcher = watcher;
   }

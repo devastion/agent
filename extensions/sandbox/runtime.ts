@@ -1,21 +1,17 @@
-import { mkdtempSync, realpathSync, rmdirSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import {
-  isPotentiallyDestructiveCommand,
-  isPrivatePath,
-  isPathWithin,
-  isRecord,
-  errorMessage,
-} from '@devastion/lib';
+import { isRecord, errorMessage } from '@devastion/lib/diagnostics';
+import type { ServerProcess } from '@devastion/lib/execution';
+import { isPrivatePath, isPathWithin } from '@devastion/lib/files';
 import type {
   ApprovalContext,
   SandboxFileOperation,
-  ServerProcess,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import { isPotentiallyDestructiveCommand } from './destructive-commands.ts';
 import { exactRedactor } from './redactor.ts';
 import type {
   AgentToolResult,
@@ -35,11 +31,11 @@ import {
 import type { ReadOptions } from './worker/read-options.ts';
 import type { ApprovalState } from './approvals/session-state.ts';
 
-function removeEmptyTemporaryDirectory(path: string) {
+function removeTemporaryDirectory(path: string) {
   try {
-    rmdirSync(path);
+    rmSync(path, { recursive: true, force: true });
   } catch {
-    // Exit cleanup is best effort. The directory may still contain files.
+    // Some one-shot pi commands exit before normal shutdown.
   }
 }
 
@@ -77,7 +73,7 @@ export async function createSandbox(
   const temporary = realpathSync(
     mkdtempSync(join('/private/tmp', 'agent-sandbox-')),
   );
-  const removeTemporaryOnExit = () => removeEmptyTemporaryDirectory(temporary);
+  const removeTemporaryOnExit = () => removeTemporaryDirectory(temporary);
   process.once('exit', removeTemporaryOnExit);
   try {
     const { credentials, env } = toolCredentials(

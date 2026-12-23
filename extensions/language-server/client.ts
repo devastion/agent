@@ -34,7 +34,7 @@ import type {
   RequestParam,
   ServerCapabilities,
   SymbolInformation,
-  WorkspaceEdit,
+  TextEdit,
   WorkspaceSymbol,
 } from 'vscode-languageserver-protocol/node';
 
@@ -42,8 +42,10 @@ interface OpenDocument {
   version: number;
   text: string;
 
-  pushed: ReadonlyArray<Diagnostic> | undefined;
+  pushed: ReadonlyArray<Diagnostic> | 'unversioned' | undefined;
 }
+
+export class UnversionedDiagnosticsError extends Error {}
 
 const typescriptSettings = { preferences: { useAliasesForRenames: false } };
 
@@ -70,6 +72,7 @@ export class LanguageClient {
   readonly #capabilities: ServerCapabilities;
   readonly #documents: Map<string, OpenDocument>;
   readonly #pushes: Set<() => void>;
+  #nextVersion = 1;
 
   private constructor(
     connection: ProtocolConnection,
@@ -111,8 +114,16 @@ export class LanguageClient {
       ({ uri, version, diagnostics }) => {
         const document = documents.get(fileURLToPath(uri));
 
-        if (document && version === document.version) {
-          document.pushed = diagnostics;
+        if (
+          document &&
+          (version === undefined || version === document.version)
+        ) {
+          if (version === undefined) {
+            // A late push for a closed version must not become the new baseline.
+            document.pushed ??= 'unversioned';
+          } else {
+            document.pushed = diagnostics;
+          }
           for (const notify of pushes) {
             notify();
           }
@@ -129,7 +140,11 @@ export class LanguageClient {
             rootUri: uri,
             workspaceFolders: [{ uri, name: basename(root) }],
             capabilities: {
-              workspace: { configuration: true, workspaceFolders: true },
+              workspace: {
+                configuration: true,
+                workspaceFolders: true,
+                workspaceEdit: { documentChanges: true },
+              },
               textDocument: {
                 diagnostic: {},
                 documentSymbol: { hierarchicalDocumentSymbolSupport: true },
@@ -143,7 +158,10 @@ export class LanguageClient {
         ]),
         signal,
       );
-      await connection.sendNotification(InitializedNotification.type, {});
+      await beforeAbort(
+        connection.sendNotification(InitializedNotification.type, {}),
+        signal,
+      );
       return new LanguageClient(
         connection,
         process,
@@ -153,26 +171,22 @@ export class LanguageClient {
       );
     } catch (error) {
       connection.dispose();
-      process.stop();
       throw error;
     }
-  }
-
-  stop(): void {
-    this.#process.stop();
   }
 
   async show(path: string, languageId: string, text: string): Promise<void> {
     const uri = pathToFileURL(path).href;
     const document = this.#documents.get(path);
     if (!document) {
-      this.#documents.set(path, { version: 1, text, pushed: undefined });
+      const version = this.#nextVersion++;
+      this.#documents.set(path, { version, text, pushed: undefined });
       await this.#connection.sendNotification(
         DidOpenTextDocumentNotification.type,
-        { textDocument: { uri, languageId, version: 1, text } },
+        { textDocument: { uri, languageId, version, text } },
       );
     } else if (document.text !== text) {
-      document.version++;
+      document.version = this.#nextVersion++;
       document.text = text;
       document.pushed = undefined;
       await this.#connection.sendNotification(
@@ -214,11 +228,17 @@ export class LanguageClient {
       );
       return report.kind === 'full' ? report.items : [];
     }
-    const { promise, resolve } =
+    const { promise, resolve, reject } =
       Promise.withResolvers<ReadonlyArray<Diagnostic>>();
     const check = () => {
       const pushed = this.#documents.get(path)?.pushed;
-      if (pushed) {
+      if (pushed === 'unversioned') {
+        reject(
+          new UnversionedDiagnosticsError(
+            'The language server did not provide a document version. Skipping edit diagnostics.',
+          ),
+        );
+      } else if (pushed) {
         resolve(pushed);
       }
     };
@@ -274,15 +294,51 @@ export class LanguageClient {
     position: Position,
     newName: string,
     signal: AbortSignal,
-  ): Promise<WorkspaceEdit | undefined> {
+  ) {
     this.#require('renameProvider', 'rename');
-    return (
-      (await this.#request(
-        RenameRequest.type,
-        { textDocument: { uri: pathToFileURL(path).href }, position, newName },
-        signal,
-      )) ?? undefined
+    const edit = await this.#request(
+      RenameRequest.type,
+      { textDocument: { uri: pathToFileURL(path).href }, position, newName },
+      signal,
     );
+    // Capture the exact text the server saw before another queued request can change it.
+    const changes = new Map<
+      string,
+      { expected: string | undefined; edits: Array<TextEdit> }
+    >();
+    const add = (
+      uri: string,
+      edits: ReadonlyArray<TextEdit>,
+      version: number | null,
+    ) => {
+      const target = fileURLToPath(uri);
+      const document = this.#documents.get(target);
+      if (version !== null && version !== document?.version) {
+        throw new Error(
+          `The rename refers to a different version of ${target}. Try again.`,
+        );
+      }
+      const change = changes.get(target) ?? {
+        expected: document?.text,
+        edits: [],
+      };
+      change.edits.push(...edits);
+      changes.set(target, change);
+    };
+    for (const [uri, edits] of Object.entries(edit?.changes ?? {})) {
+      add(uri, edits, null);
+    }
+    for (const change of edit?.documentChanges ?? []) {
+      if (!('textDocument' in change)) {
+        throw new Error('The rename would also move files.');
+      }
+      const edits = change.edits.filter((item) => 'newText' in item);
+      if (edits.length !== change.edits.length) {
+        throw new Error('The rename includes unsupported snippets.');
+      }
+      add(change.textDocument.uri, edits, change.textDocument.version);
+    }
+    return changes;
   }
 
   async fileSymbols(

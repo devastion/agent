@@ -26,6 +26,7 @@ export type WriterState =
 
 interface WriterWorkspace {
   patch(signal: AbortSignal): Promise<WriterPatch>;
+  restore(patch: WriterPatch, signal: AbortSignal): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -53,6 +54,7 @@ interface Entry extends Writer {
   controller: AbortController;
   work: Promise<void>;
   isDisposed: boolean;
+  needsRestore: boolean;
 }
 
 interface StartOptions {
@@ -70,11 +72,8 @@ const isWorking = ({ state }: Writer) =>
   state.kind === 'queued' || state.kind === 'running';
 
 export function isOpen(writer: Writer): boolean {
-  return (
-    isWorking(writer) ||
-    writer.state.kind === 'ready' ||
-    writer.state.kind === 'merging'
-  );
+  // The integrator occupies the original writer's slot while merging.
+  return isWorking(writer) || writer.state.kind === 'ready';
 }
 
 export class WriterStore {
@@ -107,6 +106,10 @@ export class WriterStore {
     if (this.#isClosed) {
       throw new Error('The session is closing.');
     }
+    const source = merges === undefined ? undefined : this.#entry(merges);
+    if (source && source.state.kind !== 'ready') {
+      throw new Error(`Writer ${source.id} has no patch to merge.`);
+    }
     const entry: Entry = {
       id: ++this.#lastId,
       role,
@@ -117,10 +120,10 @@ export class WriterStore {
       controller: new AbortController(),
       work: Promise.resolve(),
       isDisposed: false,
+      needsRestore: false,
       ...rest,
     };
     this.#entries.set(entry.id, entry);
-    const source = merges === undefined ? undefined : this.#entry(merges);
     if (source?.state.kind === 'ready') {
       source.state = {
         kind: 'merging',
@@ -158,12 +161,14 @@ export class WriterStore {
       throw new Error(`Writer ${id} has no patch to decide on.`);
     }
     entry.state = { kind: decision, paths: entry.state.patch.paths };
-    const source = this.#release(entry, decision === 'applied');
+    const closed = [entry];
+    let source = this.#release(entry, decision === 'applied');
+    while (source?.state.kind === 'merged') {
+      closed.push(source);
+      source = this.#release(source, true);
+    }
     this.#changed();
-    await Promise.all([
-      this.#dispose(entry),
-      source?.state.kind === 'merged' ? this.#dispose(source) : undefined,
-    ]);
+    await Promise.all(closed.map((writer) => this.#dispose(writer)));
   }
 
   async stop(id: number): Promise<void> {
@@ -202,6 +207,10 @@ export class WriterStore {
       await this.#turn(entry, signal);
       entry.state = { kind: 'running' };
       this.#changed();
+      if (previous && entry.needsRestore) {
+        await entry.workspace.restore(previous.patch, signal);
+        entry.needsRestore = false;
+      }
       entry.report = await entry.run(prompt, signal, (tool) => {
         if (entry.state.kind === 'running') {
           entry.state = { kind: 'running', tool };
@@ -209,11 +218,13 @@ export class WriterStore {
         }
       });
       const patch = await entry.workspace.patch(signal);
+      signal.throwIfAborted();
       entry.state = patch.paths.length
         ? { kind: 'ready', patch }
         : { kind: 'unchanged' };
     } catch (error) {
       if (previous) {
+        entry.needsRestore = true;
         entry.state = previous;
         entry.report = signal.aborted
           ? 'The revision was stopped. This is the earlier patch.'

@@ -109,12 +109,18 @@ export class JobStore {
       stop: cancel,
       ended: ended.promise,
       matched: matched.promise,
-      output: () =>
-        sanitizeTerminalText(
-          text.length > outputLimit
-            ? text.slice(text.indexOf('\n', text.length - outputLimit) + 1)
-            : text,
-        ),
+      output: () => {
+        if (text.length <= outputLimit) {
+          return sanitizeTerminalText(text);
+        }
+        const tail = text.slice(-outputLimit);
+        const newline = tail.indexOf('\n');
+        return sanitizeTerminalText(
+          newline < 0 || newline === tail.length - 1
+            ? tail
+            : tail.slice(newline + 1),
+        );
+      },
     };
     const append = (chunk: string) => {
       text += chunk;

@@ -1,5 +1,5 @@
-import { isRecord } from '@devastion/lib';
-import type { runCommand } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import type { runCommand } from '@devastion/lib/execution';
 import { stages } from './stages.ts';
 
 const files = [

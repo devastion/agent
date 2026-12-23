@@ -62,8 +62,19 @@ export function sandboxReport(
       ? `Sandbox: unavailable\nPlatform: ${process.platform}\nTools run with your full user permissions. No base policy is configured.`
       : 'No sandbox policy is configured.';
   }
-  const { basePolicy, policy, active, switchingAllowed, overrides } =
-    configuration;
+  const {
+    basePolicy,
+    policy: launched,
+    active,
+    switchingAllowed,
+    overrides,
+  } = configuration;
+  const policy = mergePolicy(basePolicy, overrides);
+  const pending = entries.some(
+    ([, field]) =>
+      policy[field].length !== launched[field].length ||
+      policy[field].some((value) => !launched[field].includes(value)),
+  );
   if (kind === 'status') {
     return [
       `Sandbox: ${active ? 'active' : `off, tools run with your full permissions (${process.platform})`}`,
@@ -72,10 +83,7 @@ export function sandboxReport(
       `Restart required: ${
         active !==
           resolveMode(basePolicy, switchingAllowed ? overrides.mode : null) ||
-        entries.some(
-          ([, field]) =>
-            JSON.stringify(policy[field]) !== JSON.stringify(basePolicy[field]),
-        )
+        pending
           ? 'yes'
           : 'no'
       }`,
@@ -88,14 +96,10 @@ export function sandboxReport(
     ].join('\n');
   }
   if (kind === 'list') {
-    const pending = entries.some(
-      ([, field]) =>
-        JSON.stringify(policy[field]) !== JSON.stringify(basePolicy[field]),
-    );
     return [
       `Active isolation: ${active ? 'on' : 'off'}; ${
         active
-          ? `user rules ${pending ? 'await restart' : 'match the base policy'}.`
+          ? `user rules ${pending ? 'await restart' : 'match the active policy'}.`
           : 'configured policy entries are inactive until isolation is enabled.'
       }`,
       ...entries.flatMap(([label, field]) => [
@@ -119,16 +123,6 @@ export function sandboxReport(
     differences.push(`Mode: ${overrides.mode} [user]`);
   }
   return differences.length ? differences.join('\n') : 'No user overrides.';
-}
-
-function refreshConfiguration(
-  configuration: SandboxConfiguration,
-  overrides: SandboxConfiguration['overrides'],
-) {
-  configuration.overrides = overrides;
-  configuration.policy = configuration.basePolicy
-    ? mergePolicy(configuration.basePolicy, overrides)
-    : undefined;
 }
 
 function canEdit(
@@ -209,7 +203,7 @@ async function changeMode(
   }
   const next = { ...configuration.overrides, mode: desired };
   await saveOverrides(configuration.agentDir, next, configuration.overrides);
-  refreshConfiguration(configuration, next);
+  configuration.overrides = next;
   ctx.ui.notify(`Sandbox will be ${mode} after a full restart.`, 'warning');
 }
 
@@ -270,7 +264,7 @@ async function addEntry(
     proposed,
     configuration.overrides,
   );
-  refreshConfiguration(configuration, proposed);
+  configuration.overrides = proposed;
   ctx.ui.notify('Sandbox rule saved. Restart Agent to apply it.', 'info');
 }
 
@@ -312,7 +306,7 @@ async function removeEntry(
     [field]: configuration.overrides[field].filter((entry) => entry !== value),
   };
   await saveOverrides(configuration.agentDir, next, configuration.overrides);
-  refreshConfiguration(configuration, next);
+  configuration.overrides = next;
   ctx.ui.notify(
     'Sandbox rule removed. Restart Agent to apply the change.',
     'info',
@@ -418,7 +412,7 @@ export function sandboxCommands(
           next,
           configuration.overrides,
         );
-        refreshConfiguration(configuration, next);
+        configuration.overrides = next;
         ctx.ui.notify(
           'Sandbox overrides cleared. Restart Agent to apply the configured policy.',
           'warning',

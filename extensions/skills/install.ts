@@ -42,7 +42,11 @@ function skillPreview(staged: StagedSkill, previous: ProjectSkill | undefined) {
 
 export type Installer = ReturnType<typeof createInstaller>;
 
-export function createInstaller({ ctx, browser, back }: SkillPages) {
+export function createInstaller(
+  { ctx, browser, back }: SkillPages,
+  pending: Set<Promise<void>>,
+  shutdown: AbortSignal,
+) {
   let saving: Promise<unknown> | undefined;
 
   function commit(
@@ -50,6 +54,9 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
     skipped: Array<string>,
     failed: Array<string>,
   ) {
+    if (shutdown.aborted) {
+      return;
+    }
     const working: BrowserPage = {
       title: 'Saving project skills',
       summary: 'Applying the reviewed changes…',
@@ -77,56 +84,67 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
       assertWritable(ctx);
       return changeProjectSkills(ctx.cwd, changes);
     }
-    const operation = apply();
-    saving = operation;
-    void operation
-      .then((result) => {
-        for (const name of result.changed) {
-          record(name, 'success');
-        }
-        for (const { name } of result.failed) {
-          record(name, 'error');
-        }
-        if (!browser.current(working)) {
-          return;
-        }
-        const canReload = result.changed.length > 0 && ctx.isIdle();
-        browser.reset({
-          title: 'Project skills',
-          summary:
-            result.changed.length && !canReload
-              ? 'Run /reload when Pi is idle.'
-              : undefined,
-          text: [
-            ...result.changed.map(
-              (name) => `${operations.get(name)?.done} ${name}`,
-            ),
-            ...skipped.map((reason) => `Skipped ${reason}`),
-            ...[
-              ...failed,
-              ...result.failed.map(({ name, reason }) => `${name}: ${reason}`),
-            ].map((reason) => `Failed ${reason}`),
-          ].join('\n'),
-          actions: [
-            { label: canReload ? 'Later' : 'Done', run: () => browser.close() },
-            ...(canReload
-              ? [{ label: 'Reload now', run: () => browser.close(true) }]
-              : []),
-          ],
-        });
-      })
-      .catch((error: unknown) => {
-        for (const name of operations.keys()) {
-          record(name, 'error');
-        }
-        if (browser.current(working)) {
-          browser.replace({
-            title: 'Could not save project skills',
-            text: errorLabel(error),
-            actions: [back],
+    const operation = apply()
+      .then(
+        (result) => {
+          for (const name of result.changed) {
+            record(name, 'success');
+          }
+          for (const { name } of result.failed) {
+            record(name, 'error');
+          }
+          if (shutdown.aborted || !browser.current(working)) {
+            return;
+          }
+          const canReload = result.changed.length > 0 && ctx.isIdle();
+          browser.reset({
+            title: 'Project skills',
+            summary:
+              result.changed.length && !canReload
+                ? 'Run /reload when Pi is idle.'
+                : undefined,
+            text: [
+              ...result.changed.map(
+                (name) => `${operations.get(name)?.done} ${name}`,
+              ),
+              ...skipped.map((reason) => `Skipped ${reason}`),
+              ...[
+                ...failed,
+                ...result.failed.map(
+                  ({ name, reason }) => `${name}: ${reason}`,
+                ),
+              ].map((reason) => `Failed ${reason}`),
+            ].join('\n'),
+            actions: [
+              {
+                label: canReload ? 'Later' : 'Done',
+                run: () => browser.close(),
+              },
+              ...(canReload
+                ? [{ label: 'Reload now', run: () => browser.close(true) }]
+                : []),
+            ],
           });
-        }
+        },
+        (error: unknown) => {
+          for (const name of operations.keys()) {
+            record(name, 'error');
+          }
+          if (!shutdown.aborted && browser.current(working)) {
+            browser.replace({
+              title: 'Could not save project skills',
+              text: errorLabel(error),
+              actions: [back],
+            });
+          }
+        },
+      )
+      .catch(() => {
+        // The results were recorded before rendering. The page may have closed.
       });
+    saving = operation;
+    pending.add(operation);
+    void operation.then(() => pending.delete(operation));
   }
 
   async function review(

@@ -2,9 +2,9 @@ import type {
   BashOperations,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
-import { isPrivatePath } from '@devastion/lib';
-import { redactionMarkerPattern } from '@devastion/lib';
-import { runCommand } from '@devastion/lib';
+import { runCommand } from '@devastion/lib/execution';
+import { isPrivatePath } from '@devastion/lib/files';
+import { redactionMarkerPattern } from '@devastion/lib/permissions';
 type GitChange = {
   path: string;
   kind: 'Staged' | 'Unstaged' | 'Untracked';

@@ -1,7 +1,8 @@
 import { lstatSync, readFileSync } from 'node:fs';
 import { open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isRecord, replaceFileAtomically } from '@devastion/lib';
+import { hasErrorCode, isRecord } from '@devastion/lib/diagnostics';
+import { replaceFileAtomically } from '@devastion/lib/files';
 import type { SandboxPolicy } from './policy.ts';
 import { parsePolicy } from './policy.ts';
 
@@ -83,7 +84,7 @@ function fingerprint(agentDir: string): string {
     }
     return `${metadata.dev}:${metadata.ino}:${metadata.size}:${metadata.mtimeNs}:${metadata.mode}`;
   } catch (error) {
-    if (isRecord(error) && error['code'] === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return 'missing';
     }
     if (error instanceof Error && error.message.includes('sandbox overrides')) {
@@ -99,7 +100,7 @@ export function loadOverrides(agentDir: string): SandboxOverrides {
     fingerprint(agentDir);
     return parseOverrides(JSON.parse(readFileSync(path, 'utf8')));
   } catch (error) {
-    if (isRecord(error) && error['code'] === 'ENOENT') {
+    if (hasErrorCode(error, 'ENOENT')) {
       return emptyOverrides();
     }
     if (error instanceof SyntaxError) {
@@ -132,7 +133,7 @@ export async function saveOverrides(
     try {
       lock = await open(lockPath, 'wx', 0o600);
     } catch (error) {
-      if (isRecord(error) && error['code'] === 'EEXIST') {
+      if (hasErrorCode(error, 'EEXIST')) {
         throw new Error(
           'Sandbox overrides are being changed by another process. Retry after it finishes.',
           { cause: error },

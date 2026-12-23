@@ -1,15 +1,14 @@
 import { relative } from 'node:path';
+import { errorMessage, isRecord } from '@devastion/lib/diagnostics';
 import {
-  errorMessage,
-  isPotentiallyDestructiveCommand,
   isPathWithin,
-  isRecord,
   pathFromToolInput,
   isPrivatePath,
   resolveToolPath,
-  sessionSecretMask,
-} from '@devastion/lib';
-import type { ApprovalContext } from '@devastion/lib';
+} from '@devastion/lib/files';
+import { sessionSecretMask } from '@devastion/lib/permissions';
+import type { ApprovalContext } from '@devastion/lib/permissions';
+import { isPotentiallyDestructiveCommand } from './destructive-commands.ts';
 import type {
   ExtensionAPI,
   ExtensionContext,

@@ -1,5 +1,5 @@
-import { isRecord } from '@devastion/lib';
-import type { SandboxFileOperation } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import type { SandboxFileOperation } from '@devastion/lib/permissions';
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
 import { runSeatbelt } from '../seatbelt-process.ts';
 import type { ReadOptions } from './read-options.ts';

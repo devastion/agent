@@ -1,12 +1,13 @@
 import { access, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { hasErrorCode } from '@devastion/lib/diagnostics';
+import { runCommand } from '@devastion/lib/execution';
 import {
   credentialPathPatternSource,
   isPathWithin,
   isPrivatePath,
-  runCommand,
-} from '@devastion/lib';
+} from '@devastion/lib/files';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 
 export interface AlternativeBase {
@@ -166,11 +167,7 @@ export async function createAlternativeWorkspace(
       await access(alternates);
       throw new Error('Alternative workspace still shares Git objects.');
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'ENOENT'
-      )) {
+      if (!hasErrorCode(error, 'ENOENT')) {
         throw error;
       }
     }

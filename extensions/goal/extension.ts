@@ -1,17 +1,16 @@
+import { errorMessage, warn } from '@devastion/lib/diagnostics';
+import { isSshRouted } from '@devastion/lib/events';
 import {
-  errorMessage,
   installWorkspaceTrust,
-  isSshRouted,
   isTrustedWorkspace,
-  sessionCost,
   sessionSecretMask,
-  warn,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import { sessionCost } from '@devastion/lib/sessions';
 import type {
   ChildSessionRequest,
   ChildSessionResult,
   ChildSessionRole,
-} from '@devastion/lib';
+} from '@devastion/lib/sessions';
 import {
   cancelOnInterrupt,
   sanitizeTerminalText,
@@ -110,6 +109,7 @@ export default function goalExtension(
   pi: ExtensionAPI,
   children: GoalChildren,
   { rounds = 5, minutes = 60, costLimit = null }: GoalLimits = {},
+  sessionLimitReached: (context: ExtensionContext) => boolean = () => false,
 ): void {
   installWorkspaceTrust(pi);
   const includeContextFiles =
@@ -142,11 +142,24 @@ export default function goalExtension(
     if (current.spentMs + running >= minutes * 60_000) {
       return `The goal reached its limit of ${minutes} minutes.`;
     }
+    if (sessionLimitReached(context)) {
+      return 'The session reached its cost limit.';
+    }
     const cost =
       sessionCost(context.sessionManager.getEntries()) - current.initialCost;
     return costLimit !== null && cost >= costLimit
       ? `The goal has cost $${cost.toFixed(2)} and reached its $${costLimit} limit.`
       : undefined;
+  }
+
+  function stopAtLimit(current: Goal, context: ExtensionContext) {
+    const reason = reachedLimit(current, context);
+    if (!reason) {
+      return false;
+    }
+    end(context);
+    warn(context, `Goal stopped. ${reason}`);
+    return true;
   }
 
   async function runChild(
@@ -188,8 +201,11 @@ export default function goalExtension(
   async function check(
     current: Goal,
     context: ExtensionContext,
-  ): Promise<ReadonlyArray<Verdict>> {
+  ): Promise<ReadonlyArray<Verdict> | undefined> {
     const role = await children.verifier(context);
+    if (goal !== current || stopAtLimit(current, context)) {
+      return undefined;
+    }
     if (!role) {
       throw new Error('The verifier role is unavailable.');
     }
@@ -235,16 +251,21 @@ export default function goalExtension(
       !current ||
       active ||
       event.outcome !== 'completed' ||
-      event.continue ||
       !isTrustedWorkspace(context)
     ) {
       return undefined;
     }
-    let verdicts: ReadonlyArray<Verdict>;
+    if (stopAtLimit(current, context)) {
+      return { continue: false };
+    }
+    if (event.continue) {
+      return undefined;
+    }
+    let verdicts: ReadonlyArray<Verdict> | undefined;
     try {
       verdicts = await check(current, context);
     } catch (error) {
-      if (goal === current) {
+      if (goal === current && !stopAtLimit(current, context)) {
         warn(
           context,
           `The goal was not checked. ${mask(sanitizeTerminalText(errorMessage(error)))} Send a message to continue, or stop the goal with /goal.`,
@@ -253,7 +274,7 @@ export default function goalExtension(
       return undefined;
     }
 
-    if (goal !== current) {
+    if (goal !== current || !verdicts) {
       return undefined;
     }
     const passed = verdicts.filter(({ result }) => result === 'pass').length;
@@ -315,11 +336,8 @@ export default function goalExtension(
     if (!goal || isLast || event.outcome === 'aborted') {
       return;
     }
-    const reason = reachedLimit(goal, context);
-    if (reason) {
-      end(context);
+    if (stopAtLimit(goal, context)) {
       context.abort();
-      warn(context, `Goal stopped. ${reason}`);
     }
   });
   pi.on('agent_before_settle', settle);

@@ -1,5 +1,6 @@
-import { isSshRouted, sessionSecretMask } from '@devastion/lib';
-import type { Sandbox } from '@devastion/lib';
+import { isSshRouted } from '@devastion/lib/events';
+import { sessionSecretMask } from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import {
   displayLabel,
   linesComponent,

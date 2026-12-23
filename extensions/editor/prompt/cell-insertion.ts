@@ -1,4 +1,4 @@
-import { redactionMarkerPattern } from '@devastion/lib';
+import { redactionMarkerPattern } from '@devastion/lib/permissions';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { Register } from '../vim/keys.ts';
 import { putLimit } from '../vim/operations.ts';

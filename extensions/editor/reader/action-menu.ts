@@ -6,11 +6,16 @@ import {
   truncateToWidth,
 } from '@earendil-works/pi-tui';
 import type { Component } from '@earendil-works/pi-tui';
-import { ruleLine, ruleLabelWidth } from '../frame.ts';
-import { modalKey, printableKeyText, dropLastGrapheme } from '../key-input.ts';
-import { joinFitting } from '../text-layout.ts';
-import { styles } from '../text-styles.ts';
-import { glyphs } from '../glyphs.ts';
+import {
+  dropLastGrapheme,
+  glyphs,
+  joinFitting,
+  modalKey,
+  printableKeyText,
+  ruleLabelWidth,
+  ruleLine,
+  styles,
+} from '@devastion/lib/ui';
 
 export type MenuAction = { key: string; label: string; run: () => void };
 export interface MenuItem {

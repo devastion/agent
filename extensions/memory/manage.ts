@@ -106,96 +106,115 @@ export function memoryManager(
       if (signal.aborted) {
         return;
       }
-      if (action === 'Include in this branch') {
-        pi.appendEntry(selectionKey, {
-          key: memoryKey(item),
-          state: 'included',
-        });
-        ui.notify('Selected for recall within the configured budget.', 'info');
-      } else if (action === 'Dismiss') {
-        pi.appendEntry(selectionKey, {
-          key: memoryKey(item),
-          state: 'dismissed',
-        });
-        ui.notify(
-          'Memory dismissed for this branch. A copy already in the conversation stays until compaction.',
-          'info',
-        );
-      } else if (action === 'Export') {
-        const name = await ui.input(
-          'New JSON filename in this workspace',
-          'memory.json',
-          { signal },
-        );
-        if (!name || signal.aborted) {
-          return;
-        }
-        if (!/^[a-z0-9_-]+\.json$/iu.test(name)) {
-          throw new Error('Use a filename such as memory.json.');
-        }
-        const destination = join(ctx.cwd, name);
-        if (
-          !(await ui.confirm('Export memory?', `${text}\n\n${destination}`, {
-            signal,
-          })) ||
-          signal.aborted
-        ) {
-          return;
-        }
-        const content =
-          JSON.stringify({ scope: item.scope, text }, null, 2) + '\n';
-        if (sandbox) {
-          await sandbox.file(
-            'write',
-            { path: destination, content, exclusive: true },
-            ctx.cwd,
-            ctx,
-            signal,
-          );
-        } else {
-          await writeFile(destination, content, {
-            flag: 'wx',
-            mode: 0o600,
-            signal,
+      const operation =
+        action === 'Export'
+          ? 'memory_export'
+          : action === 'Edit'
+            ? 'memory_edit'
+            : action === 'Forget'
+              ? 'memory_forget'
+              : undefined;
+      let outcome: 'success' | 'cancelled' | 'error' = 'cancelled';
+      try {
+        if (action === 'Include in this branch') {
+          pi.appendEntry(selectionKey, {
+            key: memoryKey(item),
+            state: 'included',
           });
+          ui.notify(
+            'Selected for recall within the configured budget.',
+            'info',
+          );
+        } else if (action === 'Dismiss') {
+          pi.appendEntry(selectionKey, {
+            key: memoryKey(item),
+            state: 'dismissed',
+          });
+          ui.notify(
+            'Memory dismissed for this branch. A copy already in the conversation stays until compaction.',
+            'info',
+          );
+        } else if (action === 'Export') {
+          const name = await ui.input(
+            'New JSON filename in this workspace',
+            'memory.json',
+            { signal },
+          );
+          if (!name || signal.aborted) {
+            return;
+          }
+          if (!/^[a-z0-9_-]+\.json$/iu.test(name)) {
+            throw new Error('Use a filename such as memory.json.');
+          }
+          const destination = join(ctx.cwd, name);
+          if (
+            !(await ui.confirm('Export memory?', `${text}\n\n${destination}`, {
+              signal,
+            })) ||
+            signal.aborted
+          ) {
+            return;
+          }
+          const content =
+            JSON.stringify({ scope: item.scope, text }, null, 2) + '\n';
+          if (sandbox) {
+            await sandbox.file(
+              'write',
+              { path: destination, content, exclusive: true },
+              ctx.cwd,
+              ctx,
+              signal,
+            );
+          } else {
+            await writeFile(destination, content, {
+              flag: 'wx',
+              mode: 0o600,
+              signal,
+            });
+          }
+          outcome = 'success';
+          ui.notify('Memory exported.', 'info');
+        } else if (action === 'Edit' || action === 'Forget') {
+          const edited =
+            action === 'Edit' ? await ui.editor('Edit memory', text) : null;
+          if (edited === undefined || signal.aborted) {
+            return;
+          }
+          const next = edited === null ? null : mask(edited);
+          if (next !== null && !next.trim()) {
+            throw new Error('Memory cannot be empty.');
+          }
+          if (
+            !(await confirmAction(ctx, {
+              title: `${action} ${item.scope} memory?`,
+              body: next ?? text,
+              action: next === null ? 'Forget memory' : 'Save memory',
+              signal,
+            })) ||
+            signal.aborted
+          ) {
+            return;
+          }
+          if (item.scope === 'session') {
+            pi.appendEntry(sessionKey, { id: item.id, text: next });
+          } else {
+            changeMemory(path, item, next);
+          }
+          outcome = 'success';
+          ui.notify(
+            next === null ? 'Memory forgotten.' : 'Memory saved.',
+            'info',
+          );
         }
-        recordAction(ctx, 'memory_export', 'success');
-        ui.notify('Memory exported.', 'info');
-      } else if (action === 'Edit' || action === 'Forget') {
-        const edited =
-          action === 'Edit' ? await ui.editor('Edit memory', text) : null;
-        if (edited === undefined || signal.aborted) {
-          return;
+      } catch (error) {
+        if (!signal.aborted && outcome !== 'success') {
+          outcome = 'error';
         }
-        const next = edited === null ? null : mask(edited);
-        if (next !== null && !next.trim()) {
-          throw new Error('Memory cannot be empty.');
+        throw error;
+      } finally {
+        if (operation) {
+          recordAction(ctx, operation, outcome);
         }
-        if (
-          !(await confirmAction(ctx, {
-            title: `${action} ${item.scope} memory?`,
-            body: next ?? text,
-            action: next === null ? 'Forget memory' : 'Save memory',
-            signal,
-          })) ||
-          signal.aborted
-        ) {
-          return;
-        }
-        if (item.scope === 'session') {
-          pi.appendEntry(sessionKey, { id: item.id, text: next });
-        } else {
-          changeMemory(path, item, next);
-        }
-        recordAction(
-          ctx,
-          next === null ? 'memory_forget' : 'memory_edit',
-          'success',
-        );
-        ui.notify(
-          next === null ? 'Memory forgotten.' : 'Memory saved.',
-          'info',
-        );
       }
     });
   };

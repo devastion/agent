@@ -1,10 +1,10 @@
+import { warn } from '@devastion/lib/diagnostics';
 import {
   entryUsage,
   onRestartAfterError,
   sessionCost,
   sessionRetries,
-  warn,
-} from '@devastion/lib';
+} from '@devastion/lib/sessions';
 import { displayLabel, openPageBrowser } from '@devastion/lib/ui';
 import type {
   ExtensionAPI,
@@ -131,6 +131,21 @@ function limitCost(pi: ExtensionAPI, limit: number) {
       warned = true;
       warn(ctx, spent);
     }
+  });
+  // Verification and goal handlers can request another turn after turn_end.
+  pi.on('agent_before_settle', (event, ctx) => {
+    if (!event.continue && !ctx.hasPendingMessages()) {
+      return undefined;
+    }
+    const cost = sessionCost(ctx.sessionManager.getEntries());
+    if (cost < limit) {
+      return undefined;
+    }
+    if (ctx.hasPendingMessages()) {
+      ctx.abort();
+    }
+    warn(ctx, `The run stopped at the session cost limit of $${limit}.`);
+    return { continue: false };
   });
 }
 

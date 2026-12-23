@@ -10,18 +10,17 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
+import { errorMessage } from '@devastion/lib/diagnostics';
+import { isSshRouted } from '@devastion/lib/events';
 import {
-  resolveChildModel,
   installWorkspaceTrust,
-  isSshRouted,
   isTrustedWorkspace,
   redact,
   sessionSecretMask,
-  errorMessage,
-} from '@devastion/lib';
-import type { Sandbox } from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import type { SandboxRuntime } from '../sandbox/runtime.ts';
-import { runChild } from './run-child.ts';
+import { childModel, runChild } from './run-child.ts';
 import {
   alternativeDiff,
   createAlternativeWorkspace,
@@ -55,6 +54,7 @@ type SubagentOptions = {
     signal: AbortSignal,
   ) => Promise<SandboxRuntime>;
   saveFiles?: WriterOptions['saveFiles'];
+  markEdited?: WriterOptions['markEdited'];
   rolesDir?: string | null;
   taskLimit?: number;
   parallelLimit?: number;
@@ -107,6 +107,7 @@ export default function subagents(
     childExtensions = () => [],
     previewSandbox,
     saveFiles,
+    markEdited,
     taskLimit = 8,
     parallelLimit = 4,
     routing,
@@ -413,6 +414,7 @@ export default function subagents(
     childExtensions,
     previewSandbox,
     saveFiles,
+    markEdited,
     findRole: async (context, name) =>
       (await availableRoles(context)).roles.get(name),
     withContextFiles: !noContextFiles,
@@ -595,7 +597,7 @@ export default function subagents(
         return {
           role,
           prompt: childPrompt,
-          model: resolveChildModel(role, context),
+          model: childModel(role, context),
         };
       });
 

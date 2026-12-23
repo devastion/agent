@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute } from 'node:path';
-import { isRecord } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
 
 type Decision = 'ask' | 'deny' | 'allow';
 

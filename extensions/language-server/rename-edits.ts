@@ -8,22 +8,54 @@ export interface Replacement {
 export function applyEdits(
   text: string,
   edits: ReadonlyArray<TextEdit>,
+  symbol: string,
 ): string {
   const starts = [0];
-  for (const { index } of text.matchAll(/\n/gu)) {
-    starts.push(index + 1);
+  const ends: Array<number> = [];
+  for (const match of text.matchAll(/\r\n|[\r\n]/gu)) {
+    ends.push(match.index);
+    starts.push(match.index + match[0].length);
   }
-  const offset = ({ line, character }: TextEdit['range']['start']) =>
-    Math.min((starts[line] ?? text.length) + character, text.length);
+  ends.push(text.length);
+  const offset = ({ line, character }: TextEdit['range']['start']) => {
+    const start = starts[line];
+    const end = ends[line];
+    if (
+      start === undefined ||
+      end === undefined ||
+      !Number.isInteger(line) ||
+      !Number.isInteger(character) ||
+      character < 0 ||
+      start + character > end
+    ) {
+      throw new Error(
+        'The language server returned an invalid rename position.',
+      );
+    }
+    return start + character;
+  };
+  const replacements = edits
+    .map(({ range, newText }) => ({
+      start: offset(range.start),
+      end: offset(range.end),
+      newText,
+    }))
+    .sort((a, b) => b.start - a.start);
   let result = text;
-
-  for (const { range, newText } of edits.toSorted(
-    (a, b) => offset(b.range.start) - offset(a.range.start),
-  )) {
-    result =
-      result.slice(0, offset(range.start)) +
-      newText +
-      result.slice(offset(range.end));
+  let boundary = text.length;
+  for (const { start, end, newText } of replacements) {
+    if (end <= start || end > boundary) {
+      throw new Error(
+        'The language server returned invalid or overlapping rename ranges.',
+      );
+    }
+    if (text.slice(start, end) !== symbol) {
+      throw new Error(
+        'The rename ranges no longer match the symbol. Try again.',
+      );
+    }
+    result = result.slice(0, start) + newText + result.slice(end);
+    boundary = start;
   }
   return result;
 }

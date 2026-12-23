@@ -123,7 +123,10 @@ export default function followup(pi: ExtensionAPI) {
     }
   };
   pi.on('agent_start', (_event, context) => clear(context));
-  pi.on('session_tree', (_event, context) => clear(context));
+  pi.on('session_tree', (_event, context) => {
+    clear(context);
+    offer(context);
+  });
   pi.on('session_shutdown', (_event, context) => clear(context));
   function offer(context: ExtensionContext) {
     if (context.mode !== 'tui' || !context.hasUI) {

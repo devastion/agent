@@ -2,6 +2,7 @@ import {
   installWorkspaceTrust,
   isTrustedWorkspace,
 } from '@devastion/lib/permissions';
+import { sessionCost } from '@devastion/lib/sessions';
 import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionContext,
@@ -38,7 +39,7 @@ import { discoverRoles } from './subagents/roles.ts';
 import tasks from './tasks.ts';
 import telemetry from './telemetry/extension.ts';
 import usage from './usage.ts';
-import verify, { trackEdits } from './verify/extension.ts';
+import verify, { markEdited, trackEdits } from './verify/extension.ts';
 
 import { extensionConfig, readExtensionConfig } from './config.ts';
 import type { ExtensionConfig } from './config.ts';
@@ -71,6 +72,11 @@ export function bundledExtensions(
     config.checkpoints?.automatic !== false;
 
   const guarded = !sandbox && config.guard?.enable !== false;
+  const verifyEnabled = config.verify?.enable !== false;
+  const limit =
+    config.usage?.enable === false ? null : (config.usage?.costLimit ?? null);
+  const sessionLimitReached = (context: ExtensionContext) =>
+    limit !== null && sessionCost(context.sessionManager.getEntries()) >= limit;
   const approve = approvalQueue(
     { network: 'allow', destructiveCommands: 'ask' },
     (text) => text,
@@ -90,7 +96,7 @@ export function bundledExtensions(
     if (guarded && !previewOnly) {
       factories.push((pi) => guard(pi, approve, context));
     }
-    if (!previewOnly && canWrite && config.verify?.beforeFinish?.length) {
+    if (!previewOnly && canWrite && verifyEnabled) {
       factories.push((pi) => trackEdits(pi, context));
     }
     if (saves) {
@@ -166,6 +172,7 @@ export function bundledExtensions(
       subagents(pi, sandbox, {
         ...config.subagents,
         childExtensions,
+        ...(verifyEnabled ? { markEdited } : null),
         ...(previewSandbox ? { previewSandbox } : null),
         ...(config.checkpoints?.enable === false
           ? null
@@ -182,8 +189,10 @@ export function bundledExtensions(
   if (config.tasks?.enable !== false) {
     extensions.push(tasks);
   }
-  if (config.verify?.enable !== false) {
-    extensions.push((pi) => verify(pi, sandbox, config.verify));
+  if (verifyEnabled) {
+    extensions.push((pi) =>
+      verify(pi, sandbox, config.verify, sessionLimitReached),
+    );
   }
 
   if (config.goal?.enable !== false) {
@@ -200,6 +209,7 @@ export function bundledExtensions(
             (await listRoles(context)).roles.get('verifier'),
         },
         config.goal,
+        sessionLimitReached,
       ),
     );
   }
@@ -231,8 +241,9 @@ export function bundledExtensions(
   if (config.followup?.enable !== false) {
     extensions.push(followup);
   }
-  extensions.push(activity, runs);
-  if (config.telemetry?.enable !== false) {
+  const timelineEnabled = config.telemetry?.enable !== false;
+  extensions.push((pi) => activity(pi, timelineEnabled), runs);
+  if (timelineEnabled) {
     extensions.push(telemetry);
   }
   return extensions;

@@ -1,7 +1,9 @@
 import { lstat, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hasErrorCode, isPrivatePath, runCommand } from '@devastion/lib';
+import { hasErrorCode } from '@devastion/lib/diagnostics';
+import { runCommand } from '@devastion/lib/execution';
+import { isPrivatePath } from '@devastion/lib/files';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 import {
   createAlternativeWorkspace,
@@ -26,6 +28,7 @@ export interface WriterClone extends AlternativeWorkspace {
 
 export interface WriterPatch {
   readonly paths: ReadonlyArray<string>;
+  readonly tree: string;
 
   readonly bytes: Buffer;
 
@@ -158,6 +161,7 @@ export async function writerPatch(
     shell,
   );
   const diff = `diff --cached --no-ext-diff --no-textconv --no-renames --no-color --ignore-submodules=all`;
+  const tree = await git('write-tree', root, signal, shell);
   const changed = await listNames(
     `${diff} --name-only -z ${base}`,
     root,
@@ -166,7 +170,7 @@ export async function writerPatch(
   );
   const paths = changed.filter((path) => !isPrivatePath(path));
   if (!paths.length) {
-    return { paths, bytes: Buffer.alloc(0), text: '' };
+    return { paths, tree, bytes: Buffer.alloc(0), text: '' };
   }
   const exclusions = changed
     .filter(isPrivatePath)
@@ -187,9 +191,22 @@ export async function writerPatch(
     });
   return {
     paths,
+    tree,
     bytes: await read('--binary --full-index'),
     text: (await read('')).toString(),
   };
+}
+
+export async function restoreWriterClone(
+  { root }: WriterClone,
+  { tree }: WriterPatch,
+  signal: AbortSignal,
+  shell: BashOperations,
+) {
+  // Only the disposable writer clone is reset. A failed revision may also
+  // have left new files that never reached the index.
+  await git(`read-tree --reset -u ${quote(tree)}`, root, signal, shell);
+  await git('clean -fdx --quiet', root, signal, shell);
 }
 
 export async function applyPatch(

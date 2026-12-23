@@ -241,8 +241,6 @@ export default function headerExtension(pi: ExtensionAPI): void {
           entry.type === 'message' &&
           (entry.message.role === 'user' || entry.message.role === 'assistant'),
       );
-    const tools = pi.getActiveTools().length;
-
     ctx.ui.setHeader((tui, theme) => {
       const requestRender = () => tui.requestRender();
       redraw = requestRender;
@@ -252,7 +250,7 @@ export default function headerExtension(pi: ExtensionAPI): void {
           workspace,
           model: ctx.model,
           thinking: ctx.model?.reasoning ? (ctx.thinkingLevel ?? '') : '',
-          tools,
+          tools: pi.getActiveTools().length,
           skills: pi.getCommands().filter(({ source }) => source === 'skill')
             .length,
           session: pi.getSessionName() ?? '',

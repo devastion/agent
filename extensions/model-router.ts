@@ -12,6 +12,36 @@ export interface RouterState {
 
 type RouterModels = Readonly<Record<RouterState['phase'], string>>;
 
+const builds = new WeakMap<ExtensionContext['sessionManager'], string>();
+
+function findModel(
+  context: Pick<ExtensionContext, 'modelRegistry'>,
+  name: string,
+) {
+  const separator = name.indexOf('/');
+  return context.modelRegistry.find(
+    name.slice(0, separator),
+    name.slice(separator + 1),
+  );
+}
+
+// Pi routes direct requests through build. Resolve before sizing a child session
+// or attributing a summary, independently of the last assistant response.
+export function directModel(
+  context: ExtensionContext,
+  selected: ExtensionContext['model'],
+) {
+  if (
+    selected?.api !== 'pi-virtual' ||
+    selected.provider !== 'agent' ||
+    selected.id !== 'auto'
+  ) {
+    return selected;
+  }
+  const build = builds.get(context.sessionManager);
+  return build ? findModel(context, build) : selected;
+}
+
 function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
   const response = messages.findLastIndex(({ role }) => role === 'assistant');
   return messages
@@ -19,8 +49,10 @@ function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
     .some(
       (message) =>
         message.role === 'toolResult' &&
-        isFileMutationTool(message.toolName) &&
-        !message.isError,
+        ((!message.isError && isFileMutationTool(message.toolName)) ||
+          message.nestedCalls?.calls.some(
+            ({ name, status }) => status === 'ok' && isFileMutationTool(name),
+          )),
     );
 }
 
@@ -31,11 +63,7 @@ export function routeRequest(
 ): ModelRoute<RouterState> {
   function to(phase: RouterState['phase']): ModelRoute<RouterState> {
     const name = models[phase];
-    const separator = name.indexOf('/');
-    const model = context.modelRegistry.find(
-      name.slice(0, separator),
-      name.slice(separator + 1),
-    );
+    const model = findModel(context, name);
     if (!model) {
       throw new Error(`Unknown model "${name}" in the router.${phase} option.`);
     }
@@ -60,6 +88,12 @@ export default function router(
   if (!plan || !build) {
     return;
   }
+  pi.on('session_start', (_event, context) => {
+    builds.set(context.sessionManager, build);
+  });
+  pi.on('session_shutdown', (_event, context) => {
+    builds.delete(context.sessionManager);
+  });
   pi.registerVirtualModel<RouterState>({
     provider: 'agent',
     id: 'auto',

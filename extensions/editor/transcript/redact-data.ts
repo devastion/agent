@@ -1,4 +1,5 @@
-import { credentialFieldPattern, isRecord, redact } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import { credentialFieldPattern, redact } from '@devastion/lib/permissions';
 
 export function redactData<T>(data: T, mask = redact): T {
   const copy = structuredClone(data);

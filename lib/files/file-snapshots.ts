@@ -4,6 +4,7 @@ import { lstat, mkdir, open, realpath, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { classifyProjectFile } from './project-paths.ts';
 import { hasErrorCode, isRecord } from '../diagnostics/records-and-errors.ts';
+import type { ApprovalContext, Sandbox } from '../permissions/sandbox.ts';
 import { replaceFileAtomically } from './atomic-write.ts';
 
 export interface FileSnapshot {
@@ -87,6 +88,22 @@ export async function captureFile(cwd: string, path: string) {
   } finally {
     await file.close();
   }
+}
+
+export async function captureThrough(
+  sandbox: Sandbox | undefined,
+  cwd: string,
+  path: string,
+  approver: ApprovalContext,
+  signal?: AbortSignal,
+): Promise<FileSnapshot | undefined> {
+  signal?.throwIfAborted();
+  const file = sandbox
+    ? (await sandbox.file<unknown>('snapshot', { path }, cwd, approver, signal))
+        .details
+    : await captureFile(cwd, path);
+  signal?.throwIfAborted();
+  return isValidSnapshot(file) && file.path === path ? file : undefined;
 }
 
 export async function restoreFile(

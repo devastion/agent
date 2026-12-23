@@ -9,6 +9,12 @@ import { parseSkillCommand, skillCommands } from './command-arguments.ts';
 
 export default function skills(pi: ExtensionAPI): void {
   installWorkspaceTrust(pi);
+  const pending = new Set<Promise<void>>();
+  const shutdown = new AbortController();
+  pi.on('session_shutdown', async () => {
+    shutdown.abort();
+    await Promise.allSettled(pending);
+  });
   pi.registerCommand('skill', {
     description: 'Find, review, and install skills.sh skills for this project',
     getArgumentCompletions(prefix) {
@@ -27,7 +33,7 @@ export default function skills(pi: ExtensionAPI): void {
       const { kind, arg } = parseSkillCommand(args);
       const reload = await openPageBrowser(ctx, (browser) => {
         const pages = createPages(ctx, browser);
-        const installer = createInstaller(pages);
+        const installer = createInstaller(pages, pending, shutdown.signal);
         const { add, search, sourcePrompt } = createBrowse(pages, installer);
         const manage = createManager(pages, installer);
         queueMicrotask(() => {

@@ -1,12 +1,12 @@
+import { warn } from '@devastion/lib/diagnostics';
+import { runCommand } from '@devastion/lib/execution';
+import { isFileMutationTool } from '@devastion/lib/files';
 import {
-  runCommand,
   sessionSecretMask,
   installWorkspaceTrust,
-  isFileMutationTool,
   isTrustedWorkspace,
-  warn,
-} from '@devastion/lib';
-import type { Sandbox } from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import {
   cancelOnInterrupt,
   chooseOptionIndex,
@@ -37,10 +37,14 @@ const maxRetries = 2;
 const edited = new WeakSet<ExtensionContext['sessionManager']>();
 const verified = new WeakSet<ExtensionContext['sessionManager']>();
 
+export function markEdited(context: ExtensionContext) {
+  edited.add(context.sessionManager);
+}
+
 export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
   pi.on('tool_result', (event, ctx) => {
     if (!event.isError && isFileMutationTool(event.toolName)) {
-      edited.add((parent ?? ctx).sessionManager);
+      markEdited(parent ?? ctx);
     }
   });
 }
@@ -92,6 +96,7 @@ export default function verify(
   pi: ExtensionAPI,
   sandbox?: Sandbox,
   { beforeFinish = [] }: { beforeFinish?: ReadonlyArray<Stage> } = {},
+  sessionLimitReached: (context: ExtensionContext) => boolean = () => false,
 ) {
   let active: AbortController | undefined;
   pi.on('session_shutdown', () => active?.abort());
@@ -116,6 +121,11 @@ export default function verify(
     }
     edited.delete(manager);
     const hadEvidence = verified.has(manager);
+    if (sessionLimitReached(ctx)) {
+      return verified.delete(manager)
+        ? { ...staleEvidence(event), continue: false }
+        : undefined;
+    }
     if (!beforeFinish.length || !isTrustedWorkspace(ctx)) {
       if (hadEvidence) {
         verified.delete(manager);
@@ -183,9 +193,12 @@ export default function verify(
           ? 'Checks cancelled.'
           : 'Checks did not run. ' + mask(sanitizeTerminalText(String(error))),
       );
-      if (hadEvidence && !controller.signal.aborted) {
+      if (hadEvidence) {
         verified.delete(manager);
-        return staleEvidence(event);
+        return {
+          ...staleEvidence(event),
+          continue: !controller.signal.aborted,
+        };
       }
       return undefined;
     } finally {

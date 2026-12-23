@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { errorMessage } from '@devastion/lib/diagnostics';
+import { memoryDatabasePath } from '@devastion/lib/files';
 import {
   installWorkspaceTrust,
-  memoryDatabasePath,
   sessionSecretMask,
-  errorMessage,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import type {
-  Sandbox,
   ChildSessionRequest,
   ChildSessionResult,
   ChildSessionRole,
-} from '@devastion/lib';
+} from '@devastion/lib/sessions';
 import { saveMemory, workspaceRoot } from './sqlite-store.ts';
 import {
   askUser,
@@ -186,6 +186,7 @@ export default function memory(
       const rewrite = () =>
         draftMemory(pi, runDraft, original, context, controller, signal);
 
+      let outcome: 'success' | 'cancelled' | 'error' = 'cancelled';
       try {
         if (command) {
           await manage(context, command, action?.[3] ?? '', signal);
@@ -226,7 +227,7 @@ export default function memory(
                 kind === 'project' ? workspaceRoot(context.cwd) : null,
               );
             }
-            recordAction(context, 'memory_save', 'success');
+            outcome = 'success';
             ui.notify('Memory saved.', 'info');
             return;
           }
@@ -247,18 +248,17 @@ export default function memory(
             break;
           }
         }
-        recordAction(context, 'memory_save', 'cancelled');
         if (!shutdown.signal.aborted) {
           ui.notify('Memory cancelled.', 'info');
         }
       } catch (error) {
+        if (!signal.aborted && outcome !== 'success') {
+          outcome = 'error';
+        }
         if (!shutdown.signal.aborted) {
           if (signal.aborted) {
             ui.notify('Memory cancelled.', 'info');
           } else {
-            if (!command) {
-              recordAction(context, 'memory_save', 'error');
-            }
             const message = errorMessage(error);
             ui.notify(
               `${command ? 'Memory operation failed.' : 'Memory could not be saved.'} ${mask(message)}`,
@@ -267,6 +267,9 @@ export default function memory(
           }
         }
       } finally {
+        if (!command) {
+          recordAction(context, 'memory_save', outcome);
+        }
         running = false;
       }
     },

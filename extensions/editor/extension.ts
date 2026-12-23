@@ -4,7 +4,8 @@ import {
   secretEvents,
   sessionSecretMask,
 } from '@devastion/lib/permissions';
-import { sanitizeTerminalText, promptLabel } from '@devastion/lib/ui';
+import { sanitizeTerminalText } from '@devastion/lib/ui';
+import { promptLabel } from './mode-badge.ts';
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionAPI,

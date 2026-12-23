@@ -1,4 +1,4 @@
-import { ActionMenu } from '@devastion/lib/ui';
+import { ActionMenu } from './action-menu.ts';
 import type {
   ExtensionAPI,
   ExtensionContext,

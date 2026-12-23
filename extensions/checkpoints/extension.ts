@@ -1,22 +1,24 @@
 import { isUtf8 } from 'node:buffer';
 import { access } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
+import { isSshRouted } from '@devastion/lib/events';
 import {
-  captureFile,
-  installWorkspaceTrust,
-  isTrustedWorkspace,
+  captureThrough,
   isFileMutationTool,
-  isSshRouted,
   pathFromToolInput,
   resolveToolPath,
   restoreFile,
+} from '@devastion/lib/files';
+import type { FileSnapshot } from '@devastion/lib/files';
+import {
+  installWorkspaceTrust,
+  isTrustedWorkspace,
   sessionSecretMask,
-  isValidSnapshot,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import { changedFiles } from './git-status.ts';
 import { firstCheckpoints, selectRewindFiles } from './rewind.ts';
 import { checkpointMetadata, checkpointStore } from './snapshot-store.ts';
-import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
   chooseOptionIndex,
   sanitizeTerminalText,
@@ -97,26 +99,23 @@ async function editTarget(path: string, ctx: ExtensionContext) {
   return target;
 }
 
-async function captureThrough(
+async function checkpointSnapshot(
   sandbox: Sandbox | undefined,
   ctx: ExtensionContext,
   path: string,
   approver = ctx,
 ) {
-  if (!sandbox) {
-    return captureFile(ctx.cwd, path);
-  }
-  const file = await sandbox.file<unknown>(
-    'snapshot',
-    { path },
+  const file = await captureThrough(
+    sandbox,
     ctx.cwd,
+    path,
     approver,
     ctx.signal,
   );
-  if (!isValidSnapshot(file.details) || file.details.path !== path) {
+  if (!file) {
     throw new Error('Snapshot unavailable.');
   }
-  return file.details;
+  return file;
 }
 
 export async function saveFiles(
@@ -130,7 +129,7 @@ export async function saveFiles(
   for (const path of paths) {
     try {
       const id = await store.save(
-        await captureThrough(sandbox, ctx, path),
+        await checkpointSnapshot(sandbox, ctx, path),
         true,
         retention,
       );
@@ -162,7 +161,7 @@ export default function checkpoints(
   const capture = (ctx: ExtensionContext, path: string) =>
     isSshRouted(pi.events)
       ? Promise.reject(new Error('Remote checkpoints are unavailable.'))
-      : captureThrough(sandbox, ctx, path, parent ?? ctx);
+      : checkpointSnapshot(sandbox, ctx, path, parent ?? ctx);
   async function save(
     ctx: ExtensionContext,
     original: FileSnapshot,

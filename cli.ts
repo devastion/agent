@@ -81,15 +81,28 @@ try {
     );
     process.env['PI_OFFLINE'] = '1';
     process.env['TMPDIR'] = sandbox.temporary;
-    await main(configuration.args, {
-      extensionFactories: bundledExtensions(
+    let closing: Promise<void> | undefined;
+    const dispose = () => (closing ??= sandbox.dispose());
+    try {
+      const extensionFactories = bundledExtensions(
         extensionConfig,
         sandbox,
         approvalState,
         configuration,
         previewSandbox,
-      ),
-    });
+      );
+      // The main runtime is shared across reloads and session replacements.
+      extensionFactories.push((pi) => {
+        pi.on('session_shutdown', async ({ reason }) => {
+          if (reason === 'quit') {
+            await dispose();
+          }
+        });
+      });
+      await main(configuration.args, { extensionFactories });
+    } finally {
+      await dispose();
+    }
   }
 } catch (error) {
   process.stderr.write(

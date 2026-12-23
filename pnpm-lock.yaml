@@ -239,6 +239,9 @@ importers:
 
   telemetry:
     dependencies:
+      '@devastion/lib':
+        specifier: workspace:*
+        version: link:../lib
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0

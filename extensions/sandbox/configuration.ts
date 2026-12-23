@@ -15,7 +15,7 @@ export interface SandboxConfiguration {
   args: Array<string>;
   policyPath: string | undefined;
   basePolicy: SandboxPolicy | undefined;
-  policy: SandboxPolicy | undefined;
+  readonly policy: SandboxPolicy | undefined;
   overrides: SandboxOverrides;
   active: boolean;
   switchingAllowed: boolean;

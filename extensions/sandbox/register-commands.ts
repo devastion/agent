@@ -32,7 +32,9 @@ export function sandboxCommandsExtension(
         if (command === 'status') {
           const protections = sandbox
             ? `network ${sandbox.policy.network}; destructive commands ${sandbox.policy.destructiveCommands}`
-            : 'network allow; destructive commands ask';
+            : guardEnabled
+              ? 'network allow; destructive commands ask'
+              : 'sandbox and guard disabled';
           ctx.ui.notify(
             `YOLO ${approvalState.enabled ? 'on' : 'off'}; ${protections}; restore and private-file approvals remain unchanged.`,
             'info',

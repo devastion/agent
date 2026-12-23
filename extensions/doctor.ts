@@ -1,14 +1,14 @@
 import { exportStatus } from '@devastion/telemetry';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { runCommand } from '@devastion/lib/execution';
+import { memoryDatabasePath } from '@devastion/lib/files';
 import {
-  memoryDatabasePath,
-  runCommand,
   sessionSecretMask,
   installWorkspaceTrust,
   isTrustedWorkspace,
-} from '@devastion/lib';
-import type { Sandbox } from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import {
   sanitizeTerminalText,
   modelLabel,

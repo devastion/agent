@@ -19,49 +19,45 @@ function attempt<Result>(record: () => Result) {
   }
 }
 
-export function registerSession(
-  { sessionManager }: Session,
-  telemetry: SessionTelemetry,
-) {
-  sessions.set(sessionManager, telemetry);
+export function registerSession(context: Session, telemetry: SessionTelemetry) {
+  attempt(() => sessions.set(context.sessionManager, telemetry));
 }
 
-export function unregisterSession({ sessionManager }: Session) {
-  sessions.delete(sessionManager);
+export function unregisterSession(context: Session) {
+  attempt(() => sessions.delete(context.sessionManager));
 }
 
-export function sessionTimeline({ sessionManager }: Session) {
-  return sessions.get(sessionManager)?.timeline;
+function lookup(context: Partial<Session>) {
+  const manager = context.sessionManager;
+  return manager && sessions.get(manager);
+}
+
+export function sessionTimeline(context: Session) {
+  return attempt(() => lookup(context)?.timeline);
 }
 
 export function recordAction(
-  { sessionManager }: Partial<Session>,
+  context: Partial<Session>,
   action: Action,
   result: ActionResult,
 ) {
-  if (sessionManager) {
-    attempt(() => sessions.get(sessionManager)?.action(action, result));
-  }
+  attempt(() => lookup(context)?.action(action, result));
 }
 
 export function recordApproval(
-  { sessionManager }: Partial<Session>,
+  context: Partial<Session>,
   subject: ApprovalSubject,
   result: ApprovalResult,
   decider: ApprovalDecider,
 ) {
-  if (sessionManager) {
-    attempt(() =>
-      sessions.get(sessionManager)?.approval(subject, result, decider),
-    );
-  }
+  attempt(() => lookup(context)?.approval(subject, result, decider));
 }
 
 export function startChildTelemetry(
-  { sessionManager }: Session,
+  context: Session,
   options: ChildTelemetryOptions,
 ) {
-  const child = attempt(() => sessions.get(sessionManager)?.child(options));
+  const child = attempt(() => lookup(context)?.child(options));
   return (
     child && {
       observe(...args: Parameters<SessionTelemetry['observe']>) {
@@ -74,13 +70,8 @@ export function startChildTelemetry(
   );
 }
 
-export function startVerification(
-  { sessionManager }: Session,
-  startedAt: number,
-) {
-  const finish = attempt(() =>
-    sessions.get(sessionManager)?.startVerification(startedAt),
-  );
+export function startVerification(context: Session, startedAt: number) {
+  const finish = attempt(() => lookup(context)?.startVerification(startedAt));
   return (
     finish &&
     ((...args: Parameters<typeof finish>) => {

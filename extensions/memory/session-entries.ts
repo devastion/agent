@@ -57,18 +57,37 @@ export function selections(ctx: ExtensionContext) {
   return states;
 }
 
+const recalledMemory = Type.Object({
+  scope: Type.String(),
+  id: Type.Union([Type.Number(), Type.String()]),
+  text: Type.String(),
+});
+
 export function linesInContext(ctx: ExtensionContext): ReadonlySet<string> {
-  return new Set(
-    ctx.sessionManager
-      .buildContextEntries()
-      .flatMap((entry) =>
-        entry.type === 'custom_message' &&
-        entry.customType === sessionKey &&
-        typeof entry.content === 'string'
-          ? entry.content.split('\n')
-          : [],
-      ),
-  );
+  const latest = new Map<string, string>();
+  for (const entry of ctx.sessionManager.buildContextEntries()) {
+    if (
+      entry.type !== 'custom_message' ||
+      entry.customType !== sessionKey ||
+      typeof entry.content !== 'string'
+    ) {
+      continue;
+    }
+    for (const line of entry.content.split('\n')) {
+      if (!line.startsWith('{')) {
+        continue;
+      }
+      try {
+        const memory: unknown = JSON.parse(line);
+        if (Check(recalledMemory, memory)) {
+          latest.set(`${memory.scope}:${memory.id}`, line);
+        }
+      } catch {
+        // Ignore incomplete or older recall entries.
+      }
+    }
+  }
+  return new Set(latest.values());
 }
 
 export function memoryLine(

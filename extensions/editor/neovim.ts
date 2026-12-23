@@ -5,9 +5,13 @@ import { join } from 'node:path';
 
 import type { TUI } from '@earendil-works/pi-tui';
 
-import { isPathWithin, isPrivatePath, resolveToolPath } from '@devastion/lib';
-import { hasErrorCode } from '@devastion/lib';
-import { redactionMarkerPattern } from '@devastion/lib';
+import { hasErrorCode } from '@devastion/lib/diagnostics';
+import {
+  isPathWithin,
+  isPrivatePath,
+  resolveToolPath,
+} from '@devastion/lib/files';
+import { redactionMarkerPattern } from '@devastion/lib/permissions';
 
 export type EditorTarget =
   | { path: string; line: number }

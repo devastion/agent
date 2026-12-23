@@ -10,11 +10,11 @@ import {
   glyphs,
   joinFitting,
   modalKey,
-  modeBadge,
   ruleLabelWidth,
   ruleLine,
   styles,
 } from '@devastion/lib/ui';
+import { modeBadge } from '../mode-badge.ts';
 import type { Text } from '../vim/text-buffer.ts';
 import { groupTools } from '../transcript/blocks.ts';
 import type { Anchor, Block } from '../transcript/blocks.ts';

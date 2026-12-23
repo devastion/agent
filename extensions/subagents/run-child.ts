@@ -1,20 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import {
-  runChildSession,
   isFileMutationTool,
-  isRecord,
+  pathFromToolInput,
   classifyProjectFile,
   projectRelativePath,
   resolveToolPath,
-  subagentActivityFinished,
+} from '@devastion/lib/files';
+import { resolveChildModel, runChildSession } from '@devastion/lib/sessions';
+import type { ChildSessionRequest } from '@devastion/lib/sessions';
+import {
   subagentActivityStarted,
-} from '@devastion/lib';
-import type { ChildSessionRequest } from '@devastion/lib';
+  subagentActivityFinished,
+} from './activity-events.ts';
+import type { SubagentActivityOutcome } from './activity-events.ts';
 import type {
   ExtensionAPI,
   InlineExtension,
 } from '@earendil-works/pi-coding-agent';
 import { startChildTelemetry } from '@devastion/telemetry';
+import { directModel } from '../model-router.ts';
 import { isTestRole } from './roles.ts';
 
 export async function testTarget(cwd: string, path: string) {
@@ -34,8 +38,7 @@ function restrictTests(pi: ExtensionAPI, name: string, cwd: string) {
     if (!isFileMutationTool(event.toolName)) {
       return undefined;
     }
-    const input: unknown = event.input;
-    const path = isRecord(input) ? input['path'] : undefined;
+    const path = pathFromToolInput(event.input);
     if (
       typeof path === 'string' &&
       (await testTarget(cwd, path).catch(() => false))
@@ -47,6 +50,17 @@ function restrictTests(pi: ExtensionAPI, name: string, cwd: string) {
       reason: `${name} can only modify test files in the workspace.`,
     };
   });
+}
+
+export function childModel(
+  role: ChildSessionRequest['role'],
+  context: ChildSessionRequest['context'],
+) {
+  const model = directModel(context, resolveChildModel(role, context));
+  if (!model) {
+    throw new Error('Unknown model in the router.build option.');
+  }
+  return model;
 }
 
 export async function runChild(
@@ -85,11 +99,13 @@ export async function runChild(
   if (activityId) {
     emit(subagentActivityStarted, { id: activityId, name: role.name });
   }
-  let outcome: 'success' | 'error' | 'cancelled' | 'truncated' | 'deferred' =
-    'error';
+  let outcome: SubagentActivityOutcome = 'error';
   try {
-    const result = await runChildSession(request, extensions, (event) =>
-      telemetry?.observe(event, signal.aborted),
+    const model = request.model ?? childModel(role, context);
+    const result = await runChildSession(
+      { ...request, model },
+      extensions,
+      (event) => telemetry?.observe(event, signal.aborted),
     );
     outcome = result.outcome;
     telemetry?.finish(result.outcome);

@@ -3,11 +3,17 @@ import {
   askUser,
   displayLabel,
   linesComponent,
-  renderAnswers,
+  answerLabel,
+  fit,
+  glyphs,
+  indentedLines,
+  sanitizeTerminalText,
+  styles,
+  wrapLines,
   renderToolText,
   renderToolTitle,
 } from '@devastion/lib/ui';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type { ExtensionAPI, Theme } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
@@ -103,6 +109,47 @@ function validate(args: Static<typeof parameters>) {
       throw new Error(`${name} must recommend an option from its list.`);
     }
   }
+}
+
+function renderAnswers(
+  theme: Theme,
+  questions: Static<typeof parameters>['questions'],
+  result: Static<typeof interviewResult>,
+  width: number,
+  expanded = false,
+): Array<string> {
+  if (width <= 0) {
+    return [];
+  }
+  const s = styles(theme);
+  if (result.status === 'cancelled') {
+    return [fit(s.tone('warning', 'Cancelled without answers'), width)];
+  }
+  return questions.flatMap((question) => {
+    const prompt = sanitizeTerminalText(question.prompt)
+      .replaceAll('\t', '  ')
+      .trim();
+    const lines = expanded
+      ? wrapLines(prompt, width)
+      : [fit(prompt.split('\n', 1)[0] ?? '', width)];
+    const answer = result.answers.find(
+      ({ questionId }) => questionId === question.id,
+    );
+    const answered = answer?.kind === 'answered';
+    return [
+      ...lines.map((line) => s.meta(line)),
+      ...answerLabel({ question, answer })
+        .split('\n')
+        .flatMap((label) =>
+          indentedLines(
+            label,
+            width,
+            answered ? `  ${glyphs().marker} ` : '    ',
+            '    ',
+          ).map((line) => s.tone(answered ? 'text' : 'muted', line)),
+        ),
+    ];
+  });
 }
 
 export default function interviewer(pi: ExtensionAPI) {

@@ -1,5 +1,5 @@
-import { isRecord } from '@devastion/lib';
-import type { FileSnapshot } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import type { FileSnapshot } from '@devastion/lib/files';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
 
 export interface RewindFile {

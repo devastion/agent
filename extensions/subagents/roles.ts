@@ -2,12 +2,12 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseFrontmatter } from '@earendil-works/pi-coding-agent';
 import {
-  bundledDirectory,
   isRecord,
   errorMessage,
   hasErrorCode,
-} from '@devastion/lib';
-import type { ChildSessionRole } from '@devastion/lib';
+} from '@devastion/lib/diagnostics';
+import { bundledDirectory } from '@devastion/lib/files';
+import type { ChildSessionRole } from '@devastion/lib/sessions';
 
 const readOnlyTools = ['read', 'grep', 'find', 'ls'];
 const writeTools = ['edit', 'write', 'bash'];

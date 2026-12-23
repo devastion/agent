@@ -3,14 +3,16 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { text } from 'node:stream/consumers';
 import {
+  isRecord,
+  errorMessage,
+  hasErrorCode,
+} from '@devastion/lib/diagnostics';
+import {
   captureFile,
   restoreFile,
   isValidSnapshot,
-  isRecord,
-  isSandboxFileOperation,
-  errorMessage,
-  hasErrorCode,
-} from '@devastion/lib';
+} from '@devastion/lib/files';
+import { isSandboxFileOperation } from '@devastion/lib/permissions';
 import {
   createEditTool,
   createFindTool,

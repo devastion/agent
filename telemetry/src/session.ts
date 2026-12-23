@@ -1,11 +1,11 @@
-import { outcomeFromStopReason } from '@devastion/lib';
-import { RunTimeline } from './timeline.ts';
-import type { ChildSessionKind } from '@devastion/lib';
 import type {
   ApprovalDecider,
   ApprovalResult,
   ApprovalSubject,
-} from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import { outcomeFromStopReason } from '@devastion/lib/sessions';
+import type { ChildSessionKind } from '@devastion/lib/sessions';
+import { RunTimeline } from './timeline.ts';
 import type {
   Action,
   ActionResult,
@@ -77,6 +77,7 @@ export class SessionTelemetry {
   private readonly role: string | undefined;
   private readonly isTool: (name: string) => boolean;
   private model: UsedModel | undefined;
+  private summaryModel: UsedModel | undefined;
   private entriesSeen = 0;
   private receivedToken = false;
   private closing = false;
@@ -98,6 +99,7 @@ export class SessionTelemetry {
 
   useModel(model: { provider: string; id: string } | undefined) {
     this.model = model && { provider: model.provider, model: model.id };
+    this.summaryModel = this.model;
   }
 
   start(parent?: Operation) {
@@ -194,7 +196,7 @@ export class SessionTelemetry {
     }
     const check = this.activity(
       { kind: 'verification', agent: this.agent },
-      undefined,
+      this.run?.span,
       startedAt,
     );
     if (!check.tracked && !check.span) {
@@ -449,8 +451,12 @@ export class SessionTelemetry {
 
   private usage(source: UsageSource, usage: Usage | undefined) {
     if (usage) {
+      const model =
+        this.agent === 'main' && source !== 'tool'
+          ? this.summaryModel
+          : this.model;
       attempt(() =>
-        this.recorder?.recordUsage(this.agent, source, this.model, usage),
+        this.recorder?.recordUsage(this.agent, source, model, usage),
       );
     }
   }

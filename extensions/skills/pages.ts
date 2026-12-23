@@ -1,4 +1,5 @@
-import { errorMessage, isTrustedWorkspace } from '@devastion/lib';
+import { errorMessage } from '@devastion/lib/diagnostics';
+import { isTrustedWorkspace } from '@devastion/lib/permissions';
 import { displayLabel } from '@devastion/lib/ui';
 import type { PageBrowser, BrowserPage } from '@devastion/lib/ui';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';

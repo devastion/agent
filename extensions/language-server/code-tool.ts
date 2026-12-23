@@ -1,21 +1,22 @@
 import { realpathSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { errorMessage } from '@devastion/lib/diagnostics';
+import { isSshRouted } from '@devastion/lib/events';
+import { startServerProcess } from '@devastion/lib/execution';
 import {
-  captureFile,
-  errorMessage,
+  captureThrough,
   isFileMutationTool,
-  isSshRouted,
-  isTrustedWorkspace,
   pathFromToolInput,
   classifyProjectFile,
   projectRelativePath,
   resolveToolPath,
+} from '@devastion/lib/files';
+import {
+  isTrustedWorkspace,
   sessionSecretMask,
-  startServerProcess,
-  isValidSnapshot,
-} from '@devastion/lib';
-import type { Sandbox } from '@devastion/lib';
+} from '@devastion/lib/permissions';
+import type { Sandbox } from '@devastion/lib/permissions';
 import {
   displayLabel,
   linesComponent,
@@ -30,12 +31,8 @@ import type {
 import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { FileChangeType } from 'vscode-languageserver-protocol/node';
-import type {
-  Diagnostic,
-  Location,
-  TextEdit,
-} from 'vscode-languageserver-protocol/node';
-import { beforeAbort } from './client.ts';
+import type { Diagnostic, Location } from 'vscode-languageserver-protocol/node';
+import { beforeAbort, UnversionedDiagnosticsError } from './client.ts';
 import type { LanguageClient } from './client.ts';
 import { applyEdits, uniqueReplacements } from './rename-edits.ts';
 import {
@@ -111,6 +108,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
 
   const known = new Map<string, Promise<ReadonlyArray<Diagnostic>>>();
   const renames = new Set<string>();
+  const warned = new Set<Language>();
   let servers: LanguageServers | undefined;
 
   let lastPath: string | undefined;
@@ -130,11 +128,11 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     return servers;
   }
 
-  async function readText(
+  async function readSource(
     context: ExtensionContext,
     path: string,
     signal?: AbortSignal,
-  ): Promise<string | undefined> {
+  ) {
     const state = await classifyProjectFile(context.cwd, path);
     if (state === 'missing') {
       return undefined;
@@ -142,23 +140,30 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     if (state !== 'file') {
       throw new Error(`Cannot use ${path}. Give an ordinary project file.`);
     }
-    const snapshot: unknown = sandbox
-      ? (
-          await sandbox.file<unknown>(
-            'snapshot',
-            { path },
-            context.cwd,
-            context,
-            signal,
-          )
-        ).details
-      : await captureFile(context.cwd, path);
-    if (!isValidSnapshot(snapshot)) {
+    const snapshot = await captureThrough(
+      sandbox,
+      context.cwd,
+      path,
+      context,
+      signal,
+    );
+    if (!snapshot) {
       throw new Error(`Cannot read ${path}.`);
     }
     return snapshot.bytes === null
       ? undefined
-      : Buffer.from(snapshot.bytes, 'base64').toString('utf8');
+      : {
+          text: Buffer.from(snapshot.bytes, 'base64').toString('utf8'),
+          digest: snapshot.digest,
+        };
+  }
+
+  async function readText(
+    context: ExtensionContext,
+    path: string,
+    signal?: AbortSignal,
+  ) {
+    return (await readSource(context, path, signal))?.text;
   }
 
   async function openTarget(
@@ -321,29 +326,24 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       throw new Error(`${symbol} is not in ${file.path} on line ${line}.`);
     }
     const { root } = serversFor(context);
-    const edit = await serversFor(context).use(
+    const changes = await serversFor(context).use(
       file.language,
       signal,
-      async (client) => {
+      async (client, changed) => {
         await open(client, root, file);
-        return client.rename(join(root, file.path), position, newName, signal);
+        const plan = await client.rename(
+          join(root, file.path),
+          position,
+          newName,
+          signal,
+        );
+        // Unopened files can lack a server version, even in a versioned edit.
+        if ([...plan.keys()].some(changed)) {
+          throw new Error('A file changed during rename. Try again.');
+        }
+        return plan;
       },
     );
-    const changes = new Map<string, Array<TextEdit>>();
-    const add = (uri: string, edits: ReadonlyArray<TextEdit>) =>
-      changes.set(uri, [...(changes.get(uri) ?? []), ...edits]);
-    for (const [uri, edits] of Object.entries(edit?.changes ?? {})) {
-      add(uri, edits);
-    }
-    for (const change of edit?.documentChanges ?? []) {
-      if (!('textDocument' in change)) {
-        throw new Error('The rename would also move files.');
-      }
-      add(
-        change.textDocument.uri,
-        change.edits.filter((item) => 'newText' in item),
-      );
-    }
     if (!changes.size) {
       throw new Error(`Cannot rename ${symbol} here.`);
     }
@@ -353,22 +353,27 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       );
     }
     const plan = [];
-    for (const [uri, edits] of changes) {
-      const absolute = fileURLToPath(uri);
+    for (const [absolute, { expected, edits }] of changes) {
+      signal.throwIfAborted();
       const path = projectRelativePath(root, absolute);
       if (!path || path.split('/').includes('node_modules')) {
         throw new Error(
           `The rename would change ${absolute}, which is not a file of this project.`,
         );
       }
-      const text = await readText(context, path, signal);
-      if (text === undefined) {
+      const source = await readSource(context, path, signal);
+      if (!source) {
         throw new Error(`${path} does not exist.`);
+      }
+      const { text, digest } = source;
+      if (expected !== undefined && expected !== text) {
+        throw new Error(`${path} changed during rename. Try again.`);
       }
       plan.push({
         path,
+        digest,
         count: edits.length,
-        edits: uniqueReplacements(text, applyEdits(text, edits)),
+        edits: uniqueReplacements(text, applyEdits(text, edits, symbol)),
       });
     }
     return plan;
@@ -381,21 +386,56 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     signal: AbortSignal,
   ): Promise<string> {
     const plan = await planRename(context, args, signal);
+    const check = async ({
+      path,
+      digest,
+    }: {
+      path: string;
+      digest: string;
+    }) => {
+      const current = await captureThrough(
+        sandbox,
+        context.cwd,
+        path,
+        context,
+        signal,
+      );
+      if (current?.digest !== digest) {
+        throw new Error(`${path} changed during rename. Try again.`);
+      }
+    };
+    // Validate the entire plan before the first write, then recheck after each nested call.
+    for (const change of plan.toReversed()) {
+      await check(change);
+    }
     const done: Array<string> = [];
     renames.add(id);
     try {
-      for (const { path, count, edits } of plan) {
-        const { result, isError } = await context.executeTool('edit', {
-          path,
-          edits,
-        });
-        if (isError) {
-          const reason = result.content
-            .map((item) => (item.type === 'text' ? item.text : ''))
-            .join('\n');
+      for (const change of plan) {
+        const { path, count, edits } = change;
+        try {
+          if (done.length) {
+            await check(change);
+          }
+          signal.throwIfAborted();
+          const { result, isError } = await context.executeTool(
+            'edit',
+            { path, edits },
+            { signal },
+          );
+          if (isError) {
+            throw new Error(
+              result.content
+                .map((item) => (item.type === 'text' ? item.text : ''))
+                .join('\n'),
+            );
+          }
+        } catch (error) {
+          const reason = errorMessage(error);
           const left = plan.slice(done.length).map((file) => file.path);
           throw new Error(
             `The rename stopped at ${path}: ${reason}\nChanged: ${done.join(', ') || 'nothing'}\nNot changed: ${left.join(', ')}`,
+            { cause: error },
           );
         }
         done.push(`${path} (${count})`);
@@ -498,7 +538,14 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
           },
         ],
       };
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof UnversionedDiagnosticsError &&
+        !warned.has(file.language)
+      ) {
+        warned.add(file.language);
+        context.ui.notify(error.message, 'warning');
+      }
       return undefined;
     }
   });

@@ -1,3 +1,4 @@
+import { isFileMutationTool } from '@devastion/lib/files';
 import {
   isSandboxFileOperation,
   redact,
@@ -97,8 +98,7 @@ export function sandboxExtension(
       }
       pi.registerTool({
         ...tool,
-        ...(checkpointMutations &&
-        (tool.name === 'edit' || tool.name === 'write')
+        ...(checkpointMutations && isFileMutationTool(tool.name)
           ? { executionMode: 'sequential' as const }
           : null),
         defaultActive: false,

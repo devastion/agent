@@ -1,10 +1,10 @@
 import { relative } from 'node:path';
 
-import { resolveToolPath } from '@devastion/lib';
-import { redactionMarkerPattern } from '@devastion/lib';
+import { resolveToolPath } from '@devastion/lib/files';
+import { redactionMarkerPattern } from '@devastion/lib/permissions';
 import type { EditorTarget } from '../neovim.ts';
 import { sanitizeTerminalText } from '@devastion/lib/ui';
-import type { MenuAction, MenuItem } from '@devastion/lib/ui';
+import type { MenuAction, MenuItem } from '../reader/action-menu.ts';
 import { cellsFor, exportTable } from './cells.ts';
 import type { Cell } from './cells.ts';
 import { blockText } from './blocks.ts';

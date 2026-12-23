@@ -1,16 +1,10 @@
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { hasErrorCode, isRecord } from '@devastion/lib/diagnostics';
+import { replaceFileAtomically } from '@devastion/lib/files';
 
 const stashDirectory = join(homedir(), '.local', 'share', 'pi');
 const stashPath = join(stashDirectory, 'prompt-stash.json');
@@ -47,17 +41,14 @@ export async function listStashedDrafts(): Promise<Array<Draft>> {
 }
 
 async function saveStashedDrafts(items: Array<Draft>) {
-  const temporary = await mkdtemp(join(stashDirectory, '.prompt-stash-'));
-  try {
-    const file = join(temporary, 'drafts.json');
-    await writeFile(file, JSON.stringify(items.slice(-stashLimit)) + '\n', {
+  await replaceFileAtomically(
+    stashPath,
+    JSON.stringify(items.slice(-stashLimit)) + '\n',
+    {
       mode: 0o600,
-      flag: 'wx',
-    });
-    await rename(file, stashPath);
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
+      confirm: async () => undefined,
+    },
+  );
 }
 
 async function updateStash<T>(change: (items: Array<Draft>) => Promise<T>) {

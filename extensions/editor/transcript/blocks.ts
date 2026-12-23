@@ -1,7 +1,7 @@
-import { isRecord } from '@devastion/lib';
+import { isRecord } from '@devastion/lib/diagnostics';
+import { redact } from '@devastion/lib/permissions';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 
-import { redact } from '@devastion/lib';
 import { redactData } from './redact-data.ts';
 import { plainText } from '../plain-text.ts';
 import { sanitizeTerminalText } from '@devastion/lib/ui';

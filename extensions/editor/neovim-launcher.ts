@@ -1,4 +1,4 @@
-import { isSshRouted } from '@devastion/lib';
+import { isSshRouted } from '@devastion/lib/events';
 import type {
   ExtensionAPI,
   ExtensionContext,

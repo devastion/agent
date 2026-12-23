@@ -1,4 +1,3 @@
-export * from './editor/action-menu.ts';
 export * from './approval-preview.ts';
 export * from './confirm-action.ts';
 export * from './dialog-queue.ts';
@@ -9,7 +8,6 @@ export * from './display-thresholds.ts';
 export * from './interview.ts';
 export * from './key-input.ts';
 export * from './list-panel.ts';
-export * from './editor/mode-badge.ts';
 export * from './option-picker.ts';
 export * from './overlay.ts';
 export * from './page-browser.ts';

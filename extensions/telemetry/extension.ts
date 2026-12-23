@@ -5,7 +5,20 @@ import {
   SessionTelemetry,
   unregisterSession,
 } from '@devastion/telemetry';
-import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from '@earendil-works/pi-coding-agent';
+
+import { directModel } from '../model-router.ts';
+
+function summaryModel(
+  context: ExtensionContext,
+  selected: ExtensionContext['model'],
+) {
+  const model = directModel(context, selected);
+  return model?.api === 'pi-virtual' ? undefined : model;
+}
 
 export default function telemetry(pi: ExtensionAPI) {
   let runtime: ReturnType<typeof openTelemetry>;
@@ -18,12 +31,14 @@ export default function telemetry(pi: ExtensionAPI) {
       agent: 'main',
       isTool: (name) => pi.getAllTools().some((tool) => tool.name === name),
     });
-    session.useModel(context.model);
+    session.useModel(summaryModel(context, context.model));
     session.skipEntries(context.sessionManager.getEntries());
     registerSession(context, session);
   });
   onRestartAfterError(pi, () => session?.restart());
-  pi.on('model_select', ({ model }) => session?.useModel(model));
+  pi.on('model_select', ({ model }, context) =>
+    session?.useModel(summaryModel(context, model)),
+  );
   pi.on('agent_start', (_event, context) => {
     session?.cacheWarming(context.sessionManager.getEntries());
     session?.start();

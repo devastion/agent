@@ -2,7 +2,8 @@ import { isRecord } from '@devastion/lib/diagnostics';
 import {
   subagentActivityFinished,
   subagentActivityStarted,
-} from '@devastion/lib/events';
+} from './activity-events.ts';
+import type { SubagentActivityOutcome } from './activity-events.ts';
 import type { ExtensionAPI, Theme } from '@earendil-works/pi-coding-agent';
 import {
   displayLabel,
@@ -17,13 +18,7 @@ import {
 import { visibleWidth } from '@earendil-works/pi-tui';
 import type { Tone } from '@devastion/lib/ui';
 
-type ActivityStatus =
-  | 'running'
-  | 'success'
-  | 'error'
-  | 'cancelled'
-  | 'truncated'
-  | 'deferred';
+type ActivityStatus = 'running' | SubagentActivityOutcome;
 
 interface ActivityRow {
   name: string;
@@ -52,6 +47,7 @@ function activityFrame(
   width: number,
   tasks: ReadonlyArray<ActivityRow>,
   now: number,
+  timelineEnabled: boolean,
 ): Array<string> {
   const rank = ({ status }: ActivityRow) =>
     status === 'running'
@@ -86,7 +82,7 @@ function activityFrame(
   return frame(theme, width, rows, {
     title: 'Activity',
     badge: running ? `${running} running` : '',
-    footer: s.meta('/runs for details'),
+    ...(timelineEnabled ? { footer: s.meta('/runs for details') } : null),
   });
 }
 
@@ -107,7 +103,10 @@ function outcomeStatus(value: unknown): ActivityRow['status'] | undefined {
   }
 }
 
-export default function activity(pi: ExtensionAPI): void {
+export default function activity(
+  pi: ExtensionAPI,
+  timelineEnabled: boolean,
+): void {
   const tasks = new Map<string, ActivityRow>();
   let close: (() => void) | undefined;
   let refresh: (() => void) | undefined;
@@ -202,7 +201,13 @@ export default function activity(pi: ExtensionAPI): void {
         refresh = redraw;
         return {
           render(width) {
-            return activityFrame(theme, width, shown(Date.now()), Date.now());
+            return activityFrame(
+              theme,
+              width,
+              shown(Date.now()),
+              Date.now(),
+              timelineEnabled,
+            );
           },
           invalidate() {},
           dispose() {

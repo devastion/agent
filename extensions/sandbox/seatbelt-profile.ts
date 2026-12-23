@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { credentialPathPatternSource, hasErrorCode } from '@devastion/lib';
+import { hasErrorCode } from '@devastion/lib/diagnostics';
+import { credentialPathPatternSource } from '@devastion/lib/files';
 import { absolutePath } from './policy.ts';
 import type { SandboxPolicy } from './policy.ts';
 
