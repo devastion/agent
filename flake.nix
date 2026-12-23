@@ -6,11 +6,7 @@
   outputs =
     { self, nixpkgs }:
     let
-      systems = [
-        "aarch64-darwin"
-        "aarch64-linux"
-        "x86_64-linux"
-      ];
+      systems = builtins.attrNames (import ./nix/pnpm-targets.nix);
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
       pnpmFor = pkgs: pkgs.callPackage ./nix/pnpm.nix { };
     in
@@ -28,7 +24,7 @@
 
       checks = forAllSystems (pkgs: {
         package = self.packages.${pkgs.stdenv.hostPlatform.system}.agent;
-
+        home-manager = import ./nix/check-module.nix { inherit self pkgs; };
       });
 
       devShells = forAllSystems (pkgs: {

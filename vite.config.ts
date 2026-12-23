@@ -42,7 +42,7 @@ export default defineConfig({
         ].join(' '),
         cache: false,
       },
-      check: 'vp check',
+      check: 'vp check && node scripts/update-options.ts --check',
       knip: 'knip',
       validate: 'vp run check && vp run knip && vp run test',
     },

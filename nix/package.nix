@@ -3,8 +3,7 @@
   stdenv,
   nodejs_26,
   pnpm,
-  pnpmConfigHook,
-  fetchPnpmDeps,
+  callPackage,
   makeWrapper,
   ripgrep,
   gitMinimal,
@@ -13,7 +12,16 @@
 }:
 let
   pkg = lib.importJSON ../package.json;
-  inherit (stdenv.hostPlatform) node;
+  command = lib.head (lib.attrNames pkg.bin);
+  entry = lib.removePrefix "./" pkg.bin.${command};
+  unwrapped = callPackage ./unwrapped.nix {
+    inherit
+      pnpm
+      nodejs_26
+      gitMinimal
+      command
+      ;
+  };
   cfg =
     (lib.evalModules {
       modules = [
@@ -55,74 +63,20 @@ let
     ++ otlpDefaults "OTEL_EXPORTER_OTLP_TRACES" cfg.telemetry.otlp.traces
     ++ otlpDefaults "OTEL_EXPORTER_OTLP_METRICS" cfg.telemetry.otlp.metrics;
 in
-stdenv.mkDerivation (finalAttrs: {
-  pname = "agent";
+stdenv.mkDerivation {
+  pname = command;
   inherit (pkg) version;
-
-  src = lib.fileset.toSource {
-    root = ../.;
-    fileset = lib.fileset.unions (
-      [
-        ../LICENSE
-        ../agents
-        ../prompts
-        ../skills
-        ../cli.ts
-        ../extensions
-        ../lib/package.json
-        ../lib/index.ts
-        ../lib/diagnostics
-        ../lib/events
-        ../lib/execution
-        ../lib/files
-        ../lib/permissions
-        ../lib/sessions
-        ../lib/ui
-        ../telemetry/package.json
-        ../telemetry/src
-        ../package.json
-        ../pnpm-lock.yaml
-        ../pnpm-workspace.yaml
-        ../tsconfig.json
-        ../vite.config.ts
-      ]
-    );
-  };
-
-  pnpmDeps = fetchPnpmDeps {
-    inherit (finalAttrs) pname version src;
-    inherit pnpm;
-    fetcherVersion = 5;
-    hash = "sha256-iXzsNp9Cdb6tz31Ylc00P7HfRuI2tvAPabBm89Olc54=";
-  };
-
-  env.pnpm_config_node_linker = "hoisted";
-
-  nativeBuildInputs = [
-    gitMinimal
-    nodejs_26
-    pnpm
-    pnpmConfigHook
-    makeWrapper
-  ];
-
-  buildPhase = ''
-    runHook preBuild
-    pnpm exec vp pack
-    runHook postBuild
-  '';
+  dontUnpack = true;
+  dontBuild = true;
+  dontStrip = true;
+  nativeBuildInputs = [ makeWrapper ];
 
   installPhase = ''
     runHook preInstall
-
-    pnpm prune --prod --ignore-scripts
-    rm -f node_modules/@devastion/lib node_modules/@devastion/telemetry
-    find node_modules/@earendil-works/pi-tui/native -type f -name '*.node' \
-      ! -path '*/prebuilds/${node.platform}-${node.arch}/*' -delete
-    mkdir -p $out/lib/agent
-    cp -a dist node_modules package.json LICENSE $out/lib/agent/
-    makeWrapper ${lib.getExe nodejs_26} $out/bin/agent \
-      --add-flags $out/lib/agent/dist/cli.mjs \
+    mkdir -p "$out"
+    ln -s ${unwrapped}/lib "$out/lib"
+    makeWrapper ${lib.getExe nodejs_26} $out/bin/${command} \
+      --add-flags ${unwrapped}/lib/${command}/${entry} \
       --prefix PATH : ${
         lib.makeBinPath [
           ripgrep
@@ -145,28 +99,20 @@ stdenv.mkDerivation (finalAttrs: {
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
-    HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/agent" --help > help.txt
-    grep -F 'agent [options]' help.txt
-    ${lib.getExe nodejs_26} "$out/lib/agent/dist/sandbox-worker.mjs" --probe
-    test -s "$out/lib/agent/dist/photon_rs_bg.wasm"
-    test -s "$out/lib/agent/dist/prompts/plan.md"
-    test -s "$out/lib/agent/dist/prompts/audit.md"
-    test -s "$out/lib/agent/dist/prompts/explore.md"
-    test -s "$out/lib/agent/dist/roles/planner.md"
-    test -s "$out/lib/agent/dist/roles/verifier.md"
-    test -s "$out/lib/agent/dist/skills/technical-writing/assets/decision.md"
-    test -s "$out/lib/agent/dist/skills/agent-evaluation/scripts/compare.mjs"
-    test -s "$out/lib/agent/dist/skills/testing/references/test-doubles.md"
-    for doc in providers models extensions; do
-      test -s "$out/lib/agent/dist/pi/docs/$doc.md"
-    done
+    HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/${command}" --help > help.txt
+    grep -F '${command} [options]' help.txt
     runHook postInstallCheck
   '';
 
+  passthru = {
+    inherit unwrapped;
+    inherit (unwrapped) pnpmDeps;
+  };
+
   meta = {
     inherit (pkg) description;
-    mainProgram = "agent";
+    mainProgram = command;
     license = lib.licenses.mit;
-    platforms = lib.platforms.unix;
+    platforms = pnpm.meta.platforms;
   };
-})
+}

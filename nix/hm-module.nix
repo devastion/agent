@@ -42,7 +42,8 @@ let
     )
   );
 
-  defaultConfigDir = "${config.home.homeDirectory}/.agents/agent";
+  profile = "${(lib.importJSON ../package.json).piConfig.configDir}/agent";
+  defaultConfigDir = "${config.home.homeDirectory}/${profile}";
   jsonFormat = pkgs.formats.json { };
   jsonOption =
     description:
@@ -104,7 +105,7 @@ in
     configDir = mkOption {
       type = types.str;
       default = defaultConfigDir;
-      defaultText = lib.literalExpression ''"''${config.home.homeDirectory}/.agents/agent"'';
+      defaultText = lib.literalExpression ''"''${config.home.homeDirectory}/${profile}"'';
       description = "Agent profile directory. A custom value sets AGENT_CODING_AGENT_DIR for the session.";
     };
     settings = jsonOption "Settings written to settings.json.";
