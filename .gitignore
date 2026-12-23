@@ -11,3 +11,5 @@ result
 
 .cache
 coverage/
+
+/.claude/worktrees/

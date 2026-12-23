@@ -8,8 +8,8 @@ import {
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
 /**
- * Connects Pi's events to the recorder. Register this extension last: its
- * shutdown closes the export, so other extensions must stop their work first,
+ * Connects Pi events to the local timeline and optional recorder. Register
+ * this extension last: its shutdown closes the export, so other extensions must stop their work first,
  * and model timing starts after their prompt handlers.
  */
 export default function telemetry(pi: ExtensionAPI) {
@@ -19,15 +19,13 @@ export default function telemetry(pi: ExtensionAPI) {
 
   pi.on('session_start', (_event, context) => {
     runtime = openTelemetry();
-    if (runtime) {
-      session = new SessionTelemetry(runtime.recorder, {
-        agent: 'main',
-        isTool: (name) => pi.getAllTools().some((tool) => tool.name === name),
-      });
-      session.useModel(context.model);
-      session.skipEntries(context.sessionManager.getEntries());
-      registerSession(context, session);
-    }
+    session = new SessionTelemetry(runtime?.recorder, {
+      agent: 'main',
+      isTool: (name) => pi.getAllTools().some((tool) => tool.name === name),
+    });
+    session.useModel(context.model);
+    session.skipEntries(context.sessionManager.getEntries());
+    registerSession(context, session);
   });
   onRestartAfterError(pi, () => session?.restart());
   pi.on('model_select', ({ model }) => session?.useModel(model));
@@ -62,10 +60,15 @@ export default function telemetry(pi: ExtensionAPI) {
   });
   pi.on('session_shutdown', async (_event, context) => {
     session?.cacheWarming(context.sessionManager.getEntries());
-    await session?.shutdown();
-    unregisterSession(context);
+    const endingSession = session;
+    const endingRuntime = runtime;
     session = undefined;
-    await runtime?.close();
     runtime = undefined;
+    unregisterSession(context);
+    try {
+      await endingSession?.shutdown();
+    } finally {
+      await endingRuntime?.close();
+    }
   });
 }

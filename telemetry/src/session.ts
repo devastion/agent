@@ -1,4 +1,5 @@
 import { modelOutcome } from '@devastion/lib';
+import { RunTimeline } from './timeline.ts';
 import type { ChildKind } from '@devastion/lib';
 import type {
   ApprovalDecider,
@@ -23,8 +24,18 @@ import type {
 
 type Usage = Parameters<Recorder['recordUsage']>[3];
 
+function attempt<Result>(record: () => Result): Result | undefined {
+  try {
+    return record();
+  } catch {
+    return undefined;
+  }
+}
+
 export interface ChildTelemetryOptions {
   kind: ChildKind;
+  /** Local activity label only; never exported. */
+  role?: string;
   /** Names of the tools the child can call. */
   tools: ReadonlyArray<string>;
   toolCallId?: string | undefined;
@@ -34,34 +45,52 @@ export interface ChildTelemetryOptions {
 // A model can name any tool, so only export names that exist.
 const unknownTool = '_other';
 const childShutdownMs = 2000;
+const maxChecks = 128;
+const maxUntrackedTools = 128;
 
 interface SessionOptions {
   agent: AgentKind;
   isTool: (name: string) => boolean;
-  onFinish?: () => void;
+  onFinish?: (outcome: Outcome) => void;
+  timeline?: RunTimeline;
+  role?: string | undefined;
 }
 
+type Activity = Pick<Operation, 'finish'> & {
+  span: Operation | undefined;
+  tracked: boolean;
+};
+
 export class SessionTelemetry {
-  private readonly tools = new Map<string, Operation>();
-  private readonly checks = new Set<Operation>();
-  private run: Operation | undefined;
-  private compact: Operation | undefined;
-  private modelStartedAt: number | undefined;
+  readonly timeline: RunTimeline;
+  private readonly tools = new Map<string, Activity>();
+  private readonly untrackedTools = new Set<string>();
+  private untrackedToolCount = 0;
+  private readonly checks = new Set<Activity>();
+  private run: Activity | undefined;
+  private compact: Activity | undefined;
+  private request: ReturnType<RunTimeline['start']> | undefined;
   private lastModelOutcome: Outcome = 'success';
-  private readonly recorder: Recorder;
+  private readonly recorder: Recorder | undefined;
   private readonly agent: AgentKind;
+  private readonly role: string | undefined;
   private readonly isTool: (name: string) => boolean;
   private model: UsedModel | undefined;
   private entriesSeen = 0;
   private receivedToken = false;
   private closing = false;
-  private readonly childRuns = new Set<Promise<void>>();
-  private readonly onFinish: (() => void) | undefined;
+  private readonly childRuns = new Map<Promise<void>, () => void>();
+  private readonly onFinish: SessionOptions['onFinish'];
   private finished = false;
 
-  constructor(recorder: Recorder, { agent, isTool, onFinish }: SessionOptions) {
+  constructor(
+    recorder: Recorder | undefined,
+    { agent, isTool, onFinish, timeline, role }: SessionOptions,
+  ) {
+    this.timeline = timeline ?? new RunTimeline();
     this.recorder = recorder;
     this.agent = agent;
+    this.role = role;
     this.isTool = isTool;
     this.onFinish = onFinish;
   }
@@ -72,14 +101,14 @@ export class SessionTelemetry {
   }
 
   start(parent?: Operation) {
-    this.run ??= this.recorder.start(
-      { kind: 'run', agent: this.agent },
-      parent,
-    );
+    if (this.closing || this.finished) {
+      return;
+    }
+    this.run ??= this.activity({ kind: 'run', agent: this.agent }, parent);
   }
 
   action(action: Action, result: ActionResult) {
-    this.recorder.recordAction(action, result);
+    attempt(() => this.recorder?.recordAction(action, result));
   }
 
   approval(
@@ -87,22 +116,27 @@ export class SessionTelemetry {
     result: ApprovalResult,
     decider: ApprovalDecider,
   ) {
-    this.recorder.recordApproval(subject, result, decider);
+    attempt(() => this.recorder?.recordApproval(subject, result, decider));
   }
 
   restart() {
-    this.recorder.recordRetry(this.agent);
+    attempt(() => this.recorder?.recordRetry(this.agent));
   }
 
   /** Records cache warming, which Pi stores as entries without an event. */
   cacheWarming(entries: ReadonlyArray<SessionEntry>) {
+    if (!this.recorder) {
+      return;
+    }
     for (const entry of entries.slice(this.entriesSeen)) {
       if (entry.type === 'usage' && entry.kind === 'cache_warm') {
-        this.recorder.recordUsage(
-          this.agent,
-          'cache_warm',
-          { provider: entry.provider, model: entry.model },
-          entry.usage,
+        attempt(() =>
+          this.recorder?.recordUsage(
+            this.agent,
+            'cache_warm',
+            { provider: entry.provider, model: entry.model },
+            entry.usage,
+          ),
         );
       }
     }
@@ -114,12 +148,49 @@ export class SessionTelemetry {
     this.entriesSeen = entries.length;
   }
 
+  private label(name: string) {
+    return this.agent === 'main'
+      ? name
+      : `${this.agent}${this.role ? ` (${this.role})` : ''}: ${name}`;
+  }
+
+  private activity(...args: Parameters<Recorder['start']>): Activity {
+    const [details, , startedAt] = args;
+    const name = details.kind === 'tool' ? details.tool : details.kind;
+    const span = attempt(() => this.recorder?.start(...args));
+    const local = this.timeline.start(this.label(name), startedAt);
+    return {
+      span,
+      tracked: local.tracked,
+      finish(outcome, durationMs) {
+        local.finish(outcome, durationMs);
+        attempt(() => {
+          if (durationMs === undefined) {
+            span?.finish(outcome);
+          } else {
+            span?.finish(outcome, durationMs);
+          }
+        });
+      },
+    };
+  }
+
   startVerification(startedAt: number) {
-    const check = this.recorder.start(
+    if (this.closing || this.finished) {
+      return undefined;
+    }
+    if (this.checks.size >= maxChecks) {
+      this.timeline.discard();
+      return undefined;
+    }
+    const check = this.activity(
       { kind: 'verification', agent: this.agent },
       undefined,
       startedAt,
     );
+    if (!check.tracked && !check.span) {
+      return undefined;
+    }
     this.checks.add(check);
     return (outcome: 'success' | 'error' | 'cancelled') => {
       if (this.checks.delete(check)) {
@@ -138,84 +209,109 @@ export class SessionTelemetry {
     // A child that ignores cancellation must not hold up the export.
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([
-      Promise.all(this.childRuns),
+      Promise.all(this.childRuns.keys()),
       new Promise((resolve) => {
         timer = setTimeout(resolve, childShutdownMs);
       }),
     ]);
     clearTimeout(timer);
+    for (const cancel of this.childRuns.values()) {
+      cancel();
+    }
+    await Promise.all(this.childRuns.keys());
   }
 
   startCompaction() {
+    if (this.closing || this.finished) {
+      return;
+    }
     this.compact?.finish('cancelled');
-    this.compact = this.recorder.start(
+    this.compact = this.activity(
       { kind: 'compaction', agent: this.agent },
-      this.run,
+      this.run?.span,
     );
   }
 
   compaction(outcome: 'success' | 'error' | 'cancelled', usage?: Usage) {
+    if (!this.compact && (this.closing || this.finished)) {
+      return;
+    }
     this.compact?.finish(outcome);
     this.compact = undefined;
     this.usage('compaction', usage);
   }
 
-  child({ kind, tools, toolCallId, queuedAt }: ChildTelemetryOptions) {
-    if (this.closing) {
+  child({ kind, role, tools, toolCallId, queuedAt }: ChildTelemetryOptions) {
+    if (this.closing || this.finished) {
       return undefined;
     }
     let settle!: () => void;
     const done = new Promise<void>((resolve) => {
       settle = resolve;
     });
-    this.childRuns.add(done);
     const child = new SessionTelemetry(this.recorder, {
       agent: kind,
+      timeline: this.timeline,
+      role,
       isTool: (name) => tools.includes(name),
       onFinish: () => {
         this.childRuns.delete(done);
         settle();
       },
     });
+    this.childRuns.set(done, () => child.finish('cancelled'));
     if (queuedAt !== undefined) {
-      this.recorder.recordLatency('queue', kind, performance.now() - queuedAt);
+      attempt(() =>
+        this.recorder?.recordLatency(
+          'queue',
+          kind,
+          performance.now() - queuedAt,
+        ),
+      );
     }
     // Memory drafts come from a command, not from the current run.
     child.start(
       kind === 'memory'
         ? undefined
-        : (toolCallId && this.tools.get(toolCallId)) || this.run,
+        : (toolCallId && this.tools.get(toolCallId)?.span) || this.run?.span,
     );
     return child;
   }
 
   observe(event: AgentSessionEvent, cancelled = false) {
+    if (this.closing || this.finished) {
+      return;
+    }
     switch (event.type) {
       case 'turn_start':
-        this.modelStartedAt = performance.now();
+        this.request?.finish('cancelled');
+        this.request = this.timeline.start(this.label('model'));
         this.receivedToken = false;
         break;
       case 'message_update': {
         const delta = event.assistantMessageEvent;
+        const request = this.request;
         if (
           !this.receivedToken &&
-          this.modelStartedAt !== undefined &&
+          request &&
           (delta.type === 'text_delta' ||
             delta.type === 'thinking_delta' ||
             delta.type === 'toolcall_delta') &&
           delta.delta
         ) {
           this.receivedToken = true;
-          this.recorder.recordLatency(
-            'first_token',
-            this.agent,
-            performance.now() - this.modelStartedAt,
+          attempt(() =>
+            this.recorder?.recordLatency(
+              'first_token',
+              this.agent,
+              performance.now() - request.started,
+            ),
           );
         }
         break;
       }
       case 'auto_retry_start':
-        this.recorder.recordRetry(this.agent);
+        this.restart();
         break;
       case 'compaction_start':
         this.startCompaction();
@@ -233,62 +329,90 @@ export class SessionTelemetry {
           this.usage('tool', message.usage);
           break;
         }
-        if (this.modelStartedAt === undefined) {
+        if (!this.request) {
           break;
         }
         if (message.role !== 'assistant') {
           // Pi handles the prompt inside the turn, and a routed subagent can
           // run there. The model request starts after it.
-          this.modelStartedAt = performance.now();
+          this.request.restart();
           break;
         }
         const { provider, model, responseModel, stopReason, usage } = message;
         const outcome = modelOutcome(stopReason);
-        const duration = message.durationMs;
+        const ms = message.durationMs;
+        const duration =
+          ms !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : undefined;
         const startedAt =
-          duration !== undefined && Number.isFinite(duration) && duration >= 0
-            ? performance.now() - duration
-            : this.modelStartedAt;
+          duration === undefined
+            ? this.request.started
+            : performance.now() - duration;
+        this.request.finish(outcome, duration);
+        this.request = undefined;
         const used = { provider, model, responseModel };
-        this.recorder
-          .start(
-            { kind: 'model', agent: this.agent, ...used },
-            this.run,
-            startedAt,
-          )
-          .finish(outcome);
-        this.recorder.recordUsage(this.agent, 'message', used, usage);
+        attempt(() =>
+          this.recorder
+            ?.start(
+              { kind: 'model', agent: this.agent, ...used },
+              this.run?.span,
+              startedAt,
+            )
+            .finish(outcome),
+        );
+        attempt(() =>
+          this.recorder?.recordUsage(this.agent, 'message', used, usage),
+        );
         this.model = { provider, model };
         this.lastModelOutcome = outcome;
-        this.modelStartedAt = undefined;
         break;
       }
-      case 'tool_execution_start':
-        this.tools.set(
-          event.toolCallId,
-          this.recorder.start(
-            this.tool(event.toolName),
-            (event.parentToolCallId &&
-              this.tools.get(event.parentToolCallId)) ||
-              this.run,
-          ),
+      case 'tool_execution_start': {
+        this.tools.get(event.toolCallId)?.finish('cancelled');
+        const tool = this.activity(
+          this.tool(event.toolName),
+          (event.parentToolCallId &&
+            this.tools.get(event.parentToolCallId)?.span) ||
+            this.run?.span,
         );
+        if (tool.tracked || tool.span) {
+          this.tools.set(event.toolCallId, tool);
+        } else if (this.untrackedTools.size < maxUntrackedTools) {
+          this.tools.delete(event.toolCallId);
+          this.untrackedTools.add(event.toolCallId);
+        } else {
+          this.tools.delete(event.toolCallId);
+          this.untrackedToolCount++;
+        }
         break;
+      }
       case 'tool_execution_end': {
-        const tool =
-          this.tools.get(event.toolCallId) ??
-          this.recorder.start(
-            this.tool(event.toolName),
-            this.run,
-            event.durationMs === undefined
-              ? undefined
-              : performance.now() - event.durationMs,
+        const tracked = this.tools.get(event.toolCallId);
+        this.tools.delete(event.toolCallId);
+        if (tracked) {
+          tracked.finish(
+            event.isError ? (cancelled ? 'cancelled' : 'error') : 'success',
+            event.durationMs,
           );
+          break;
+        }
+        if (this.untrackedTools.delete(event.toolCallId)) {
+          break;
+        }
+        if (this.untrackedToolCount > 0) {
+          this.untrackedToolCount--;
+          break;
+        }
+        const tool = this.activity(
+          this.tool(event.toolName),
+          this.run?.span,
+          event.durationMs === undefined
+            ? undefined
+            : performance.now() - event.durationMs,
+        );
         tool.finish(
           event.isError ? (cancelled ? 'cancelled' : 'error') : 'success',
           event.durationMs,
         );
-        this.tools.delete(event.toolCallId);
         break;
       }
       default:
@@ -313,25 +437,44 @@ export class SessionTelemetry {
 
   private usage(source: UsageSource, usage: Usage | undefined) {
     if (usage) {
-      this.recorder.recordUsage(this.agent, source, this.model, usage);
+      attempt(() =>
+        this.recorder?.recordUsage(this.agent, source, this.model, usage),
+      );
     }
   }
 
   finish(outcome = this.lastModelOutcome) {
+    if (this.finished) {
+      return;
+    }
+    if (this.onFinish) {
+      for (const check of this.checks) {
+        check.finish('cancelled');
+      }
+      this.checks.clear();
+      for (const cancel of this.childRuns.values()) {
+        cancel();
+      }
+    }
     for (const tool of this.tools.values()) {
       tool.finish('cancelled');
     }
     this.tools.clear();
+    if (this.closing || this.onFinish) {
+      this.untrackedTools.clear();
+      this.untrackedToolCount = 0;
+    }
     if (this.compact) {
       this.compaction('cancelled');
     }
     this.run?.finish(outcome);
     this.run = undefined;
-    this.modelStartedAt = undefined;
+    this.request?.finish(outcome === 'error' ? 'error' : 'cancelled');
+    this.request = undefined;
     this.lastModelOutcome = 'success';
-    if (!this.finished) {
+    if (this.onFinish) {
       this.finished = true;
-      this.onFinish?.();
+      this.onFinish(outcome);
     }
   }
 }

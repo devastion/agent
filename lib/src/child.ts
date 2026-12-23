@@ -35,6 +35,7 @@ export type ChildRequest = {
   role: ChildRole;
   task: string;
   context: ExtensionContext;
+  cwd?: string;
   kind: ChildKind;
   pi: ExtensionAPI;
   model?: Model;
@@ -129,6 +130,7 @@ export async function executeChild(
     role,
     task,
     context,
+    cwd: requestedCwd,
     kind,
     pi,
     model = resolveModel(role, context),
@@ -151,7 +153,7 @@ export async function executeChild(
   if (!isRegistryModel(model)) {
     throw new Error('The selected model has no provider API.');
   }
-  const { cwd } = context;
+  const cwd = requestedCwd ?? context.cwd;
   const modelRuntime = await ModelRuntime.create({
     authPath: join(agentDir, 'auth.json'),
     modelsPath: null,

@@ -26,7 +26,7 @@ import {
 } from '../lib/tests/ui/harness.ts';
 import doctor, { sandboxStatus } from '../extensions/doctor.ts';
 import followup, { lastFollowups } from '../extensions/followup.ts';
-import verify from '../extensions/verify.ts';
+import verify, { failureExcerpt } from '../extensions/verify.ts';
 import { startVerification } from '@devastion/telemetry';
 import tasks, { readTasks } from '../extensions/tasks.ts';
 import { discoverRoles } from '../extensions/subagents/roles.ts';
@@ -40,17 +40,24 @@ function harness(
   cwd: string,
   name: 'tasks' | 'verify' | 'doctor' | 'followup',
   trusted = true,
+  beforeFinish: ReadonlyArray<
+    'build' | 'check' | 'lint' | 'typecheck' | 'test' | 'knip'
+  > = [],
 ) {
   const manager = SessionManager.inMemory(cwd);
   const events: ExtensionAPI['events'] = createEventBus();
   let handler: RegisteredCommand['handler'] | undefined;
   const listeners = new Map<
     string,
-    (event: object, ctx: ExtensionContext) => void
+    (
+      event: object,
+      ctx: ExtensionContext,
+    ) => object | void | Promise<object | void>
   >();
   const appendEntry = vi.fn((key: string, data: unknown) =>
     manager.appendCustomEntry(key, data),
   );
+  const sendMessage = vi.fn<ExtensionAPI['sendMessage']>();
   let tool:
     | Pick<Parameters<ExtensionAPI['registerTool']>[0], 'execute'>
     | undefined;
@@ -58,19 +65,26 @@ function harness(
     ExtensionAPI,
     | 'events'
     | 'appendEntry'
+    | 'sendMessage'
     | 'getCommands'
     | 'registerCommand'
     | 'registerTool'
   > & {
     on(
       event: string,
-      callback: (event: object, ctx: ExtensionContext) => void,
+      callback: (
+        event: object,
+        ctx: ExtensionContext,
+      ) => object | void | Promise<object | void>,
     ): void;
   } = {
     events,
     on: (
       event: string,
-      callback: (event: object, ctx: ExtensionContext) => void,
+      callback: (
+        event: object,
+        ctx: ExtensionContext,
+      ) => object | void | Promise<object | void>,
     ) => {
       listeners.set(event, callback);
     },
@@ -87,6 +101,7 @@ function harness(
     appendEntry: (key: string, data?: unknown) => {
       appendEntry(key, data);
     },
+    sendMessage,
     getCommands: (): ReturnType<ExtensionAPI['getCommands']> => [
       {
         source: 'prompt',
@@ -130,7 +145,7 @@ function harness(
     tasks(pi);
   }
   if (name === 'verify') {
-    verify(pi, sandbox);
+    verify(pi, sandbox, { beforeFinish });
   }
   if (!handler) {
     throw new Error('Missing command handler');
@@ -195,7 +210,10 @@ function harness(
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Provide only the context members used by the panel.
   const context = ctx as ExtensionCommandContext;
-  const emit = (key: string, event: object = {}) =>
+  const emit = (key: string, event: object = {}) => {
+    void listeners.get(key)?.(event, context);
+  };
+  const emitAsync = (key: string, event: object = {}) =>
     listeners.get(key)?.(event, context);
   emit('project_trust');
   emit('session_start');
@@ -205,10 +223,11 @@ function harness(
     getEditorText,
     setEditorText,
     appendEntry,
+    sendMessage,
     emit,
-    emitAgentSettled: (aborted = false) =>
-      listeners.get('agent_settled')?.({ aborted }, context),
-    startAgent: () => listeners.get('agent_start')?.({}, context),
+    emitAsync,
+    emitAgentSettled: (aborted = false) => emit('agent_settled', { aborted }),
+    startAgent: () => emit('agent_start'),
     select,
     confirm,
     input,
@@ -351,6 +370,23 @@ function reply(manager: SessionManager, text: string) {
   });
 }
 
+test('tasks can park and resume work without counting parked items as active', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'tasks-'));
+  const app = harness(dir.path, 'tasks');
+  await app.execute({ title: 'Update the docs', state: 'running' });
+  await app.execute({ id: 1, state: 'parked' });
+  expect(readTasks(app.context)).toEqual([
+    { id: 1, title: 'Update the docs', state: 'parked' },
+  ]);
+  expect(app.setStatus).toHaveBeenLastCalledWith(
+    'agent.tasks',
+    'Tasks 0/0 · 1 parked',
+  );
+  await app.execute({ id: 1, state: 'pending' });
+  expect(readTasks(app.context)[0]?.state).toBe('pending');
+  expect(app.setStatus).toHaveBeenLastCalledWith('agent.tasks', 'Tasks 0/1');
+});
+
 test('followup hints without opening a dialog and only drafts the chosen action', async () => {
   using dir = mkdtempDisposableSync(join(tmpdir(), 'followup-'));
   const app = harness(dir.path, 'followup');
@@ -460,6 +496,148 @@ test('verify rechecks project trust after a user approves execution', async () =
   await app.run();
   expect(app.exec).toHaveBeenCalledTimes(2);
   expect(app.appendEntry).not.toHaveBeenCalled();
+});
+
+test('verify sends bounded command-status evidence to the next model turn', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.select.mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(true);
+  app.exec.mockImplementationOnce(async (_command, _cwd, { onData }) => {
+    onData(Buffer.from('PRIVATE'.repeat(10_000)));
+    return { exitCode: 0 };
+  });
+  const done = app.run();
+  await app.ready();
+  app.close();
+  await done;
+  expect(app.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      customType: 'agent:verification',
+      display: true,
+      content: expect.stringContaining('npm run test: passed (exit 0'),
+    }),
+    { triggerTurn: false },
+  );
+  const evidence = String(app.sendMessage.mock.calls[0]?.[0].content);
+  expect(evidence.length).toBeLessThan(1000);
+  expect(evidence).not.toContain('PRIVATE');
+});
+
+test('marks manual verification evidence stale after an edit and aborted turn', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify');
+  discover(app);
+  app.select.mockResolvedValueOnce('npm run test');
+  app.confirm.mockResolvedValueOnce(true);
+  app.exec.mockResolvedValueOnce({ exitCode: 0 });
+  const done = app.run();
+  await app.ready();
+  app.close();
+  await done;
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  app.emitAgentSettled(true);
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('Verification evidence is stale');
+  expect(
+    await app.emitAsync('agent_before_settle', {
+      outcome: 'completed',
+      continue: false,
+      entries: [],
+    }),
+  ).toBeUndefined();
+});
+
+test('automatic successful checks send evidence back to the assistant', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify', true, ['test']);
+  app.exec.mockImplementation(async (command, _cwd, { onData }) => {
+    if (command.startsWith('for f ')) {
+      onData(Buffer.from('package.json\npnpm-lock.yaml\n'));
+      return { exitCode: 0 };
+    }
+    if (command === 'cat package.json') {
+      onData(Buffer.from('{"scripts":{"test":"vitest run"}}'));
+      return { exitCode: 0 };
+    }
+    return { exitCode: 0 };
+  });
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('pnpm run test: passed (exit 0');
+});
+
+test('automatic verification returns the same focused failure excerpt', async () => {
+  using dir = mkdtempDisposableSync(join(tmpdir(), 'verify-'));
+  const app = harness(dir.path, 'verify', true, ['test']);
+  app.exec.mockImplementation(async (command, _cwd, { onData }) => {
+    if (command.startsWith('for f ')) {
+      onData(Buffer.from('package.json\npnpm-lock.yaml\n'));
+      return { exitCode: 0 };
+    }
+    if (command === 'cat package.json') {
+      onData(Buffer.from('{"scripts":{"test":"vitest run"}}'));
+      return { exitCode: 0 };
+    }
+    onData(
+      Buffer.from(
+        'FAIL tests/example.test.ts: expected 1 to be 2\n' +
+          'coverage detail\n'.repeat(500) +
+          'Summary: 1 failed, 99 passed',
+      ),
+    );
+    return { exitCode: 1 };
+  });
+  app.emit('tool_result', {
+    type: 'tool_result',
+    toolName: 'write',
+    isError: false,
+  });
+  const boundary = await app.emitAsync('agent_before_settle', {
+    outcome: 'completed',
+    continue: false,
+    entries: [],
+  });
+  expect(boundary).toMatchObject({ continue: true });
+  expect(JSON.stringify(boundary)).toContain('pnpm run test: failed (exit 1');
+  expect(JSON.stringify(boundary)).toContain(
+    'FAIL tests/example.test.ts: expected 1 to be 2',
+  );
+  expect(JSON.stringify(boundary)).toContain('Summary: 1 failed, 99 passed');
+  expect(JSON.stringify(boundary)).toContain('[intermediate output omitted]');
+});
+
+test('verification excerpts keep early diagnostics and final summaries under the existing budget', () => {
+  const diagnostic = 'FAIL tests/example.test.ts: expected 1 to be 2';
+  const output = `${diagnostic}\n${'coverage detail\n'.repeat(500)}Summary: 1 failed, 99 passed`;
+  const excerpt = failureExcerpt(output);
+  expect(excerpt).toContain(diagnostic);
+  expect(excerpt).toContain('Summary: 1 failed, 99 passed');
+  expect(excerpt).toContain('[intermediate output omitted]');
+  expect(excerpt.length).toBeLessThanOrEqual(3000);
+  expect(failureExcerpt('short diagnostic')).toBe('short diagnostic');
+  expect(failureExcerpt('unclassified output\n'.repeat(500))).toMatch(
+    /^\[intermediate output omitted\][\s\S]*$/u,
+  );
 });
 
 test('verify runs only approved selections and records masked failures', async () => {

@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-tui';
 
 import {
+  activityFrame,
   createInterview,
   fit,
   frame,
@@ -133,6 +134,27 @@ export const samples: ReadonlyArray<Sample> = [
     build: still((width, { theme }) => [
       fit(gradient(theme, 'A gradient sweep across one line'), width),
     ]),
+  },
+  {
+    name: 'Activity',
+    state: 'Parallel jobs',
+    build: still((width, { theme }) =>
+      activityFrame(
+        theme,
+        width,
+        [
+          { name: 'scout', started: 1000, status: 'running' },
+          { name: 'reviewer', started: 500, finished: 2500, status: 'error' },
+          {
+            name: 'verifier',
+            started: 2000,
+            finished: 3500,
+            status: 'success',
+          },
+        ],
+        4000,
+      ),
+    ),
   },
   {
     name: 'Interview',

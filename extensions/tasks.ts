@@ -8,15 +8,32 @@ import { Type } from 'typebox';
 import type { Static } from 'typebox';
 import { Check } from 'typebox/value';
 
-const states = ['pending', 'running', 'completed', 'cancelled'] as const;
+const legacyStates = ['pending', 'running', 'completed', 'cancelled'] as const;
+const states = [
+  'pending',
+  'running',
+  'parked',
+  'completed',
+  'cancelled',
+] as const;
 // Google's API needs a string enum here instead of a union of literals.
+const legacyState = Type.Enum([...legacyStates], { type: 'string' });
 const state = Type.Enum([...states], { type: 'string' });
 const title = Type.String({ minLength: 1, maxLength: 240 });
-const snapshot = Type.Object({
+const task = Type.Object({ id: Type.Integer({ minimum: 1 }), title, state });
+const legacySnapshot = Type.Object({
   version: Type.Literal(1),
   tasks: Type.Array(
-    Type.Object({ id: Type.Integer({ minimum: 1 }), title, state }),
+    Type.Object({
+      id: Type.Integer({ minimum: 1 }),
+      title,
+      state: legacyState,
+    }),
   ),
+});
+const snapshot = Type.Object({
+  version: Type.Literal(2),
+  tasks: Type.Array(task),
 });
 type Task = Static<typeof snapshot>['tasks'][number];
 const key = 'agent.tasks';
@@ -27,17 +44,26 @@ export function readTasks(
   const entry = context.sessionManager
     .getBranch()
     .findLast((item) => item.type === 'custom' && item.customType === key);
-  return entry?.type === 'custom' && Check(snapshot, entry.data)
-    ? entry.data.tasks
-    : [];
+  if (entry?.type !== 'custom') {
+    return [];
+  }
+  if (Check(snapshot, entry.data)) {
+    return entry.data.tasks;
+  }
+  return Check(legacySnapshot, entry.data) ? entry.data.tasks : [];
 }
 
 function refresh(context: ExtensionContext, items = readTasks(context)) {
-  const active = items.filter((item) => item.state !== 'cancelled');
+  const active = items.filter(
+    (item) => item.state !== 'cancelled' && item.state !== 'parked',
+  );
   const done = active.filter((item) => item.state === 'completed').length;
+  const parked = items.filter((item) => item.state === 'parked').length;
   context.ui.setStatus(
     key,
-    active.length ? `Tasks ${done}/${active.length}` : undefined,
+    active.length || parked
+      ? `Tasks ${done}/${active.length}${parked ? ` · ${parked} parked` : ''}`
+      : undefined,
   );
 }
 
@@ -45,7 +71,7 @@ export default function tasks(pi: ExtensionAPI) {
   const mask = (text: string) =>
     displayLabel(sessionMask(pi.events).mask(text)).slice(0, 240);
   function save(context: ExtensionContext, items: Array<Task>) {
-    pi.appendEntry(key, { version: 1, tasks: items });
+    pi.appendEntry(key, { version: 2, tasks: items });
     refresh(context, items);
   }
   pi.on('session_start', (_, ctx) => refresh(ctx));
@@ -57,7 +83,7 @@ export default function tasks(pi: ExtensionAPI) {
     promptSnippet: 'Track progress on multi-step work in this session branch',
     executionMode: 'sequential',
     description:
-      'List tasks with {}. Create with title and optional state. Supply id to change title or state, including completed or cancelled.',
+      'List tasks with {}. Create with title and optional state; supply id to update. Set parked to pause or pending/running to resume.',
     parameters: Type.Object({
       id: Type.Optional(Type.Integer({ minimum: 1 })),
       title: Type.Optional(title),

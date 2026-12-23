@@ -28,7 +28,8 @@ const { createApprovalState } =
   await import('./extensions/sandbox/approval-state.ts');
 const { resolveSandboxConfiguration } =
   await import('./extensions/sandbox/configuration.ts');
-const { createSandbox } = await import('./extensions/sandbox/runtime.ts');
+const { createPreviewSandbox, createSandbox } =
+  await import('./extensions/sandbox/runtime.ts');
 const workspace = process.cwd();
 try {
   const configuration = resolveSandboxConfiguration(
@@ -38,6 +39,23 @@ try {
     policyPath,
   );
   const approvalState = createApprovalState();
+  const worker = join(import.meta.dirname, 'sandbox-worker.mjs');
+  const previewSandbox = (
+    alternative: string,
+    parent: string,
+    signal: AbortSignal,
+  ) => {
+    signal.throwIfAborted();
+    return createPreviewSandbox(
+      alternative,
+      parent,
+      worker,
+      configuration.agentDir,
+      configuration.policyPath,
+      configuration.policy,
+      approvalState,
+    );
+  };
   if (
     !configuration.active ||
     configuration.policy === undefined ||
@@ -49,13 +67,14 @@ try {
         undefined,
         approvalState,
         configuration,
+        previewSandbox,
       ),
     });
   } else {
     const sandbox = await createSandbox(
       policyPath,
       workspace,
-      join(import.meta.dirname, 'sandbox-worker.mjs'),
+      worker,
       configuration.agentDir,
       configuration.policy,
       approvalState,
@@ -68,6 +87,7 @@ try {
         sandbox,
         approvalState,
         configuration,
+        previewSandbox,
       ),
     });
   }

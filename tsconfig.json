@@ -27,5 +27,6 @@
     "extensions",
     "tests",
     "vite.config.ts"
-  ]
+  ],
+  "exclude": [".claude/worktrees/**"]
 }

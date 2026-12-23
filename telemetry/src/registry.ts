@@ -32,6 +32,10 @@ export function unregisterSession({ sessionManager }: Session) {
   sessions.delete(sessionManager);
 }
 
+export function sessionTimeline({ sessionManager }: Session) {
+  return sessions.get(sessionManager)?.timeline;
+}
+
 export function recordAction(
   { sessionManager }: Partial<Session>,
   action: Action,

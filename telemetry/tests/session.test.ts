@@ -163,6 +163,182 @@ test('waits for cancelled child telemetry before session shutdown completes', as
   );
 });
 
+test('closes late child operations at the shutdown deadline and rejects late checks', async () => {
+  vi.useFakeTimers();
+  try {
+    const context: Operation['context'] = {
+      getValue: () => undefined,
+      setValue: () => context,
+      deleteValue: () => context,
+    };
+    const start = vi.fn<Recorder['start']>(() => ({
+      context,
+      finish: vi.fn(),
+    }));
+    const session = new SessionTelemetry(
+      {
+        start,
+        recordUsage: vi.fn(),
+        recordLatency: vi.fn(),
+        recordRetry: vi.fn(),
+        recordAction: vi.fn(),
+        recordApproval: vi.fn(),
+      },
+      { agent: 'main', isTool: () => true },
+    );
+    session.start();
+    const child = session.child({ kind: 'subagent', role: 'scout', tools: [] });
+    child?.start();
+    const finishCheck = child?.startVerification(performance.now());
+    const shutdown = session.shutdown();
+    expect(session.startVerification(performance.now())).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2000);
+    await shutdown;
+    const before = session.timeline.snapshot();
+    expect(before.running).toBe(0);
+    expect(before.rows).toContainEqual(
+      expect.objectContaining({
+        label: 'subagent (scout): verification',
+        status: 'cancelled',
+      }),
+    );
+    child?.observe({ type: 'turn_start' });
+    child?.finish('success');
+    finishCheck?.('success');
+    expect(session.timeline.snapshot()).toEqual(before);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('recorder failures cannot orphan local operations or block child shutdown', async () => {
+  const context: Operation['context'] = {
+    getValue: () => undefined,
+    setValue: () => context,
+    deleteValue: () => context,
+  };
+  const finish = vi.fn<Operation['finish']>(() => {
+    throw new Error('export failed');
+  });
+  const session = new SessionTelemetry(
+    {
+      start: vi.fn<Recorder['start']>(() => ({ context, finish })),
+      recordUsage: vi.fn(),
+      recordLatency: vi.fn(),
+      recordRetry: vi.fn(),
+      recordAction: vi.fn(),
+      recordApproval: vi.fn(),
+    },
+    { agent: 'main', isTool: () => true },
+  );
+  session.start();
+  const child = session.child({ kind: 'subagent', role: 'scout', tools: [] });
+  child?.start();
+  child?.observe({ type: 'turn_start' });
+  expect(() => child?.finish('success')).not.toThrow();
+  await expect(session.shutdown()).resolves.toBeUndefined();
+  expect(session.timeline.snapshot().running).toBe(0);
+  expect(finish).toHaveBeenCalled();
+});
+
+test('does not retain verification handles rejected by the active-row limit', async () => {
+  const session = new SessionTelemetry(undefined, {
+    agent: 'main',
+    isTool: () => true,
+  });
+  const checks = Array.from({ length: 10_000 }, () =>
+    session.startVerification(0),
+  );
+  expect(checks.filter((check) => check !== undefined)).toHaveLength(128);
+  expect(session.timeline.snapshot()).toMatchObject({
+    running: 128,
+    dropped: 9872,
+  });
+  await session.shutdown();
+  expect(session.timeline.snapshot().running).toBe(0);
+});
+
+test('does not resurrect a tool rejected at the active-row limit', () => {
+  const session = new SessionTelemetry(undefined, {
+    agent: 'main',
+    isTool: () => true,
+  });
+  const checks = Array.from({ length: 128 }, () =>
+    session.startVerification(0),
+  );
+  session.observe({
+    type: 'tool_execution_start',
+    toolName: 'read',
+    toolCallId: 'overflow',
+    args: {},
+  });
+  checks[0]?.('success');
+  session.observe({
+    type: 'tool_execution_end',
+    toolName: 'read',
+    toolCallId: 'overflow',
+    result: {},
+    isError: false,
+    durationMs: 25,
+  });
+  expect(session.timeline.snapshot()).toMatchObject({
+    running: 127,
+    dropped: 1,
+  });
+  expect(session.timeline.snapshot().rows).not.toContainEqual(
+    expect.objectContaining({ label: 'read' }),
+  );
+  session.observe({
+    type: 'tool_execution_end',
+    toolName: 'read',
+    toolCallId: 'unobserved',
+    result: {},
+    isError: false,
+    durationMs: 50,
+  });
+  expect(session.timeline.snapshot().rows).toContainEqual(
+    expect.objectContaining({
+      label: 'read',
+      status: 'success',
+      durationMs: 50,
+    }),
+  );
+  expect(session.timeline.snapshot().dropped).toBe(1);
+});
+
+test('enforces the verification handle cap with and without a recorder', async () => {
+  const context: Operation['context'] = {
+    getValue: () => undefined,
+    setValue: () => context,
+    deleteValue: () => context,
+  };
+  const finish = vi.fn<Operation['finish']>();
+  const start = vi.fn<Recorder['start']>(() => ({ context, finish }));
+  const session = new SessionTelemetry(
+    {
+      start,
+      recordUsage: vi.fn(),
+      recordLatency: vi.fn(),
+      recordRetry: vi.fn(),
+      recordAction: vi.fn(),
+      recordApproval: vi.fn(),
+    },
+    { agent: 'main', isTool: () => true },
+  );
+  const checks = Array.from({ length: 10_000 }, () =>
+    session.startVerification(0),
+  );
+  expect(checks.filter((check) => check !== undefined)).toHaveLength(128);
+  expect(start).toHaveBeenCalledTimes(128);
+  expect(session.timeline.snapshot()).toMatchObject({
+    running: 128,
+    dropped: 9872,
+  });
+  await session.shutdown();
+  expect(finish).toHaveBeenCalledTimes(128);
+  expect(session.timeline.snapshot().running).toBe(0);
+});
+
 test('attributes routed responses and tool-result usage without exporting tool names', () => {
   const tokens = {
     input: 5,

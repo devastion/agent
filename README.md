@@ -316,12 +316,13 @@ Press `Space s` to stash the draft or `Space S` to choose a stashed draft. The s
 
 Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
 
-- Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
+- Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. Set a task to `parked` to pause it; resume it by setting it to `pending` or `running`. Parked tasks stay visible in a separate footer count. Task snapshots follow the current session branch across compaction and resume.
 - Use `/review-code` for a read-only review with concrete findings. Without arguments it covers staged, unstaged and untracked changes.
 - After a response, `/followup` opens any next steps the assistant explicitly suggested. Choosing one puts it in the editor for review; it is not sent automatically. Existing editor text is preserved.
-- Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. Choose `Fix this` to put the failed commands and their masked output in the editor, below any draft, then edit and send it. The sandbox runs checks offline.
+- Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. On long failures, the repair prompt preserves the first recognized diagnostic and final output, with omitted output marked. Choose `Fix this` to put the failed commands and their masked output in the editor, below any draft, then edit and send it. The sandbox runs checks offline.
 - Set `verify.beforeFinish`, for example to `["check", "test"]`, to run those checks before Agent finishes a run that edited files. Agent runs the ones the project defines and sends failures back to the model, at most twice. It needs explicit workspace trust, and it runs project code without asking. Only the `edit` and `write` tools count as edits, including those of subagents. Press Esc to cancel the checks.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
+- Use `/runs` to inspect active and recent model, tool, compaction, verification and subagent operations. The in-memory timeline works without an OTLP endpoint and keeps at most 128 active and 200 recent operations for the current session. In wide TUI windows, the Activity HUD shows active subagents and briefly keeps their results visible.
 - Set `usage.costLimit` to stop a run once the session has cost that many US dollars. Agent checks after each turn, when the tools have finished. A subagent's cost counts when it returns, so a batch can pass the limit. Some prices are estimates. After the limit, each new run stops after one reply.
 
 `/verify` and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
@@ -435,7 +436,9 @@ Put project roles in `.agents/agents/`. These override legacy `.pi/agents/` role
 
 If you specify `--tools`, a child can use only the selected tools that its role permits. `--exclude-tools` also applies to children.
 
-Each child uses a fresh conversation in the current workspace. The parent waits for the batch, which can run up to four read-only tasks at a time by default. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Enable the macOS sandbox to isolate the filesystem access of child tools.
+Each child uses a fresh conversation in the current workspace. For review, run a successful `git diff HEAD` first, then set `includeLastDiff: true` on the read-only `reviewer` task. Agent passes that bounded, redacted result to the reviewer only in an explicitly trusted workspace; it does not add the patch to the parent's delegation prompt. A later Bash result or session branch change invalidates the diff. Untracked files are not included, so name relevant untracked paths in the task separately. The parent waits for the batch, which can run up to four read-only tasks at a time by default. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Enable the macOS sandbox to isolate the filesystem access of child tools.
+
+Use `alternatives` instead of `tasks` to compare two or more independent Bash-capable candidates. Each starts from the same committed `HEAD` in a detached clone, not from staged, unstaged, or untracked workspace changes. Skills and project context files are withheld. On macOS, each candidate runs under a network-denied Seatbelt profile, even when the parent sandbox is off. Only a bounded, redacted diff is returned; the temporary clone is removed, and Agent never merges or applies it. Alternatives require an explicitly trusted local Git repository with a committed `HEAD`; unsupported or unisolated cases fail closed. They are preview-only and currently unavailable outside macOS.
 
 #### Automatic routing
 
@@ -480,7 +483,7 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 agent
 
 For a remote collector, set the same variable to its HTTPS URL. If it requires authentication, set `OTEL_EXPORTER_OTLP_HEADERS` to the required headers. The exporter uses OTLP over HTTP with Protobuf. The standard per-signal endpoint and header variables can override the shared values. Each process exports a random `service.instance.id`, so a collector can tell agents that run at the same time apart. Set `OTEL_RESOURCE_ATTRIBUTES` to add your own attributes.
 
-Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
+OTLP export is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` to turn it off when an endpoint is configured.
 
 ## Development
 
@@ -523,4 +526,4 @@ For shared non-UI functions, add modules under `lib/src/`, export them from `lib
 - Test UI behavior using `lib/tests/ui/harness.ts` and `vite-plus/test`. Check terminal-cell widths and applicable ASCII, Unicode and Nerd Font glyph sets.
 - Add shared non-UI tests under `lib/tests/`. Do not add package export paths beyond `.` and `./ui` in `lib/package.json`.
 
-Use `vp test run <path>` for focused tests; run `vp run validate` for the complete check. After a dependency change, run `nix build .#agent.pnpmDeps --rebuild --no-link` and copy the reported hash to `pnpmDeps` in `nix/package.nix`.
+Use `vp run focus <path>` for focused tests that launch the CLI; it builds first and skips coverage. Use `vp test run <path>` for focused unit tests that do not need `dist/`. Run `vp run validate` for the complete check. After a dependency change, run `nix build .#agent.pnpmDeps --rebuild --no-link` and copy the reported hash to `pnpmDeps` in `nix/package.nix`.

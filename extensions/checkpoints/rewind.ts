@@ -1,5 +1,18 @@
 import { isRecord } from '@devastion/lib';
+import type { FileSnapshot } from '@devastion/lib';
 import type { SessionEntry } from '@earendil-works/pi-coding-agent';
+
+export interface RewindFile {
+  current: FileSnapshot;
+  original: FileSnapshot;
+}
+
+export function selectRewindFiles(
+  files: ReadonlyArray<RewindFile>,
+  selectedPaths: ReadonlySet<string>,
+) {
+  return files.filter(({ original }) => selectedPaths.has(original.path));
+}
 
 /**
  * Finds the first checkpoint of each file after an entry. It holds the file as

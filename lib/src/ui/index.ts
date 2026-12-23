@@ -1,4 +1,5 @@
 export * from './tokens.ts';
+export * from './activity.ts';
 export * from './scroll.ts';
 export * from './display-label.ts';
 export * from './layout.ts';

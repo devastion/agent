@@ -2,6 +2,7 @@ import { executeChild } from '@devastion/lib';
 import {
   openTelemetry,
   recordApproval,
+  sessionTimeline,
   startChildTelemetry,
   startVerification,
 } from '@devastion/telemetry';
@@ -12,9 +13,16 @@ import type {
   ExtensionCommandContext,
 } from '@earendil-works/pi-coding-agent';
 import { expect, test, vi } from 'vite-plus/test';
+import { createOverlay, plain } from '../../lib/tests/ui/harness.ts';
+import activityExtension from '../../extensions/activity.ts';
+import runsExtension from '../../extensions/runs.ts';
 import telemetry from '../../extensions/telemetry/index.ts';
 import usage from '../../extensions/usage.ts';
 import { runChild } from '../../extensions/subagents/child.ts';
+import {
+  subagentActivityFinished,
+  subagentActivityStarted,
+} from '../../lib/src/events.ts';
 
 vi.mock(import('@devastion/telemetry'), { spy: true });
 vi.mock(import('@devastion/lib'), { spy: true });
@@ -79,7 +87,26 @@ function fixture() {
       ) => void | Promise<void | object>
     >
   >();
+  const eventHandlers = new Map<string, Array<(value: unknown) => void>>();
+  const events = {
+    on(channel: string, handler: (value: unknown) => void) {
+      const handlers = eventHandlers.get(channel) ?? [];
+      handlers.push(handler);
+      eventHandlers.set(channel, handlers);
+      return () =>
+        eventHandlers.set(
+          channel,
+          handlers.filter((item) => item !== handler),
+        );
+    },
+    emit(channel: string, value: unknown) {
+      for (const handler of eventHandlers.get(channel) ?? []) {
+        handler(value);
+      }
+    },
+  };
   const api: object = {
+    events,
     getAllTools: () => [{ name: 'read' }, { name: 'subagent' }],
     on(
       type: string,
@@ -100,6 +127,7 @@ function fixture() {
   const pi = api as ExtensionAPI;
   telemetry(pi);
   usage(pi);
+  runsExtension(pi);
   async function emit(type: string, fields: object = {}) {
     for (const callback of callbacks.get(type) ?? []) {
       const result: object | undefined | void = await callback(
@@ -122,6 +150,7 @@ function fixture() {
     close,
     commands,
     context,
+    event: events.emit,
     sessionManager,
     notify,
     emit,
@@ -129,6 +158,196 @@ function fixture() {
     pi,
   };
 }
+
+test('shows local operations without an exporter and clears them on reload', async () => {
+  const app = fixture();
+  vi.mocked(openTelemetry).mockReturnValueOnce(undefined);
+  Object.assign(app.context, { mode: 'rpc', hasUI: true });
+  await app.emit('session_start');
+  const timeline = sessionTimeline(app.context);
+  expect(timeline).toBeDefined();
+  await app.emit('turn_start');
+  expect(timeline?.snapshot().rows).toContainEqual(
+    expect.objectContaining({ label: 'model', status: 'running' }),
+  );
+  await app.emit('message_end', {
+    message: {
+      role: 'assistant',
+      stopReason: 'stop',
+      durationMs: 125,
+      usage: tokens,
+    },
+  });
+  await app.emit('tool_execution_start', {
+    toolCallId: 'private-id',
+    toolName: 'read',
+  });
+  const finish = startVerification(app.context, performance.now());
+  await app.emit('session_before_compact');
+  await app.emit('session_compact_failed', { aborted: true });
+  finish?.('error');
+  await app.emit('agent_settled', { aborted: true });
+  const rows = timeline?.snapshot().rows ?? [];
+  expect(rows).toContainEqual(
+    expect.objectContaining({
+      label: 'model',
+      status: 'success',
+      durationMs: 125,
+    }),
+  );
+  expect(rows).toContainEqual(
+    expect.objectContaining({ label: 'read', status: 'cancelled' }),
+  );
+  expect(rows).toContainEqual(
+    expect.objectContaining({ label: 'verification', status: 'error' }),
+  );
+  expect(rows).toContainEqual(
+    expect.objectContaining({ label: 'compaction', status: 'cancelled' }),
+  );
+  await app.commands.get('runs')?.handler('', app.context);
+  expect(app.notify.mock.lastCall?.[0]).toContain('recent');
+  expect(app.notify.mock.lastCall?.[0]).toContain('model · success · 125ms');
+  expect(app.notify.mock.lastCall?.[0]).toContain('verification · error');
+  expect(app.notify.mock.lastCall?.[0]).not.toContain('private-id');
+  expect(JSON.stringify(rows)).not.toContain('private');
+  expect(app.start).not.toHaveBeenCalled();
+  await app.emit('session_shutdown');
+  await app.emit('session_start');
+  expect(sessionTimeline(app.context)?.snapshot().rows).toEqual([]);
+  await app.emit('session_shutdown');
+});
+
+test('shows parallel child lifetimes in Activity and /runs without exporting roles', async () => {
+  const app = fixture();
+  activityExtension(app.pi);
+  const activity = createOverlay(24);
+  Object.assign(app.context, { mode: 'tui', hasUI: true });
+  Object.assign(app.context.ui, { custom: activity.custom });
+  await app.emit('session_start');
+  app.event(subagentActivityStarted, { id: 'one', name: 'scout' });
+  app.event(subagentActivityStarted, { id: 'two', name: 'reviewer' });
+  await vi.waitFor(() => expect(activity.view).toBeDefined());
+  const hud = () => plain(activity.view?.render(42) ?? []).join('\n');
+  expect(hud()).toContain('scout');
+  expect(hud()).toContain('reviewer');
+  app.event(subagentActivityFinished, { id: 'one', outcome: 'error' });
+  expect(hud()).toContain('scout');
+  expect(hud()).toContain('reviewer');
+  const first = startChildTelemetry(app.context, {
+    kind: 'subagent',
+    role: 'scout',
+    tools: [],
+  });
+  const second = startChildTelemetry(app.context, {
+    kind: 'subagent',
+    role: 'reviewer',
+    tools: [],
+  });
+  first?.finish('error');
+  const viewer = createOverlay(24);
+  Object.assign(app.context.ui, { custom: viewer.custom });
+  const closed = app.commands.get('runs')?.handler('', app.context);
+  await vi.waitFor(() => expect(viewer.view).toBeDefined());
+  const runs = () => plain(viewer.view?.render(80) ?? []).join('\n');
+  expect(runs()).toMatch(/scout\): run .*error/u);
+  expect(runs()).toMatch(/reviewer\): run .*running/u);
+  second?.finish('truncated');
+  expect(runs()).toMatch(/reviewer\): run .*truncated/u);
+  viewer.view?.handleInput?.('\u001b');
+  await closed;
+  expect(viewer.view).toBeUndefined();
+  expect(JSON.stringify(app.start.mock.calls)).not.toContain('scout');
+  await app.emit('session_shutdown');
+  expect(activity.view).toBeUndefined();
+});
+
+test('expires failed subagent activity rows after a short linger', async () => {
+  vi.useFakeTimers();
+  try {
+    const app = fixture();
+    activityExtension(app.pi);
+    const activity = createOverlay(24);
+    Object.assign(app.context, { mode: 'tui', hasUI: true });
+    Object.assign(app.context.ui, { custom: activity.custom });
+    await app.emit('session_start');
+    await Promise.resolve();
+    app.event(subagentActivityStarted, { id: 'one', name: 'scout' });
+    app.event(subagentActivityFinished, { id: 'one', outcome: 'error' });
+    const hud = () => plain(activity.view?.render(42) ?? []).join('\n');
+    expect(hud()).toContain('scout');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(hud()).not.toContain('scout');
+    await app.emit('session_shutdown');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('bounds Activity rows and ignores subagent events outside the TUI', async () => {
+  vi.useFakeTimers();
+  try {
+    const app = fixture();
+    activityExtension(app.pi);
+    const activity = createOverlay(24);
+    Object.assign(app.context, { mode: 'tui', hasUI: true });
+    Object.assign(app.context.ui, { custom: activity.custom });
+    await app.emit('session_start');
+    await Promise.resolve();
+    for (let index = 0; index < 10_000; index++) {
+      app.event(subagentActivityStarted, {
+        id: `job-${index}`,
+        name: `job ${index}`,
+      });
+    }
+    expect(plain(activity.view?.render(42) ?? []).join('\n')).toContain(
+      '+124 more',
+    );
+    await app.emit('session_shutdown');
+    expect(vi.getTimerCount()).toBe(0);
+
+    Object.assign(app.context, { mode: 'rpc', hasUI: true });
+    await app.emit('session_start');
+    app.event(subagentActivityStarted, { id: 'outside', name: 'outside' });
+    expect(vi.getTimerCount()).toBe(0);
+    await app.emit('session_shutdown');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('emits bounded subagent activity lifecycle without changing its result', async () => {
+  const app = fixture();
+  const started = vi.fn();
+  const finished = vi.fn();
+  app.pi.events.on(subagentActivityStarted, started);
+  app.pi.events.on(subagentActivityFinished, finished);
+  await app.emit('session_start');
+  vi.mocked(executeChild).mockResolvedValueOnce({
+    text: 'done',
+    outcome: 'success',
+    usage: [],
+    durationMs: 12,
+  });
+  await expect(
+    runChild({
+      pi: app.pi,
+      context: app.context,
+      role: { name: 'scout', tools: [], prompt: '', model: undefined },
+      task: 'inspect',
+      kind: 'subagent',
+      signal: app.controller.signal,
+    }),
+  ).resolves.toMatchObject({ text: 'done', outcome: 'success' });
+  expect(started).toHaveBeenCalledExactlyOnceWith({
+    id: expect.any(String),
+    name: 'scout',
+  });
+  expect(finished).toHaveBeenCalledExactlyOnceWith({
+    id: started.mock.calls[0]?.[0].id,
+    outcome: 'success',
+  });
+  await app.emit('session_shutdown');
+});
 
 test('closes open spans, flushes once and detaches the old session on shutdown', async () => {
   const app = fixture();
