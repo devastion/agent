@@ -3,7 +3,6 @@ import type { PromptEditor } from './adapter.ts';
 
 type Host = PromptEditor['host'];
 
-/** Moves through sent prompts and returns whether the draft changed. */
 export function browseHistory(host: Host, direction: -1 | 1, count: number) {
   host.cancelAutocomplete();
   const start = host.historyIndex;
@@ -17,7 +16,6 @@ export function browseHistory(host: Host, direction: -1 | 1, count: number) {
   return host.historyIndex !== start;
 }
 
-/** Tells whether a key replaced the draft with another prompt from history. */
 export function recalledPrompt(host: Host, previous: number, data: string) {
   return (
     previous !== host.historyIndex &&

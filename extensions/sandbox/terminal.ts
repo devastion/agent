@@ -22,7 +22,6 @@ function isPiShellOutput(value: unknown): value is {
   return isRecord(value) && typeof value['sanitizeBinaryOutput'] === 'function';
 }
 
-/** Loads Pi's private helpers that clean shell output. */
 export async function terminalOutput() {
   const pi = import.meta.resolve('@earendil-works/pi-coding-agent');
   const ansi: unknown = await import(new URL('./utils/ansi.js', pi).href);

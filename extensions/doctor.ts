@@ -15,7 +15,6 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-/** Describes how far tools are confined, for the diagnostics panel. */
 export function sandboxStatus(
   isActive: boolean,
   platform: NodeJS.Platform,
@@ -42,7 +41,6 @@ function databaseHealth(path: string) {
 }
 
 type DoctorOptions = {
-  /** Names of the enabled extensions. */
   enabled: Array<string>;
   listRoles: (context: ExtensionContext) => Promise<{
     roles: ReadonlyMap<string, { name: string; source?: string } | undefined>;

@@ -4,7 +4,6 @@ import { lstat, open, realpath } from 'node:fs/promises';
 
 import { replaceAtomically } from '@devastion/lib';
 
-// Keep nanosecond precision across the worker JSON boundary.
 function version(info: BigIntStats) {
   return [info.dev, info.ino, info.ctimeNs, info.size].join(':');
 }
@@ -19,8 +18,6 @@ export async function replaceFile(
   commit: () => Promise<void>,
   expectedVersion?: string,
 ) {
-  // Resolve a symlink once and replace its target. Opening for writing also
-  // enforces file permissions when the parent directory is writable.
   const target = await realpath(path);
   const original = await open(
     target,

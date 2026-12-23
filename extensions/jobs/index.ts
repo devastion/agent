@@ -24,12 +24,11 @@ const key = 'agent.jobs';
 const messageType = 'agent.job';
 const defaultLines = 50;
 const defaultWait = 60;
-/** Long enough to report a command that fails at once. */
+
 const settleMs = 1000;
 const previewLines = 10;
 
 const parameters = Type.Object({
-  // Google's API needs a string enum here instead of a union of literals.
   action: Type.Enum(['start', 'read', 'wait', 'stop'], { type: 'string' }),
   command: Type.Optional(
     Type.String({ minLength: 1, description: 'Bash command for start.' }),
@@ -95,13 +94,11 @@ function rowState({ state }: Job): JobRow['state'] {
   return state.kind === 'exited' && state.code !== 0 ? 'failed' : state.kind;
 }
 
-/** Lets the agent run servers, watchers and long commands while it works. */
 export default function jobs(pi: ExtensionAPI, sandbox?: Sandbox): void {
   const mask = (text: string) => sessionMask(pi.events).mask(text);
   const label = (job: Job) => displayLabel(mask(job.command)).slice(0, 120);
   let ui: ExtensionContext['ui'] | undefined;
 
-  // The message has the user role, so it must not contain text the job printed.
   const store = new JobStore((job, reason) => {
     const news =
       reason === 'matched'
@@ -279,7 +276,6 @@ export default function jobs(pi: ExtensionAPI, sandbox?: Sandbox): void {
             return;
           }
           void store.stop(id).then(() =>
-            // The model should know, but a stop is no reason to start a turn.
             pi.sendMessage(
               {
                 customType: messageType,

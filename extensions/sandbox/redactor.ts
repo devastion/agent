@@ -11,8 +11,6 @@ export function exactRedactor(values: ReadonlyArray<string>) {
   const mask = (text: string) =>
     pattern ? text.replaceAll(pattern, marker) : text;
 
-  // Copy containers and leave everything else alone. A request can hold an
-  // AbortSignal, which only works as the original object.
   function data<T>(value: T): T {
     if (!pattern) {
       return value;
@@ -60,8 +58,6 @@ export function exactRedactor(values: ReadonlyArray<string>) {
     return root.value;
   }
 
-  // Hold back only text that could begin a value. Holding more would keep the
-  // last line of a command that goes quiet, such as a server that is ready.
   function heldLength(text: string) {
     const longest = Math.min(text.length, (unique[0]?.length ?? 0) - 1);
     for (let length = longest; length > 0; length--) {

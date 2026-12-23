@@ -8,8 +8,6 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-// Pi may assume trust when no project resource needs approval and save that
-// decision on reload. Preserve the first explicit decision across replacements.
 const approvals = new Map<string, boolean>();
 const installed = new WeakSet<ExtensionAPI>();
 function workspaceKey(cwd: string) {

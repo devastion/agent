@@ -8,7 +8,6 @@ import type {
 import { languages } from './servers.ts';
 import type { Language } from './servers.ts';
 
-/** Places to try when the caller names no line. */
 const placeLimit = 5;
 
 const kindNames = new Map<number, string>(
@@ -17,12 +16,10 @@ const kindNames = new Map<number, string>(
   ),
 );
 
-/** Names the kind of a symbol, such as "function". */
 export function kindName(kind: SymbolKind): string {
   return kindNames.get(kind) ?? 'symbol';
 }
 
-/** Finds where a name stands in the text, on one line or on the first few. */
 export function findSymbol(
   text: string,
   symbol: string,
@@ -46,15 +43,12 @@ export function findSymbol(
     .slice(0, placeLimit);
 }
 
-/** Gets the message of an error as text. */
 export function messageText({ message }: Diagnostic): string {
   return typeof message === 'string' ? message : message.value;
 }
 
-// An edit moves later lines, so an error is the same if its text is.
 const errorKey = (error: Diagnostic) => `${error.code}\n${messageText(error)}`;
 
-/** Leaves out warnings and the errors that were there before the edit. */
 export function newErrors(
   before: ReadonlyArray<Diagnostic>,
   after: ReadonlyArray<Diagnostic>,
@@ -70,7 +64,6 @@ export function newErrors(
   });
 }
 
-/** Lists the symbols of a file by line, with their members. */
 export function outline(
   symbols: ReadonlyArray<DocumentSymbol | SymbolInformation>,
   depth = 0,
@@ -80,13 +73,12 @@ export function outline(
       'location' in symbol ? symbol.location.range : symbol.selectionRange;
     const line = `${'  '.repeat(depth)}${range.start.line + 1}: ${kindName(symbol.kind)} ${symbol.name}`;
     const children = 'children' in symbol ? (symbol.children ?? []) : [];
-    // The locals of functions would hide the structure of the file.
+
     const isContainer = depth === 0 && kindName(symbol.kind) !== 'function';
     return isContainer ? [line, ...outline(children, depth + 1)] : [line];
   });
 }
 
-/** Joins lines and says how many are left out. */
 export function limitLines(
   lines: ReadonlyArray<string>,
   limit: number,

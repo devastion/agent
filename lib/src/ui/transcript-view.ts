@@ -11,10 +11,9 @@ import { styles } from './style.ts';
 import { glyphs } from './tokens.ts';
 
 export interface TranscriptRow {
-  /** Visible characters with their offsets. */
   characters: Iterable<{ offset: number; text: string }>;
   folded: boolean;
-  /** Offset of the cursor, on the current row only. */
+
   cursor?: number | undefined;
   end: number;
   selected: (offset: number) => boolean;
@@ -34,7 +33,6 @@ function transcriptRow(row: TranscriptRow, paint: (text: string) => string) {
   return row.end === row.cursor ? display + renderFakeCursor(' ') : display;
 }
 
-/** Draws the transcript reader: a title, the rows on screen and key hints. */
 export function transcriptView(
   theme: Theme,
   width: number,
@@ -47,10 +45,10 @@ export function transcriptView(
     paint,
   }: {
     mode: string;
-    /** Index of the current row, or -1. */
+
     current: number;
     total: number;
-    /** Rows on screen. Lines after the last row are undefined. */
+
     rows: ReadonlyArray<TranscriptRow | undefined>;
     paint: (text: string) => string;
   },

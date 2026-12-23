@@ -16,17 +16,16 @@ interface Command {
 }
 
 interface LanguageSupport {
-  /** File extensions with the language IDs of the protocol. */
   readonly files: Readonly<Record<string, string>>;
-  /** Characters that can be part of a name. */
+
   readonly nameCharacters: string;
   readonly command: (root: string) => Promise<Command>;
 }
 
 const startLimitMs = 20_000;
-/** Stops an unused server, because it can hold a lot of memory. */
+
 const idleLimitMs = 10 * 60_000;
-/** Past this, a new server is faster than telling the old one. */
+
 const changeLimit = 500;
 const ignored = /(?:^|\/)(?:\.git|node_modules)(?:\/|$)/u;
 const dependencies =
@@ -96,7 +95,6 @@ export const languages: Readonly<Record<Language, LanguageSupport>> = {
   },
 };
 
-/** Finds the language of a file by its extension. */
 export function languageOf(path: string): Language | undefined {
   const extension = extname(path);
   if (Object.hasOwn(languages.typescript.files, extension)) {
@@ -112,7 +110,6 @@ interface RunningServer {
   queue: Promise<unknown>;
 }
 
-/** Starts language servers when they are needed and tells them about changes. */
 export class LanguageServers {
   readonly root: string;
   readonly #start: (
@@ -136,17 +133,14 @@ export class LanguageServers {
     this.#start = start;
   }
 
-  /** The languages with a server that is running or starting. */
   running(): ReadonlyArray<Language> {
     return [...this.#running.keys()];
   }
 
-  /** Whether the last start of this server failed. */
   hasFailed(language: Language): boolean {
     return this.#failed.has(language);
   }
 
-  /** Runs work on a server, after the work that is already waiting for it. */
   use<T>(
     language: Language,
     signal: AbortSignal,
@@ -169,7 +163,6 @@ export class LanguageServers {
     return beforeAbort(result, signal);
   }
 
-  /** Says that a file changed. The watcher reports the same a moment later. */
   noteChange(path: string, type: FileChangeType): void {
     for (const [language, { changes }] of this.#running) {
       changes.set(path, type);
@@ -246,7 +239,6 @@ export class LanguageServers {
       this.root,
       { recursive: true, ignore: (path) => ignored.test(path) },
       (event, name) => {
-        // The filter does not see every path on macOS.
         if (name === null || ignored.test(name)) {
           return;
         }
@@ -266,7 +258,7 @@ export class LanguageServers {
         this.noteChange(path, type);
       },
     );
-    // Without a watcher the answers can be out of date, but they still help.
+
     watcher.on('error', () => watcher.close());
     watcher.unref();
     this.#watcher = watcher;

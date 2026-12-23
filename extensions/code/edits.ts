@@ -1,12 +1,10 @@
 import type { TextEdit } from 'vscode-languageserver-protocol/node';
 
-/** One replacement for Pi's edit tool. */
 export interface Replacement {
   readonly oldText: string;
   readonly newText: string;
 }
 
-/** Changes the text as the edits of a language server say. */
 export function applyEdits(
   text: string,
   edits: ReadonlyArray<TextEdit>,
@@ -18,7 +16,7 @@ export function applyEdits(
   const offset = ({ line, character }: TextEdit['range']['start']) =>
     Math.min((starts[line] ?? text.length) + character, text.length);
   let result = text;
-  // Later edits first, so the earlier positions stay valid.
+
   for (const { range, newText } of edits.toSorted(
     (a, b) => offset(b.range.start) - offset(a.range.start),
   )) {
@@ -30,7 +28,6 @@ export function applyEdits(
   return result;
 }
 
-/** The edit tool also accepts text that differs in quotes, dashes and spaces. */
 function fold(lines: ReadonlyArray<string>): string {
   return lines
     .join('\n')
@@ -41,10 +38,6 @@ function fold(lines: ReadonlyArray<string>): string {
     .replaceAll(/[\u2010-\u2015\u2212]/gu, '-');
 }
 
-/**
- * Turns a change that keeps the number of lines into replacements whose old
- * text is unique, because Pi's edit tool finds text and not positions.
- */
 export function uniqueReplacements(
   before: string,
   after: string,

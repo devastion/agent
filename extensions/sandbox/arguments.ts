@@ -2,7 +2,6 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { parseArgs } from '@earendil-works/pi-coding-agent';
 
-/** Reads the CLI arguments and refuses those that a sandbox can't confine. */
 export function sandboxArguments(
   args: Array<string>,
   cwd: string,

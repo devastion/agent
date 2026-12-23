@@ -39,7 +39,6 @@ export function verifySeatbelt(invocation: Invocation) {
   }
 }
 
-/** Starts a sandboxed program that keeps running, such as a language server. */
 export function startSeatbelt(invocation: Invocation): ServerProcess {
   return startServer(seatbelt, launchArguments(invocation), {
     cwd: invocation.cwd,
@@ -76,8 +75,7 @@ export function runSeatbelt(
   child.stderr?.on('data', options.onStderr);
   child.stdin?.on('error', () => undefined);
   child.once('exit', stop);
-  // A mutation worker stops by itself when its input closes, and killing it
-  // after the commit could leave a partial file.
+
   const release = waitForCommit ? undefined : stopOnExit(stop);
   let abort: ReturnType<typeof addAbortListener> | undefined;
   let timer: NodeJS.Timeout | undefined;
@@ -112,7 +110,6 @@ export function runSeatbelt(
       timer = setTimeout(() => interrupt(`timeout:${timeout}`), timeout * 1000);
     }
     if (waitForCommit) {
-      // The worker keeps the destination intact until the parent permits the write.
       child.stdio[3]?.once('data', () => {
         if (interruption || signal?.aborted) {
           interrupt('aborted');

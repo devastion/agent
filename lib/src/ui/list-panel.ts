@@ -20,29 +20,28 @@ interface ListPanelRow {
 interface ListPanelAction<Result> {
   readonly key: string;
   readonly hint: string;
-  /** Closes the panel if it returns a result. */
+
   run(id: number): Result | undefined;
 }
 
 interface ListPanelOptions<Row extends ListPanelRow, Result> {
   readonly title: string;
   readonly empty: string;
-  /** Names the text below the list. */
+
   readonly textTitle: string;
   readonly noText: string;
-  /** Text that grows is shown from its end, and follows new lines. */
+
   readonly startsAt: 'start' | 'end';
   readonly selected?: number | undefined;
   rows(): ReadonlyArray<Row>;
   text(row: Row): string;
-  /** Colors for the lines of the text. */
+
   lineTones?(lines: ReadonlyArray<string>): ReadonlyArray<Tone | undefined>;
   actions(row: Row): ReadonlyArray<ListPanelAction<Result>>;
-  /** Calls the listener after each change until the returned function runs. */
+
   onChange(listener: () => void): () => void;
 }
 
-/** Shows a list, with the text of the selected row below it. */
 export function openListPanel<Row extends ListPanelRow, Result>(
   host: OverlayHost,
   options: ListPanelOptions<Row, Result>,
@@ -54,12 +53,12 @@ export function openListPanel<Row extends ListPanelRow, Result>(
     (env, done) => {
       let selected = options.selected ?? options.rows().at(-1)?.id;
       let offset = 0;
-      // Lines between the shown part and the side where the text starts.
+
       let skipped = 0;
       let page = 1;
       const guard = displayGuard<{ id: number }>(env);
       const release = options.onChange(env.redraw);
-      // Elapsed times change without an event.
+
       const timer = setInterval(env.redraw, 1000);
       timer.unref();
       function move(step: number) {

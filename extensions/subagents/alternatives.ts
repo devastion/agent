@@ -21,7 +21,7 @@ export interface AlternativeWorkspace {
 
 const gitEnvironment =
   'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_CONFIG -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u GIT_EXEC_PATH -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM -u GIT_SHALLOW_FILE GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0';
-/** Git without the user's settings. */
+
 export const isolatedGit = `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null`;
 
 const shellCredentialPattern = credentialPaths.replaceAll(
@@ -29,11 +29,9 @@ const shellCredentialPattern = credentialPaths.replaceAll(
   (letter) => `[${letter}${letter.toUpperCase()}]`,
 );
 
-/** Quotes a value for Bash. */
 export const quote = (value: string): string =>
   `'${value.replaceAll("'", String.raw`'\''`)}'`;
 
-/** Runs Git without the user's settings and gets its output as bytes. */
 export async function gitBytes(
   command: string,
   cwd: string,

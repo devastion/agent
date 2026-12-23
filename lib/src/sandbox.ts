@@ -6,7 +6,6 @@ import type {
 import type { ServerProcess } from './process-group.ts';
 import type { OverlayHost } from './ui/overlay.ts';
 
-/** The session that answers approval requests. */
 export type Approver = {
   sessionManager?: ExtensionContext['sessionManager'];
   hasUI: boolean;
@@ -41,19 +40,18 @@ export function isSandboxFileOperation(
   return sandboxFileOperations.has(name);
 }
 
-/** What extensions can do through an active sandbox. */
 export interface Sandbox {
   redactor: {
     mask(text: string): string;
     data<T>(value: T): T;
   };
-  /** `onStart` runs after any approval, when the command begins. */
+
   shell(
     approver: Approver,
     network?: boolean,
     onStart?: () => void,
   ): BashOperations;
-  /** Starts a program that keeps running, offline and without an approval. */
+
   server(
     program: string,
     args: ReadonlyArray<string>,

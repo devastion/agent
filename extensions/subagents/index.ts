@@ -37,7 +37,6 @@ import { installWriters } from './writers/index.ts';
 import type { WriterOptions } from './writers/index.ts';
 
 type SubagentOptions = {
-  /** Extensions for each child session. */
   childExtensions?: (
     context: ExtensionContext,
     canWrite: boolean,
@@ -109,16 +108,15 @@ function roleSkills(
 }
 
 const taskOutputLimit = { maxBytes: 16_384, maxLines: 500 };
-// Pi cuts a tool result at 50 KB or 2,000 lines. Leave room for the labels.
+
 const batchOutputLimit = { maxBytes: 45_000, maxLines: 1800 };
 
-/** Keeps the start of an output, because roles report their main findings first. */
 function boundOutput(text: string, limit = taskOutputLimit) {
   const { truncated, content } = truncateHead(text, limit);
   if (!truncated) {
     return { truncated, output: text };
   }
-  // The result is empty when the first line alone is over the limit.
+
   const kept =
     content ||
     Buffer.from(text)
@@ -135,7 +133,6 @@ function bounded(text: string): string {
   return boundOutput(text).output;
 }
 
-/** Splits a limit so that short outputs leave their unused share to longer ones. */
 function fairShare(sizes: ReadonlyArray<number>, total: number) {
   let left = total;
   for (const [index, size] of sizes.toSorted((a, b) => a - b).entries()) {

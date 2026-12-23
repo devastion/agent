@@ -4,7 +4,7 @@ import type { Readable, Writable } from 'node:stream';
 import { hasErrorCode } from './record.ts';
 
 const stderrLimit = 2048;
-// Detached groups outlive Agent, so stop the ones still running when it exits.
+
 const running = new Set<() => void>();
 process.once('exit', () => {
   for (const stop of running) {
@@ -12,7 +12,6 @@ process.once('exit', () => {
   }
 });
 
-/** Kills a detached child with everything it started. */
 export function killGroup(child: ChildProcess): void {
   if (child.pid === undefined) {
     return;
@@ -26,22 +25,19 @@ export function killGroup(child: ChildProcess): void {
   }
 }
 
-/** Calls `stop` if Agent exits before the returned function runs. */
 export function stopOnExit(stop: () => void): () => void {
   running.add(stop);
   return () => running.delete(stop);
 }
 
-/** A program that runs until it is stopped and talks over its standard streams. */
 export interface ServerProcess {
   readonly input: Writable;
   readonly output: Readable;
-  /** Resolves with the reason when the program ends. */
+
   readonly ended: Promise<string>;
   stop(): void;
 }
 
-/** Starts a program that keeps running, in a process group of its own. */
 export function startServer(
   program: string,
   args: ReadonlyArray<string>,
@@ -58,7 +54,7 @@ export function startServer(
   child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
     stderr = (stderr + chunk).slice(-stderrLimit);
   });
-  // Writing to a server that just ended must not end Agent.
+
   child.stdin.on('error', () => undefined);
   const ended = new Promise<string>((resolve) => {
     child.once('error', (error) => {

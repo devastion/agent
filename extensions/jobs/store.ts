@@ -15,7 +15,6 @@ type JobState =
   | { readonly kind: 'failed'; readonly reason: string }
   | { readonly kind: 'stopped' };
 
-/** A command that runs while the agent does other work. */
 export interface Job {
   readonly id: number;
   readonly command: string;
@@ -24,11 +23,10 @@ export interface Job {
   readonly endedAt: number | undefined;
   readonly state: JobState;
   readonly hasMatched: boolean;
-  /** The latest output, without terminal sequences. */
+
   output(): string;
 }
 
-/** Why a job wakes the agent. */
 export type WakeReason = 'ended' | 'matched';
 
 interface Entry extends Job {
@@ -44,16 +42,15 @@ interface Entry extends Job {
 
 interface StartOptions {
   readonly command: string;
-  /** What the shell runs: the command and the user's shell prefix. */
+
   readonly script: string;
   readonly cwd: string;
   readonly wakeOn?: string | undefined;
   readonly signal?: AbortSignal | undefined;
-  /** Returns the shell. It calls `onStart` when the command begins to run. */
+
   readonly shell: (onStart: () => void) => BashOperations;
 }
 
-/** Runs background commands, keeps their latest output and stops them together. */
 export class JobStore {
   readonly #entries = new Map<number, Entry>();
   readonly #listeners = new Set<() => void>();
@@ -73,13 +70,11 @@ export class JobStore {
     return this.#entry(id);
   }
 
-  /** Calls the listener after each change until the returned function runs. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
   }
 
-  /** Resolves when the command runs, and rejects when it can't start. */
   async start({
     command,
     script,
@@ -116,7 +111,6 @@ export class JobStore {
       matched: matched.promise,
       output: () =>
         cleanText(
-          // A cut line could hide part of a secret from masking.
           text.length > outputLimit
             ? text.slice(text.indexOf('\n', text.length - outputLimit) + 1)
             : text,
@@ -150,7 +144,6 @@ export class JobStore {
       this.#changed();
     };
 
-    // List it now, so that closing also stops a command that waits for approval.
     this.#entries.set(entry.id, entry);
     signal?.addEventListener('abort', cancel, { once: true });
     let isStarted = false;
@@ -191,7 +184,6 @@ export class JobStore {
     return entry;
   }
 
-  /** Waits for the job to end or to print its text. The caller reports the result. */
   async wait(id: number, ms: number, signal?: AbortSignal): Promise<Job> {
     const entry = this.#entry(id);
     if (entry.state.kind !== 'running') {
@@ -225,7 +217,6 @@ export class JobStore {
     return entry;
   }
 
-  /** Stops every job and reports nothing more. */
   async close(): Promise<void> {
     this.#closed = true;
     this.#listeners.clear();

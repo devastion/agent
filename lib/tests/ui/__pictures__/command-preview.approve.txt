@@ -1,3 +1,0 @@
-╭─ Destructive operation ──────────────────────────────────────────────────────╮
-│ rm -rf build dist && git clean -fdx                                          │
-╰─ y approve   escape decline ─────────────────────────────────────────────────╯

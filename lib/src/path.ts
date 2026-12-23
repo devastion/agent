@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { hasErrorCode } from './record.ts';
 
 export function bundledDirectory(resource: 'prompts' | 'roles' | 'skills') {
-  // The CLI bundles this module into dist/ alongside the copied resources.
   if (basename(import.meta.dirname) === 'dist') {
     return join(import.meta.dirname, resource);
   }
@@ -26,7 +25,6 @@ export function projectPath(cwd: string, path: string): string | undefined {
   return isAbsolute(rel) ? undefined : rel.split(sep).join('/');
 }
 
-/** Resolves a path as Pi's write tool does: as written, apart from `~` and file URLs. */
 export function resolveToolPath(input: string, cwd: string) {
   let path = input;
   if (path === '~' || path.startsWith('~/')) {
@@ -46,7 +44,6 @@ export function isPathWithin(parent: string, child: string) {
   );
 }
 
-/** Matches paths that can hold credentials. Seatbelt also reads this, so it can use only plain groups. */
 export const credentialPaths = String.raw`(^|/)(\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.netrc|\.npmrc|\.pypirc|\.configstore|\.env[^/]*|keychains|auth\.json|credentials(\.json|\.db)?|application_default_credentials\.json|id_(rsa|dsa|ecdsa|ed25519)(_sk)?|[^/]*\.(pem|key|p12|pfx|keychain(-db)?)|sops|[^/]*\.sops(\.[^/]*)?|secrets?\.ya?ml)(/|$)|(^|/)\.config/(gh|op)(/|$)`;
 
 const credentialPattern = new RegExp(credentialPaths, 'iu');
@@ -55,12 +52,6 @@ export function privatePath(path: string) {
   return credentialPattern.test(path.replaceAll('\\', '/'));
 }
 
-/**
- * Checks a path relative to the project before a tool reads or writes it.
- * `refused` paths are outside the project, private, in `.git` or contain
- * control characters. `linked` paths cross a symlink or are not regular files
- * with one name.
- */
 export async function projectFile(
   cwd: string,
   path: string | undefined,

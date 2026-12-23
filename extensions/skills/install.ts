@@ -35,7 +35,7 @@ function skillPreview(staged: StagedSkill, previous: ProjectSkill | undefined) {
     '',
     'SKILL.md',
     staged.markdown,
-    // The markdown can tell the agent to run or follow any of these.
+
     ...staged.files.flatMap((file) =>
       file.path === 'SKILL.md'
         ? []
@@ -46,7 +46,6 @@ function skillPreview(staged: StagedSkill, previous: ProjectSkill | undefined) {
 
 export type Installer = ReturnType<typeof createInstaller>;
 
-/** Reviews staged skills, then saves the approved changes. */
 export function createInstaller({ ctx, browser, back }: SkillPages) {
   let saving: Promise<unknown> | undefined;
 
@@ -61,7 +60,7 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
       locked: true,
     };
     browser.push(working);
-    // One batch can install some skills and update others.
+
     const operations = new Map(
       changes.map((change) => [
         skillChangeName(change),

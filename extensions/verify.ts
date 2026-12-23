@@ -40,7 +40,6 @@ const maxRetries = 2;
 const edited = new WeakSet<ExtensionContext['sessionManager']>();
 const verified = new WeakSet<ExtensionContext['sessionManager']>();
 
-/** Notes that a session edited files. A subagent's edits count for its parent. */
 export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
   pi.on('tool_result', (event, ctx) => {
     if (!event.isError && isFileMutation(event.toolName)) {
@@ -189,7 +188,6 @@ function fixPrompt(results: ReadonlyArray<CheckResult>): string {
 
 type Run = (command: string) => ReturnType<typeof runCommand>;
 
-/** Lists the checks a project defines, without running them. */
 async function projectCommands(run: Run) {
   const names = await run(
     `for f in ${files.join(' ')}; do if test -f "$f"; then echo "$f"; fi; done`,

@@ -13,7 +13,6 @@ import { glyphs } from './tokens.ts';
 export type ShortcutLabel = { key: string; label: string; group: string };
 type PickerShortcut = ShortcutLabel & { mode: 'Prompt' | 'Reader' | 'Both' };
 
-/** Draws the keys that can follow a prefix. */
 export function shortcutPopup(
   theme: Theme,
   prefix: string,
@@ -87,7 +86,7 @@ function searchShortcuts<Item extends ShortcutLabel>(
   if (exact.length) {
     return exact;
   }
-  // Keep literal action matches in catalog order, ahead of fuzzy matches.
+
   const literal = entries.filter(
     (item) =>
       item.key.startsWith(term) ||
@@ -99,12 +98,11 @@ function searchShortcuts<Item extends ShortcutLabel>(
   return fuzzyFilter([...entries], term, (item) => item.label);
 }
 
-/** Searches shortcuts and returns the chosen one. */
 export function pickShortcut<Item extends PickerShortcut>(
   ctx: OverlayHost,
   entries: ReadonlyArray<Item>,
   signal: AbortSignal,
-  /** Says why a shortcut can't run now. */
+
   unavailable: (item: Item) => string | undefined,
 ) {
   return overlay<Item | undefined>(

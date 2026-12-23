@@ -24,11 +24,6 @@ type Approve = (
 
 const fileTools = new Set(['read', 'edit', 'write', 'grep', 'find', 'ls']);
 
-/**
- * Asks before a command that discards work and before a file tool opens a
- * private file. Subagents ask through their parent. This catches mistakes and
- * is not a security boundary: a command can still do either in another way.
- */
 export default function guard(
   pi: ExtensionAPI,
   approve: Approve,

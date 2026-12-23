@@ -41,7 +41,6 @@ function findMemories(
   return [...session, ...searchMemories(path, workspaceRoot(ctx.cwd), query)];
 }
 
-/** Lets the user choose a memory, then include, dismiss, edit, forget or export it. */
 export function memoryManager(
   pi: ExtensionAPI,
   path: string,

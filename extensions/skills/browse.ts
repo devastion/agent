@@ -13,7 +13,6 @@ import type { SkillReference } from './source.ts';
 
 const compact = new Intl.NumberFormat('en', { notation: 'compact' });
 
-/** Searches skills.sh and picks skills from a repository. */
 export function createBrowse(
   { ctx, browser, showError, load }: SkillPages,
   { review }: Installer,

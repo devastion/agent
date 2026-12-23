@@ -40,7 +40,6 @@ const writer: ChildRole = {
   ].join(' '),
 };
 
-/** What the verifier says about one criterion. */
 export interface Verdict {
   readonly result: 'pass' | 'fail' | 'unverified';
   readonly evidence: string;
@@ -53,12 +52,11 @@ interface Goal {
   rounds: number;
   bestPassed: number;
   staleRounds: number;
-  /** Time in finished runs. The time between runs does not count. */
+
   spentMs: number;
   runStartedAt: number | undefined;
 }
 
-/** What the extension needs from the subagents. */
 export interface GoalChildren {
   run(
     request: ChildRequest,
@@ -69,14 +67,12 @@ export interface GoalChildren {
   ): Promise<(ChildRole & { readonly canWrite: boolean }) | undefined>;
 }
 
-/** Limits that end a goal before every criterion passes. */
 export interface GoalLimits {
   readonly rounds?: number;
   readonly minutes?: number;
   readonly costLimit?: number | null;
 }
 
-/** Reads one criterion per line and drops list markers. */
 export function parseCriteria(text: string): Array<string> {
   return cleanText(text)
     .split('\n')
@@ -90,7 +86,6 @@ export function parseCriteria(text: string): Array<string> {
     .filter((line) => line !== '' && !line.startsWith('#'));
 }
 
-/** Reads the verdict lines that end a verifier's report. */
 export function parseVerdicts(
   text: string,
   count: number,
@@ -151,7 +146,6 @@ End your report with one line per criterion, in this form:
 3: unverified - what stopped you`;
 }
 
-/** Works on a goal in rounds until an independent verifier accepts it. */
 export default function goalExtension(
   pi: ExtensionAPI,
   children: GoalChildren,
@@ -195,7 +189,6 @@ export default function goalExtension(
       : undefined;
   }
 
-  /** Runs a child that Esc or the end of the session cancels. */
   async function runChild(
     context: ExtensionContext,
     status: string,
@@ -255,7 +248,6 @@ export default function goalExtension(
     return verdicts;
   }
 
-  /** Records a round and decides why the goal ends, if it does. */
   function endReason(
     current: Goal,
     passed: number,
@@ -300,7 +292,7 @@ export default function goalExtension(
       }
       return undefined;
     }
-    // The session can end while the verifier runs.
+
     if (goal !== current) {
       return undefined;
     }
@@ -354,7 +346,7 @@ export default function goalExtension(
       goal.runStartedAt = undefined;
     }
   });
-  // Every tool has finished here, so stopping does not interrupt an edit.
+
   pi.on('turn_end', (event, context) => {
     const isLast =
       !event.continue &&
@@ -371,7 +363,7 @@ export default function goalExtension(
     }
   });
   pi.on('agent_before_settle', settle);
-  // Another branch can hold other work, so the goal does not follow there.
+
   pi.on('session_tree', (_event, context) => {
     if (goal) {
       end(context);

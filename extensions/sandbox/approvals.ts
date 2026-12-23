@@ -28,12 +28,10 @@ class ApprovalError extends Error {
   }
 }
 
-/** Tells who refused an approval. */
 export function deniedBy(error: unknown): ApprovalDecider {
   return error instanceof ApprovalError ? error.decider : 'user';
 }
 
-/** Resolves with who approved the operation, or throws. */
 export async function requireApproval(
   decision: SandboxPolicy['network'],
   approver: Approver,

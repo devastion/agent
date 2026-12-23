@@ -2,10 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { open, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
-/**
- * Writes the content beside the target and renames it into place, so readers
- * never see half a file. `confirm` runs last and throws to keep the target.
- */
 export async function replaceAtomically(
   target: string,
   content: string | Uint8Array,

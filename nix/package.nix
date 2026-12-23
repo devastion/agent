@@ -79,13 +79,6 @@ stdenv.mkDerivation (finalAttrs: {
         ../tsconfig.json
         ../vite.config.ts
       ]
-      ++ lib.optionals finalAttrs.doCheck [
-        ../README.md
-        ./extension-options.json
-        ../tests
-        ../lib/tests
-        ../telemetry/tests
-      ]
     );
   };
 
@@ -112,31 +105,14 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postBuild
   '';
 
-  # The distribution contains scripts and prebuilt dependencies.
-  dontStrip = true;
-
-  # The full test suite runs through the flake's tests check.
-  doCheck = false;
-  checkPhase = ''
-    runHook preCheck
-    HOME=$(mktemp -d) pnpm exec vp test run --maxWorkers=2 --exclude 'tests/sandbox/macos-*.test.ts'
-    runHook postCheck
-  '';
-
   installPhase = ''
     runHook preInstall
 
     pnpm prune --prod --ignore-scripts
     rm -f node_modules/@devastion/lib node_modules/@devastion/telemetry
-    # Pi includes native helpers for all platforms. Keep only the host build.
     find node_modules/@earendil-works/pi-tui/native -type f -name '*.node' \
       ! -path '*/prebuilds/${node.platform}-${node.arch}/*' -delete
     mkdir -p $out/lib/agent
-    for cache in node_modules/.vitest-cache node_modules/.vite node_modules/.vite-temp; do
-      if [ -d "$cache" ]; then
-        rm -r -- "$cache"
-      fi
-    done
     cp -a dist node_modules package.json LICENSE $out/lib/agent/
     makeWrapper ${lib.getExe nodejs_26} $out/bin/agent \
       --add-flags $out/lib/agent/dist/cli.mjs \

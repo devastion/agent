@@ -139,7 +139,6 @@ export function cellId(cell: Cell) {
   return `${cell.block.id}:${cell.kind}:${cell.start}`;
 }
 
-/** Lists transcript cells for the action menu, latest first. */
 export function cellMenu(blocks: () => ReadonlyArray<Block>, actions: Actions) {
   let source: ReadonlyArray<Block> | undefined;
   let cells: ReadonlyMap<string, Cell> = new Map();

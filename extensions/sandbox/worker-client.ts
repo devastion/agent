@@ -23,7 +23,6 @@ function isWorkerResult(value: unknown): value is AgentToolResult<unknown> {
   );
 }
 
-/** Runs file tools in a sandboxed worker process. */
 export function workerClient(
   worker: string,
   profile: string,
@@ -104,7 +103,6 @@ export function workerClient(
       }
       const result = response['result'];
       if (isWorkerResult(result)) {
-        // The worker uses the same Pi definition as the caller, including its details type.
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion
         return { result: result as AgentToolResult<Details> };
       }

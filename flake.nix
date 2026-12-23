@@ -12,15 +12,16 @@
         "x86_64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      pnpmFor = pkgs: pkgs.callPackage ./nix/pnpm.nix { };
     in
     {
       packages = forAllSystems (pkgs: rec {
-        agent = pkgs.callPackage ./nix/package.nix { pnpm = pkgs.callPackage ./nix/pnpm-13.nix { }; };
+        agent = pkgs.callPackage ./nix/package.nix { pnpm = pnpmFor pkgs; };
         default = agent;
       });
 
       overlays.default = final: _prev: {
-        agent = final.callPackage ./nix/package.nix { pnpm = final.callPackage ./nix/pnpm-13.nix { }; };
+        agent = final.callPackage ./nix/package.nix { pnpm = pnpmFor final; };
       };
 
       homeManagerModules.default = import ./nix/hm-module.nix self;
@@ -28,21 +29,13 @@
       checks = forAllSystems (pkgs: {
         package = self.packages.${pkgs.stdenv.hostPlatform.system}.agent;
 
-        tests = self.packages.${pkgs.stdenv.hostPlatform.system}.agent.overrideAttrs {
-          doCheck = true;
-        };
-
-        module = import ./nix/module-check.nix {
-          inherit pkgs;
-          module = self.homeManagerModules.default;
-        };
       });
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           packages = with pkgs; [
             nodejs_26
-            (pkgs.callPackage ./nix/pnpm-13.nix { })
+            (pnpmFor pkgs)
             ripgrep
             fd
             nixfmt

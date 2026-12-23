@@ -5,7 +5,6 @@ import { splice } from './operations.ts';
 import type { Snapshot } from './operations.ts';
 import { Text } from './text.ts';
 
-/** Overwrites characters after `R` until the user presses Escape. */
 export function replaceMode(
   prompt: PromptEditor,
   cursor: (text: Text, at: number) => void,
@@ -22,7 +21,7 @@ export function replaceMode(
     reset() {
       before = undefined;
     },
-    /** Returns whether REPLACE mode was active and took the key. */
+
     handle(data: string, text: Text, at: number) {
       if (!before) {
         return false;

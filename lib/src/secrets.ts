@@ -10,7 +10,7 @@ export const secretEvents = {
 export const redactionMarker = /\[REDACTED:[A-Z_]+\]/u;
 const field =
   /(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|(?:access|refresh|auth|session|id|bearer)?[_-]?token|password|passwd|(?:client[_-]?)?secret(?:[_-]?access[_-]?key)?|private[_-]?key|authorization)/iu;
-/** Matches names of fields that hold a credential. */
+
 export const credentialField = new RegExp(`(?:^|[_-])${field.source}$`, 'iu');
 const incompleteAssignment = new RegExp(
   String.raw`((?:\b|_)${field.source}["']?[ \t]*(?::|=(?![=>]))[ \t]*)(?:"(?:[^"\\]|\\.)*|'[^']*)$`,

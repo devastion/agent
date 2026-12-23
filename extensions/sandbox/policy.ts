@@ -122,7 +122,6 @@ export function loadPolicy(path: string) {
 const sensitiveName =
   /(?:^|_)(?:api_?key|key|secret|secrets|token|password|passwd|passphrase|credential|credentials|authentication|authorization|cookie|headers)(?:_|$)|^ssh_|^aws_|^azure_|^gcloud_|^google_application_credentials$|^netrc$|_pat$/iu;
 
-/** Variables that match a sensitive pattern but hold ordinary settings. */
 const ordinaryNames = new Set([
   'AWS_PROFILE',
   'AWS_DEFAULT_PROFILE',
@@ -131,7 +130,6 @@ const ordinaryNames = new Set([
   'SSH_TTY',
 ]);
 
-/** Shorter values, such as "1" or "json", would mask unrelated text. */
 const minimumDetectedLength = 8;
 
 const defaultEnvironment = [
@@ -182,7 +180,6 @@ export function toolCredentials(
         const value = name === 'HOME' ? homedir() : source[name];
         return value !== undefined &&
           !excluded(name) &&
-          // Without PATH every command fails. Output still masks the secret.
           (name === 'PATH' ||
             !credentials.some((secret) => value.includes(secret)))
           ? [[name, value]]
@@ -218,7 +215,7 @@ const systemDirectories = [
   '/private/etc/ssl',
   '/private/var/db/timezone',
   '/nix/store',
-  // Links into the store for tools that a Nix user profile installs.
+
   '/private/etc/profiles/per-user',
   '/opt/homebrew/bin',
   '/opt/homebrew/lib',
@@ -286,12 +283,11 @@ function denyAccess(paths: ReadonlyArray<string>): ReadonlyArray<string> {
     ? []
     : [
         `(deny file-read* file-test-existence file-map-executable file-write* ${filters('subpath', paths)})`,
-        // Rules match paths, so renaming a parent would expose the denied path under a new name.
+
         `(deny file-write-unlink ${filters('path-ancestors', paths)})`,
       ];
 }
 
-/** Files in a workspace that programs outside the sandbox load or run. */
 function repositoryRules(
   workspace: string,
   hookPaths: ReadonlyArray<string>,
@@ -309,7 +305,7 @@ function repositoryRules(
     join(workspace, '.pi'),
     ...hookPaths,
   ]);
-  // Submodules and linked worktrees keep their own copies of these files.
+
   const nested = filters(
     'subpath',
     pathVariants([join(git, 'modules'), join(git, 'worktrees')]),
@@ -317,13 +313,12 @@ function repositoryRules(
   return [
     `(deny file-write* ${filters('literal', gitFiles)} ${filters('subpath', directories)})`,
     `(deny file-write* (require-all (require-any ${nested}) (regex #"/(hooks|config|config\\.worktree|commondir)(/|$)")))`,
-    // Renaming a Git directory away and back would replace these files. Git still removes its own working directories.
+
     `(deny file-write-unlink (require-all (require-any ${nested}) (vnode-type DIRECTORY) (require-not (regex #"/(objects|refs|logs|rebase-merge|rebase-apply|sequencer)(/|$)"))))`,
     `(deny file-write-unlink ${filters('path-ancestors', [...gitFiles, ...directories])})`,
   ];
 }
 
-/** Builds the Seatbelt profile that confines one kind of tool call. */
 export function seatbeltProfile(
   policy: SandboxPolicy,
   {
@@ -340,11 +335,11 @@ export function seatbeltProfile(
     readonly temporary: string;
     readonly runtimePaths: ReadonlyArray<string>;
     readonly privatePaths: ReadonlyArray<string>;
-    /** Skill directories to keep readable, even inside a private path. */
+
     readonly skillPaths: ReadonlyArray<string>;
-    /** Files outside the workspace that common tools need to read. */
+
     readonly userFiles: ReadonlyArray<string>;
-    /** Directories in the workspace that hold Git hooks outside `.git/hooks`. */
+
     readonly hookPaths: ReadonlyArray<string>;
     readonly network: boolean;
   },
@@ -384,7 +379,7 @@ export function seatbeltProfile(
           '(allow network-outbound (remote ip))',
           '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
           '(allow network-bind network-inbound (local ip))',
-          // Cleanup kills the process group, so a daemon in its own session would keep its network access.
+
           '(deny syscall-unix (syscall-number SYS_setsid))',
         ]
       : []),
@@ -401,10 +396,6 @@ export function seatbeltProfile(
   ].join('\n');
 }
 
-/**
- * Extends a profile for language servers. nixd ends when it cannot look for
- * Rosetta or signal its parent.
- */
 export function serverProfile(profile: string): string {
   return [
     profile,

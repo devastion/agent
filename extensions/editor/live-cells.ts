@@ -101,7 +101,7 @@ function thinkingRows(component: Component, width: number) {
     let start = 0;
     for (const child of content.children) {
       const end = start + child.render(width).length;
-      // Pi wraps each thinking run in a MouseRegion to toggle its visibility.
+
       if (child instanceof MouseRegion) {
         for (let row = start; row < end; row++) {
           rows.add(row);
@@ -115,7 +115,6 @@ function thinkingRows(component: Component, width: number) {
 }
 
 function codeKey(text: string) {
-  // The renderer adds indentation and can wrap code across terminal rows.
   return cleanText(text).replaceAll(/\s/gu, '');
 }
 
@@ -425,8 +424,6 @@ function wrap(proto: Component) {
 }
 
 export function installLiveCells(options: Options) {
-  // Pi constructs message components itself. Share one set of hooks and
-  // let only the current editor handle events while sessions overlap.
   const session = createLiveCells(options);
   if (!sessions.length) {
     restore = [

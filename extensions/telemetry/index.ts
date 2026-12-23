@@ -7,11 +7,6 @@ import {
 } from '@devastion/telemetry';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 
-/**
- * Connects Pi events to the local timeline and optional recorder. Register
- * this extension last: its shutdown closes the export, so other extensions must stop their work first,
- * and model timing starts after their prompt handlers.
- */
 export default function telemetry(pi: ExtensionAPI) {
   let runtime: ReturnType<typeof openTelemetry>;
   let session: SessionTelemetry | undefined;
@@ -33,7 +28,7 @@ export default function telemetry(pi: ExtensionAPI) {
     session?.cacheWarming(context.sessionManager.getEntries());
     session?.start();
   });
-  // The sandbox answers this event itself and records its own commands.
+
   pi.on('user_bash', () => session?.action('user_command', 'submitted'));
   pi.on('turn_start', (event) => session?.observe(event));
   pi.on('message_update', (event) => session?.observe(event));

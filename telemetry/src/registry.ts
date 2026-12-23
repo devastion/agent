@@ -11,7 +11,6 @@ type Session = Pick<ExtensionContext, 'sessionManager'>;
 
 const sessions = new WeakMap<Session['sessionManager'], SessionTelemetry>();
 
-/** Runs a recording step whose failure must not reach the work it describes. */
 function attempt<Result>(record: () => Result) {
   try {
     return record();
@@ -20,7 +19,6 @@ function attempt<Result>(record: () => Result) {
   }
 }
 
-/** Makes a session's recorder available to the functions below. */
 export function registerSession(
   { sessionManager }: Session,
   telemetry: SessionTelemetry,

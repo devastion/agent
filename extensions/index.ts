@@ -66,7 +66,7 @@ export function bundledExtensions(
   const automatic =
     config.checkpoints?.enable !== false &&
     config.checkpoints?.automatic !== false;
-  // The sandbox has its own approvals. One queue keeps parallel subagents from asking at once.
+
   const guarded = !sandbox && config.guard?.enable !== false;
   const approve = approvalQueue(
     { network: 'allow', destructiveCommands: 'ask' },
@@ -182,7 +182,7 @@ export function bundledExtensions(
   if (config.verify?.enable !== false) {
     extensions.push((pi) => verify(pi, sandbox, config.verify));
   }
-  // Project checks run first, so the verifier sees work that passes them.
+
   if (config.goal?.enable !== false) {
     extensions.push((pi) =>
       goal(

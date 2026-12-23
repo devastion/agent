@@ -104,7 +104,6 @@ function childResources(
   };
 }
 
-/** Selects the user's settings that also make sense for a delegated task. */
 function childSettings({
   compaction,
   images,
@@ -120,7 +119,7 @@ function childSettings({
     ...(shellCommandPrefix !== undefined && { shellCommandPrefix }),
     ...(shellPath !== undefined && { shellPath }),
     ...(thinkingBudgets && { thinkingBudgets }),
-    // A child ends with its task, so keeping its cache warm only costs money.
+
     cacheWarming: 'off' as const,
   };
 }
@@ -160,8 +159,7 @@ export async function executeChild(
     refreshOnCreate: false,
     signal,
   });
-  // The child session owns its tools and messages. The parent registry
-  // resolves credentials and routes each request, including virtual models.
+
   const transport =
     model.api === 'pi-virtual' ? 'agent-parent' : model.provider;
   modelRuntime.registerProvider(transport, {

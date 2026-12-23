@@ -58,7 +58,7 @@ export async function checkpointStore(profile: string, cwd: string) {
     }
     return data;
   }
-  /** Finds the first snapshot of each file from the last day, so a long run keeps its originals. */
+
   async function dailyOriginals(expired: ReadonlyArray<string>) {
     const originals = new Map<string, string>();
     const since = Date.now() - originalLifetime;
@@ -90,8 +90,7 @@ export async function checkpointStore(profile: string, cwd: string) {
       if (!validSnapshot(data)) {
         throw new Error('Invalid snapshot.');
       }
-      // Publish only complete snapshots. Keep successive saves ordered even
-      // when the clock returns the same millisecond twice.
+
       const temporary = join(directory, '.' + randomUUID());
       let id: string;
       try {
@@ -106,8 +105,6 @@ export async function checkpointStore(profile: string, cwd: string) {
         await rm(temporary, { force: true });
       }
       if (automatic) {
-        // All sessions rank the same IDs identically. Concurrent pruners
-        // can safely remove the same expired files.
         const expired = (await list())
           .filter((name) => name.includes('-auto-'))
           .slice(retention);

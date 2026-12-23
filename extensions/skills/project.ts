@@ -32,9 +32,9 @@ export interface StagedSkill {
   directory: string;
   description: string;
   markdown: string;
-  /** Every file with its text, or a note when it cannot be shown. */
+
   files: Array<{ path: string; text: string } | { path: string; note: string }>;
-  /** Identifies the reviewed contents, so a later change is caught. */
+
   digest: string;
 }
 
@@ -116,8 +116,7 @@ export async function stageProjectSkills(
       Awaited<ReturnType<typeof installSkills>>['installed'][number]
     > = [];
     const failed: Array<string> = [];
-    // The installer rejects a whole batch when two names share a folder, so
-    // stage each skill apart and compare the folders it chose.
+
     for (const [index, name] of [
       ...new Set(selected.map((item) => item.name)),
     ].entries()) {
@@ -335,7 +334,7 @@ async function applyChange(cwd: string, change: SkillChange) {
         errorOnExist: true,
         force: false,
       });
-      // Tools can write to the staging directory while the user reviews it.
+
       const files = await listFiles(prepared);
       if ((await digestFiles(prepared, files)) !== change.staged.digest) {
         throw new Error('The staged files changed after review. Try again.');

@@ -15,24 +15,20 @@ import type { AlternativeWorkspace } from '../alternatives.ts';
 
 const nameLimit = 4 * 1024 * 1024;
 const patchLimit = 4 * 1024 * 1024;
-/** Copying more than this would take long and fill the disk. */
+
 const copyLimit = 256 * 1024 * 1024;
 
-// Another `tar` in PATH may not know these options.
 const tar = process.platform === 'darwin' ? '/usr/bin/tar' : 'tar';
 
-/** A clone that starts with the uncommitted changes of the project. */
 export interface WriterClone extends AlternativeWorkspace {
-  /** The commit in the clone that holds the starting state. */
   readonly base: string;
 }
 
-/** What a writer changed since its clone was made. */
 export interface WriterPatch {
   readonly paths: ReadonlyArray<string>;
-  /** The full patch, also for binary files. */
+
   readonly bytes: Buffer;
-  /** The patch to read, without the content of binary files. */
+
   readonly text: string;
 }
 
@@ -52,7 +48,6 @@ async function listNames(
   return output.toString().split('\0').filter(Boolean);
 }
 
-/** Copies the changed files, because a commit does not contain them. */
 async function copyChanges(
   source: string,
   target: string,
@@ -75,7 +70,6 @@ async function copyChanges(
   const deleted: Array<string> = [];
   let size = 0;
   for (const path of [...tracked, ...untracked]) {
-    // Git lists an untracked nested repository as a directory.
     if (privatePath(path) || path.endsWith('/')) {
       continue;
     }
@@ -124,7 +118,6 @@ async function copyChanges(
   }
 }
 
-/** Clones the project as it is now, with uncommitted and untracked files. */
 export async function createWriterClone(
   cwd: string,
   signal: AbortSignal,
@@ -153,7 +146,6 @@ export async function createWriterClone(
   }
 }
 
-/** Collects the changes in a clone, except those to private files. */
 export async function writerPatch(
   { root, base }: WriterClone,
   signal: AbortSignal,
@@ -200,10 +192,6 @@ export async function writerPatch(
   };
 }
 
-/**
- * Applies a patch to the working tree and leaves the index alone. A patch that
- * does not fit changes no files. `confirm` runs when the patch is known to fit.
- */
 export async function applyPatch(
   root: string,
   patch: WriterPatch,

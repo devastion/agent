@@ -3,7 +3,6 @@ import type { Snapshot } from './operations.ts';
 
 const undoLimit = 200;
 
-/** Keeps the drafts that `u` and `ctrl+r` move between. */
 export function createUndo(prompt: PromptEditor) {
   const undo: Array<Snapshot> = [];
   const redo: Array<Snapshot> = [];

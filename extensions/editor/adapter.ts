@@ -102,7 +102,7 @@ export class PromptEditor {
     | 'SEARCH' = 'INSERT';
   modalInput: (data: string) => boolean = () => false;
   insertInput: (data: string) => void = (data) => this.nativeInput(data);
-  /** Ends an insert. `at` is where the cursor was before it moved back. */
+
   leaveInsert: (at?: number) => void = () => undefined;
   nativeInput: (data: string) => void;
   reset: () => void = () => undefined;
@@ -290,7 +290,6 @@ export function attach(
   prompt.dispose = () => {
     prompt.reset();
     if (shape) {
-      // Give the shell back its own cursor shape.
       write('\u001b[0 q');
     }
   };

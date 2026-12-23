@@ -69,7 +69,6 @@ export function exportOptions(signal: 'METRICS' | 'TRACES') {
 const sdkDisabled = () =>
   process.env['OTEL_SDK_DISABLED']?.toLowerCase() === 'true';
 
-/** Describes the export configuration of a signal without contacting the endpoint. */
 export function exportStatus(signal: 'METRICS' | 'TRACES') {
   if (sdkDisabled()) {
     return 'disabled';
@@ -94,7 +93,6 @@ export function openTelemetry() {
   }
 
   try {
-    // Collectors tell concurrent agents apart by instance ID. Later sources win.
     const resource = resourceFromAttributes({ 'service.name': 'agent' }).merge(
       detectResources({ detectors: [serviceInstanceIdDetector, envDetector] }),
     );

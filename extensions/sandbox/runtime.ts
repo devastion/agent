@@ -38,9 +38,7 @@ import type { ApprovalState } from './approval-state.ts';
 function removeEmptyTemporaryDirectory(path: string) {
   try {
     rmdirSync(path);
-  } catch {
-    // Pi keeps truncated output files available after the session.
-  }
+  } catch {}
 }
 
 function runtimeDirectory(file: string) {
@@ -109,7 +107,7 @@ export async function createSandbox(
       temporary,
       runtimePaths,
       privatePaths,
-      // Pi offers skills from both directories, so the model must be able to open them.
+
       skillPaths: isolated
         ? []
         : [join(agentDir, 'skills'), join(homedir(), '.agents/skills')],
@@ -207,7 +205,6 @@ export async function createSandbox(
       };
     }
 
-    /** Runs offline and without an approval, so start only known programs. */
     function server(
       program: string,
       args: ReadonlyArray<string>,
@@ -215,7 +212,7 @@ export async function createSandbox(
     ): ServerProcess {
       return startSeatbelt({
         profile: serverProfile(profiles.offline),
-        // The shell stays, as a parent in the sandbox that nixd may signal.
+
         program: '/bin/bash',
         args: [
           '--noprofile',

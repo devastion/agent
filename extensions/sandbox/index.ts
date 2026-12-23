@@ -36,7 +36,7 @@ export function sandboxExtension(
         ]);
       }
     });
-    // Pi sends the original request when a handler throws, so stop the turn instead.
+
     function maskOrStop<T>(context: ExtensionContext, value: T, empty: T): T {
       try {
         return redactor.data(value);

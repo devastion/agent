@@ -41,14 +41,13 @@ export interface HeaderState {
   thinking: string;
   tools: number;
   skills: number;
-  /** Name of the session, if it has one. */
+
   session: string;
   messages: number;
-  /** When the last message was sent. */
+
   last: string | undefined;
 }
 
-/** Draws the start screen. */
 export function header(theme: Theme, read: () => HeaderState): Component {
   let logo: { block: string; width: number; rows: Array<string> } | undefined;
   return {

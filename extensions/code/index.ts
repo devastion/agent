@@ -50,18 +50,17 @@ import { languageOf, languages, LanguageServers } from './servers.ts';
 import type { Language } from './servers.ts';
 
 const requestLimitMs = 30_000;
-/** An edit waits this long for its errors, and goes on without them after it. */
+
 const editLimitMs = 2000;
 const errorLimit = 10;
 const locationLimit = 100;
 const symbolLimit = 200;
-/** Files to read for the source lines of a result. */
+
 const sourceFileLimit = 20;
 const renameFileLimit = 100;
 const previewLines = 10;
 
 const parameters = Type.Object({
-  // Google's API needs a string enum here instead of a union of literals.
   action: Type.Enum(['definition', 'references', 'symbols', 'rename'], {
     type: 'string',
   }),
@@ -93,7 +92,6 @@ const parameters = Type.Object({
 type Arguments = Static<typeof parameters>;
 
 interface SourceFile {
-  /** Relative to the project. */
   readonly path: string;
   readonly language: Language;
   readonly text: string;
@@ -108,14 +106,13 @@ function open(client: LanguageClient, root: string, file: SourceFile) {
   );
 }
 
-/** Answers questions about code and reports the errors an edit adds. */
 export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
   const mask = (text: string) => sessionMask(pi.events).mask(text);
-  /** Errors per file from before the edit that is running. */
+
   const known = new Map<string, Promise<ReadonlyArray<Diagnostic>>>();
   const renames = new Set<string>();
   let servers: LanguageServers | undefined;
-  /** The last file that a question was about. */
+
   let lastPath: string | undefined;
 
   function serversFor(context: ExtensionContext): LanguageServers {
@@ -133,7 +130,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     return servers;
   }
 
-  /** Reads a project file in the sandbox. Refuses private and linked files. */
   async function readText(
     context: ExtensionContext,
     path: string,
@@ -165,7 +161,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       : Buffer.from(snapshot.bytes, 'base64').toString('utf8');
   }
 
-  /** Checks the arguments and gets the file and its language server. */
   async function openTarget(
     context: ExtensionContext,
     { path: input, action }: Arguments,
@@ -187,7 +182,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     return { path, language, text };
   }
 
-  /** Lists places with their source lines. */
   async function describePlaces(
     context: ExtensionContext,
     root: string,
@@ -205,7 +199,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     const paths = [...new Set(shown.flatMap(({ path }) => path ?? []))];
     const sources = new Map<string, ReadonlyArray<string>>();
     for (const path of paths.slice(0, sourceFileLimit)) {
-      // The place is still useful if its file cannot be read.
       const text = await readText(context, path, signal).catch(() => undefined);
       if (text !== undefined) {
         sources.set(path, text.split('\n'));
@@ -245,7 +238,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       async (client) => {
         await open(client, root, file);
         const target = join(root, file.path);
-        // Without a line, the first places can be in comments.
+
         for (const position of positions) {
           const found =
             action === 'definition'
@@ -282,7 +275,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       );
       return limitLines(outline(symbols), symbolLimit) || 'No symbols found.';
     }
-    // The server loads a project only once one of its files is open.
+
     const path = args.path ?? lastPath;
     if (!path) {
       throw new Error(
@@ -310,7 +303,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     );
   }
 
-  /** Prepares every file before the first edit, so a refusal changes nothing. */
   async function planRename(
     context: ExtensionContext,
     args: Arguments,
@@ -382,7 +374,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     return plan;
   }
 
-  /** Renames through the edit tool, so approvals and checkpoints apply. */
   async function rename(
     id: string,
     context: ExtensionToolContext,
@@ -415,7 +406,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
     return `Renamed ${args.symbol} to ${args.newName} in ${done.length} file${done.length === 1 ? '' : 's'}:\n${done.join('\n')}`;
   }
 
-  /** Gets the language and project path of a file that a tool edits. */
   function editedFile(
     event: { toolName: string; input: unknown },
     context: ExtensionContext,
@@ -453,7 +443,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       return;
     }
     const signal = AbortSignal.timeout(requestLimitMs);
-    // Read the old text before the edit runs, but do not wait for the server.
+
     let text: string | undefined;
     try {
       text = await readText(context, file.path, signal);
@@ -508,7 +498,6 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
         ],
       };
     } catch {
-      // The edit is done. Missing errors must not make it look like a failure.
       return undefined;
     }
   });
@@ -531,7 +520,7 @@ export default function code(pi: ExtensionAPI, sandbox?: Sandbox): void {
       if (isSshRouted(pi.events)) {
         throw new Error('Code intelligence is unavailable over SSH.');
       }
-      // A language server can run code of the project.
+
       if (!isTrustedWorkspace(context)) {
         throw new Error('Code intelligence needs a trusted project.');
       }

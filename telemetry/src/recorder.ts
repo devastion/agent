@@ -30,12 +30,11 @@ export type Action =
 export type ActionResult =
   | 'cancelled'
   | 'submitted'
-  /** An interview with at least one skipped question. */
   | 'partial'
   | 'unavailable'
   | 'success'
   | 'error';
-/** The kind of request that used the tokens. */
+
 export type UsageSource =
   | 'message'
   | 'tool'
@@ -52,7 +51,7 @@ export type Outcome =
 export type UsedModel = {
   provider: string;
   model: string;
-  /** The model that answered, when the provider reports it. */
+
   responseModel?: string | undefined;
 };
 

@@ -1,4 +1,0 @@
-╭─ A title that is far too long for the top border of this frame ──── 12 / 34 ─╮
-│ A deliberately long row that has to be cut before it reaches the border of … │
-│ Wide characters: 漢字かな交じり文 and an emoji 👩‍👩‍👧‍👦.                           │
-╰──────────────────────────────────────────────────────────────────────────────╯

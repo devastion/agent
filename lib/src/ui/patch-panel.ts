@@ -2,10 +2,9 @@ import { openListPanel } from './list-panel.ts';
 import type { OverlayHost } from './overlay.ts';
 import type { Tone } from './style.ts';
 
-/** One background writer, as the panel shows it. */
 export interface PatchRow {
   readonly id: number;
-  /** The role and its task. */
+
   readonly label: string;
   readonly state:
     | 'working'
@@ -18,19 +17,17 @@ export interface PatchRow {
   readonly detail: string;
 }
 
-/** What the user wants to do with a patch. */
 export interface PatchChoice {
   readonly id: number;
   readonly action: 'apply' | 'reject' | 'revise' | 'merge';
 }
 
-/** Where the panel reads patches from. */
 export interface PatchSource {
   rows(): ReadonlyArray<PatchRow>;
-  /** The report and the diff. */
+
   text(id: number): string;
   stop(id: number): void;
-  /** Calls the listener after each change until the returned function runs. */
+
   onChange(listener: () => void): () => void;
 }
 
@@ -44,7 +41,6 @@ const tones = {
   failed: 'error',
 } as const satisfies Record<PatchRow['state'], Tone>;
 
-/** Colors the diff, which follows the report. */
 function diffTones(
   lines: ReadonlyArray<string>,
 ): ReadonlyArray<Tone | undefined> {
@@ -64,7 +60,6 @@ function diffTones(
   });
 }
 
-/** Shows the writers and their patches, and returns what the user chose. */
 export function openPatchPanel(
   host: OverlayHost,
   source: PatchSource,

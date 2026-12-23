@@ -12,7 +12,6 @@ const titles: Record<ApprovalSubject, string> = {
   private_file: 'Private file access',
 };
 
-/** Applies the policy to requests and asks the user one question at a time. */
 export function approvalQueue(
   policy: Pick<SandboxPolicy, 'network' | 'destructiveCommands'>,
   mask: (text: string) => string,

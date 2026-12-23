@@ -42,7 +42,6 @@ export function release(
 
 export type SkillPages = ReturnType<typeof createPages>;
 
-/** Shows errors and loading states in the skill browser. */
 export function createPages(
   ctx: ExtensionCommandContext,
   browser: SkillBrowser,

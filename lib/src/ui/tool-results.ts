@@ -10,14 +10,12 @@ import { glyphs } from './tokens.ts';
 
 const collapsedTasks = 10;
 
-/** Wraps a line-drawing function as a component. */
 export function linesComponent(
   render: (width: number) => Array<string>,
 ): Component {
   return { render, invalidate() {} };
 }
 
-/** Draws the name of a tool, and a detail after it. */
 export function renderToolTitle(
   theme: Theme,
   title: string,
@@ -31,7 +29,6 @@ export function renderToolTitle(
     : [];
 }
 
-/** Draws the text of a result that failed or has an unknown shape. */
 export function renderToolText(
   theme: Theme,
   content: AgentToolResult<unknown>['content'],
@@ -53,14 +50,12 @@ function indented(
   first: string,
   rest: string,
 ): Array<string> {
-  // The prefixes are ASCII or single-cell glyphs.
   const room = width - rest.length;
   return room < 1
     ? [fit(first, width)]
     : wrapLines(text, room).map((line, row) => (row ? rest : first) + line);
 }
 
-/** Draws the task list. Without `expanded`, a long list shows the open tasks. */
 export function renderTaskList(
   theme: Theme,
   tasks: ReadonlyArray<{
@@ -92,7 +87,7 @@ export function renderTaskList(
   const open = tasks.findIndex(
     ({ state }) => state === 'pending' || state === 'running',
   );
-  // Keep the task before the first open one in view.
+
   const first = Math.max(
     0,
     Math.min((open < 0 ? tasks.length : open) - 1, tasks.length - limit),
@@ -132,7 +127,6 @@ export function renderTaskList(
   ];
 }
 
-/** Draws each question with its answer. */
 export function renderAnswers(
   theme: Theme,
   questions: ReadonlyArray<Question>,

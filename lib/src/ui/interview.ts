@@ -29,7 +29,6 @@ type Page = {
 
 type Action = { label: string; run: () => void };
 
-/** Words an answer for the user, one value per line. */
 export function answerLabel({
   question,
   answer,

@@ -2,7 +2,6 @@ import { reviewChoice } from './interview-review.ts';
 import { overlay, overlaySizes } from './overlay.ts';
 import type { OverlayHost } from './overlay.ts';
 
-/** Asks before an action that is hard to undo. Starts on Cancel. */
 export function confirmAction(
   host: OverlayHost,
   {
@@ -13,7 +12,7 @@ export function confirmAction(
   }: {
     title: string;
     body: string;
-    /** Names what happens, such as "Delete checkpoint". */
+
     action: string;
     signal?: AbortSignal | undefined;
   },

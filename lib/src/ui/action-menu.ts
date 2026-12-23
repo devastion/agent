@@ -17,14 +17,13 @@ export interface MenuItem {
   id: string;
   title: string;
   preview: string;
-  /** Texts that the filter searches. */
+
   search: ReadonlyArray<string>;
-  /** Key of the action that `Y` runs. */
+
   copyAll: string;
   actions: () => ReadonlyArray<MenuAction>;
 }
 
-/** Lists items and the actions of the chosen one. */
 export class ActionMenu implements Component {
   #source: ReadonlyArray<MenuItem>;
   readonly #items: () => ReadonlyArray<MenuItem>;
@@ -40,11 +39,10 @@ export class ActionMenu implements Component {
   #selected: string | undefined;
 
   constructor(options: {
-    /** Returns the same array until the items change. */
     items: () => ReadonlyArray<MenuItem>;
-    /** ID of the item to open first. */
+
     current?: string | undefined;
-    /** Runs when the menu closes, with the ID of an item to jump to. */
+
     close: (target?: string) => void;
     height: () => number;
     mask: (text: string) => string;

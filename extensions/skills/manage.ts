@@ -15,7 +15,6 @@ import {
 import type { ProjectSkill } from './project.ts';
 import { fetchSkillSource, matchSkill } from './source.ts';
 
-/** Lists, updates and removes the skills in this project. */
 export function createManager(
   { ctx, browser, back, load }: SkillPages,
   { commit, review }: Installer,

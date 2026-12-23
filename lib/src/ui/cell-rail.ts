@@ -8,10 +8,9 @@ import { glyphs } from './tokens.ts';
 
 export type RailButton = { label: string; key: string };
 
-/** Replaces code fences with rules and puts a badge on the last line. */
 export function decorateCells(
   lines: ReadonlyArray<string>,
-  /** The same lines without styling. */
+
   plain: ReadonlyArray<string>,
   width: number,
   badge: string | undefined,
@@ -45,7 +44,6 @@ export function decorateCells(
   return decorated;
 }
 
-/** Puts buttons at the end of a line, dropping the middle ones that don't fit. */
 export function cellRail(
   line: string,
   width: number,

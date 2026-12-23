@@ -1,7 +1,6 @@
 import { createLocalBashOperations } from '@earendil-works/pi-coding-agent';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 
-/** Runs a Bash command and keeps the last `limit` bytes of its output. */
 export async function runCommand(
   command: string,
   cwd: string,
@@ -15,7 +14,6 @@ export async function runCommand(
   const { exitCode } = await shell.exec(command, cwd, {
     signal,
     onData(chunk) {
-      // Keep only the tail, even for long, chatty builds.
       const offset = size % limit;
       size += chunk.length;
       if (chunk.length >= limit) {

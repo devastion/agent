@@ -1,7 +1,0 @@
-Which storage should the cache use?
-  ❯ SQLite
-Which platforms?
-  ❯ macOS
-  ❯ Custom: FreeBSD
-Name the release
-    Skipped

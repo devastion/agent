@@ -1,6 +1,0 @@
-╭─ Enable YOLO? ───────────────────────────────────────────────────────────────╮
-│ Destructive commands and file overwrites will be approved automatically,     │
-│ including in subagents.                                                      │
-│ ❯ Cancel                                                                     │
-│   Enable YOLO                                                                │
-╰─ Enter choose   Esc cancel ──────────────────────────────────────────────────╯

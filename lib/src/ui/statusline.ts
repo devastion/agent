@@ -115,16 +115,15 @@ export interface StatuslineState {
   branch: string;
   model: ExtensionContext['model'];
   thinking: string;
-  /** The model that a virtual model last used. */
+
   routed: string;
   usage: Usage;
-  /** Minutes since the session started. */
+
   elapsed: number;
-  /** Status texts of other extensions. */
+
   statuses: ReadonlyArray<{ text: string; priority: number }>;
 }
 
-/** Draws the footer: workspace and model, usage, and extension statuses. */
 export function statusline(
   theme: Theme,
   width: number,

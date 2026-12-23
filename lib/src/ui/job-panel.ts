@@ -2,7 +2,6 @@ import { openListPanel } from './list-panel.ts';
 import type { OverlayHost } from './overlay.ts';
 import type { Tone } from './style.ts';
 
-/** One background job, as the panel shows it. */
 export interface JobRow {
   readonly id: number;
   readonly command: string;
@@ -10,12 +9,11 @@ export interface JobRow {
   readonly detail: string;
 }
 
-/** Where the panel reads jobs from and what it can do with them. */
 export interface JobSource {
   rows(): ReadonlyArray<JobRow>;
   output(id: number): string;
   stop(id: number): void;
-  /** Calls the listener after each change until the returned function runs. */
+
   onChange(listener: () => void): () => void;
 }
 
@@ -26,7 +24,6 @@ const tones = {
   stopped: 'muted',
 } as const satisfies Record<JobRow['state'], Tone>;
 
-/** Shows the jobs, with the latest output of the selected one below them. */
 export async function openJobPanel(
   host: OverlayHost,
   source: JobSource,

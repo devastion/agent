@@ -34,15 +34,14 @@ function attempt<Result>(record: () => Result): Result | undefined {
 
 export interface ChildTelemetryOptions {
   kind: ChildKind;
-  /** Local activity label only; never exported. */
+
   role?: string;
-  /** Names of the tools the child can call. */
+
   tools: ReadonlyArray<string>;
   toolCallId?: string | undefined;
   queuedAt?: number | undefined;
 }
 
-// A model can name any tool, so only export names that exist.
 const unknownTool = '_other';
 const childShutdownMs = 2000;
 const maxChecks = 128;
@@ -97,7 +96,6 @@ export class SessionTelemetry {
     this.onFinish = onFinish;
   }
 
-  /** Sets the model that usage without its own model belongs to. */
   useModel(model: { provider: string; id: string } | undefined) {
     this.model = model && { provider: model.provider, model: model.id };
   }
@@ -125,7 +123,6 @@ export class SessionTelemetry {
     attempt(() => this.recorder?.recordRetry(this.agent));
   }
 
-  /** Records cache warming, which Pi stores as entries without an event. */
   cacheWarming(entries: ReadonlyArray<SessionEntry>) {
     if (!this.recorder) {
       return;
@@ -145,7 +142,6 @@ export class SessionTelemetry {
     this.entriesSeen = entries.length;
   }
 
-  /** Leaves entries from before this session was loaded out of the export. */
   skipEntries(entries: ReadonlyArray<SessionEntry>) {
     this.entriesSeen = entries.length;
   }
@@ -163,7 +159,6 @@ export class SessionTelemetry {
     if (this.untrackedTools.size < maxUntrackedTools) {
       this.untrackedTools.add(id);
     } else {
-      // Without more ID slots, unknown ends could match rejected starts.
       this.suppressUnknownToolEnds = true;
     }
   }
@@ -220,7 +215,7 @@ export class SessionTelemetry {
     }
     this.checks.clear();
     this.finish('cancelled');
-    // A child that ignores cancellation must not hold up the export.
+
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([
       Promise.all(this.childRuns.keys()),
@@ -287,7 +282,7 @@ export class SessionTelemetry {
         ),
       );
     }
-    // Memory drafts come from a command, not from the current run.
+
     child.start(
       kind === 'memory'
         ? undefined
@@ -351,8 +346,6 @@ export class SessionTelemetry {
           break;
         }
         if (message.role !== 'assistant') {
-          // Pi handles the prompt inside the turn, and a routed subagent can
-          // run there. The model request starts after it.
           this.request.restart();
           break;
         }
@@ -479,7 +472,7 @@ export class SessionTelemetry {
       tool.finish('cancelled');
     }
     this.tools.clear();
-    // A settled run cannot still own tool completions; reset bounded tombstones.
+
     this.untrackedTools.clear();
     this.suppressUnknownToolEnds = false;
     if (this.compact) {

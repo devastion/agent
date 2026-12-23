@@ -13,7 +13,7 @@ export type Question = {
 
 export type Review = {
   title: string;
-  /** The text that a draft came from. Without it, the view is a confirmation. */
+
   original?: string;
 };
 

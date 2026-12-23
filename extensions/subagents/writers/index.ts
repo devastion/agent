@@ -27,7 +27,7 @@ const key = 'agent.writers';
 const messageType = 'agent.writer';
 const integrator = 'integrator';
 const outputLimit = { maxBytes: 20_000, maxLines: 600 };
-/** A larger patch would fill the context of the integrator. */
+
 const mergeLimit = 100_000;
 
 export interface WriterOptions {
@@ -45,7 +45,7 @@ export interface WriterOptions {
         signal: AbortSignal,
       ) => Promise<SandboxRuntime>)
     | undefined;
-  /** Saves the files before a patch changes them. Returns those it could not save. */
+
   readonly saveFiles:
     | ((
         context: ExtensionContext,
@@ -111,7 +111,6 @@ function describeState({ state }: Writer): string {
   }
 }
 
-/** Runs roles in the background and lets the user review their patches. */
 export function installWriters(
   pi: ExtensionAPI,
   options: WriterOptions,
@@ -137,7 +136,6 @@ export function installWriters(
     );
   }
 
-  // The message has the user role, so it must not contain text of the writer.
   const store = new WriterStore(options.parallelLimit, (writer) => {
     const name = `Background writer ${writer.id} (${writer.role})`;
     switch (writer.state.kind) {
@@ -172,7 +170,6 @@ export function installWriters(
     );
   });
 
-  /** Clones the project and starts the role in the clone. */
   async function launch(
     context: ExtensionContext,
     role: Role,

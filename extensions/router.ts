@@ -6,14 +6,12 @@ import type {
   ModelRouteRequest,
 } from '@earendil-works/pi-coding-agent';
 
-/** The phase of a session. Pi stores it on the session branch. */
 export interface RouterState {
   readonly phase: 'plan' | 'build';
 }
 
 type RouterModels = Readonly<Record<RouterState['phase'], string>>;
 
-/** Whether the latest response changed a file. */
 function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
   const response = messages.findLastIndex(({ role }) => role === 'assistant');
   return messages
@@ -26,10 +24,6 @@ function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
     );
 }
 
-/**
- * Plans on one model and builds on another. The session moves once, after the
- * first successful edit, so it loses its prompt cache only once.
- */
 export function routeRequest(
   request: ModelRouteRequest<RouterState>,
   context: Pick<ExtensionContext, 'modelRegistry'>,
@@ -48,19 +42,17 @@ export function routeRequest(
     return {
       model,
       thinkingLevel: request.thinkingLevel,
-      // Pi stores each new object, so return one only when the phase changes.
+
       state: request.state?.phase === phase ? request.state : { phase },
     };
   }
 
-  // Summaries and subagents come without a phase.
   if (request.reason === 'direct' || request.state?.phase === 'build') {
     return to('build');
   }
   return to(request.state && hasEdited(request) ? 'build' : 'plan');
 }
 
-/** Adds the `agent/auto` model when both of its models are configured. */
 export default function router(
   pi: ExtensionAPI,
   { plan, build }: { plan?: string | null; build?: string | null } = {},
@@ -72,7 +64,7 @@ export default function router(
     provider: 'agent',
     id: 'auto',
     name: 'Auto (plan and build)',
-    // Pi fits the level to the model that answers.
+
     thinkingLevels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh'],
     route: (request, context) =>
       routeRequest(request, context, { plan, build }),

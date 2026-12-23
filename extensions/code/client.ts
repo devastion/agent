@@ -41,14 +41,12 @@ import type {
 interface OpenDocument {
   version: number;
   text: string;
-  /** The errors a server sent for this version without being asked. */
+
   pushed: ReadonlyArray<Diagnostic> | undefined;
 }
 
-/** Server settings. Without aliases a rename also changes the importing files. */
 const typescriptSettings = { preferences: { useAliasesForRenames: false } };
 
-/** Waits for the work until the signal aborts. The work itself goes on. */
 export async function beforeAbort<T>(
   work: Promise<T>,
   signal: AbortSignal,
@@ -66,7 +64,6 @@ export async function beforeAbort<T>(
   }
 }
 
-/** Talks to one language server and keeps its open files current. */
 export class LanguageClient {
   readonly #connection: ProtocolConnection;
   readonly #process: ServerProcess;
@@ -100,7 +97,7 @@ export class LanguageClient {
     );
     const documents = new Map<string, OpenDocument>();
     const pushes = new Set<() => void>();
-    // The process reports why it ended, so stream errors add nothing.
+
     connection.onError(() => undefined);
     connection.onRequest(ConfigurationRequest.type, ({ items }) =>
       items.map(({ section }) =>
@@ -113,7 +110,7 @@ export class LanguageClient {
       PublishDiagnosticsNotification.type,
       ({ uri, version, diagnostics }) => {
         const document = documents.get(fileURLToPath(uri));
-        // nixd repeats errors without a version, and they can be of old text.
+
         if (document && version === document.version) {
           document.pushed = diagnostics;
           for (const notify of pushes) {
@@ -128,8 +125,6 @@ export class LanguageClient {
       const { capabilities } = await beforeAbort(
         Promise.race([
           connection.sendRequest(InitializeRequest.type, {
-            // The sandbox refuses the check for a living parent, and nixd
-            // would exit. A closed input stops the servers as well.
             processId: null,
             rootUri: uri,
             workspaceFolders: [{ uri, name: basename(root) }],
@@ -167,7 +162,6 @@ export class LanguageClient {
     this.#process.stop();
   }
 
-  /** Opens the file, or replaces its text if it is open. */
   async show(path: string, languageId: string, text: string): Promise<void> {
     const uri = pathToFileURL(path).href;
     const document = this.#documents.get(path);
@@ -191,7 +185,6 @@ export class LanguageClient {
     }
   }
 
-  /** Says which files changed on disk. Closing them drops their old text. */
   async filesChanged(changes: ReadonlyArray<FileEvent>): Promise<void> {
     for (const { uri } of changes) {
       if (this.#documents.delete(fileURLToPath(uri))) {
@@ -209,7 +202,6 @@ export class LanguageClient {
     }
   }
 
-  /** Gets the problems in an open file. */
   async diagnostics(
     path: string,
     signal: AbortSignal,

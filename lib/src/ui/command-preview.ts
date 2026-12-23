@@ -6,7 +6,6 @@ import { overlay, overlaySizes } from './overlay.ts';
 import type { OverlayHost } from './overlay.ts';
 import { styles } from './style.ts';
 
-/** Quiet time before approval works, so text typed for the prompt can't approve. */
 const approvalDelay = 500;
 
 export function confirmCommandPreview(

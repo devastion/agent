@@ -4,11 +4,6 @@ import type { Static, TProperties } from 'typebox';
 import { Check, Default, Errors } from 'typebox/value';
 import { stages } from './validation.ts';
 
-/**
- * The schema holds the name, type, default and description of every option.
- * Nix and the README read them from here. After a change, update both with
- * `vp test run tests/options.test.ts -u`.
- */
 function toggle(description: string, isOn = true) {
   return Type.Optional(Type.Boolean({ default: isOn, description }));
 }
@@ -67,7 +62,6 @@ function names(description: string) {
   return Type.Optional(Type.Array(Type.String(), { default: [], description }));
 }
 
-/** Refuses unknown names, so a misspelled option fails instead of doing nothing. */
 function options<Fields extends TProperties>(fields: Fields) {
   return Type.Object(fields, { additionalProperties: false, default: {} });
 }
@@ -248,7 +242,6 @@ export const extensionConfig = options({
 
 export type ExtensionConfig = Static<typeof extensionConfig>;
 
-/** Validates the options and fills in the defaults of those left out. */
 export function readExtensionConfig(json: string | undefined): ExtensionConfig {
   const value = Default(
     extensionConfig,

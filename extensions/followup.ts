@@ -135,7 +135,7 @@ export default function followup(pi: ExtensionAPI) {
       available.length ? `/followup (${available.length})` : undefined,
     );
   }
-  // A resumed session can end with suggestions that are still useful.
+
   pi.on('session_start', (_event, context) => offer(context));
   pi.on('agent_settled', (event, context) => {
     if (event.aborted || context.hasPendingMessages()) {

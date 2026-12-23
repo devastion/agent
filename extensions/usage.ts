@@ -103,13 +103,12 @@ export function usageReport(
   ].join('\n');
 }
 
-/** Warns near the limit, then stops a run that would continue past it. */
 function limitCost(pi: ExtensionAPI, limit: number) {
   let warned = false;
   pi.on('session_start', () => {
     warned = false;
   });
-  // Every tool has finished here, so stopping does not interrupt an edit.
+
   pi.on('turn_end', (event, ctx) => {
     if (event.outcome === 'aborted') {
       return;

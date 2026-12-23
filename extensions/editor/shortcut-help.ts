@@ -11,7 +11,6 @@ import type { Prefix, Shortcut } from './shortcuts.ts';
 
 const entries = shortcuts.filter((item) => item.leader !== 'help');
 
-/** Lists the prompt shortcuts that start with a prefix. */
 export function prefixed(prefix: Prefix) {
   return shortcuts.filter(
     (item) => item.mode !== 'Reader' && item.key.startsWith(prefix),

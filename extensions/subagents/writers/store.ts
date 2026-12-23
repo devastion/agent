@@ -7,10 +7,9 @@ export type WriterState =
   | {
       readonly kind: 'ready';
       readonly patch: WriterPatch;
-      /** Why the patch did not fit when the user applied it. */
+
       readonly conflict?: string;
     }
-  /** Another writer is resolving the conflicts of this patch. */
   | {
       readonly kind: 'merging';
       readonly patch: WriterPatch;
@@ -25,20 +24,17 @@ export type WriterState =
       readonly paths: ReadonlyArray<string>;
     };
 
-/** The clone of a writer, with what the store needs from it. */
 interface WriterWorkspace {
   patch(signal: AbortSignal): Promise<WriterPatch>;
   dispose(): Promise<void>;
 }
 
-/** Runs the role once in its clone and returns its report. */
 export type RunWriter = (
   task: string,
   signal: AbortSignal,
   onTool: (tool: string) => void,
 ) => Promise<string>;
 
-/** A role that changes files in its own clone while the agent does other work. */
 export interface Writer {
   readonly id: number;
   readonly role: string;
@@ -52,7 +48,7 @@ interface Entry extends Writer {
   report: string;
   readonly workspace: WriterWorkspace;
   readonly run: RunWriter;
-  /** The writer whose conflicts this one resolves. */
+
   readonly merges: number | undefined;
   controller: AbortController;
   work: Promise<void>;
@@ -61,9 +57,9 @@ interface Entry extends Writer {
 
 interface StartOptions {
   readonly role: string;
-  /** What the panel shows. */
+
   readonly task: string;
-  /** What the role gets. Defaults to the task. */
+
   readonly prompt?: string;
   readonly merges?: number;
   readonly workspace: WriterWorkspace;
@@ -73,7 +69,6 @@ interface StartOptions {
 const isWorking = ({ state }: Writer) =>
   state.kind === 'queued' || state.kind === 'running';
 
-/** Whether the writer still works or waits for a decision of the user. */
 export function isOpen(writer: Writer): boolean {
   return (
     isWorking(writer) ||
@@ -82,7 +77,6 @@ export function isOpen(writer: Writer): boolean {
   );
 }
 
-/** Runs writers, keeps their patches and removes their clones. */
 export class WriterStore {
   readonly #entries = new Map<number, Entry>();
   readonly #listeners = new Set<() => void>();
@@ -104,7 +98,6 @@ export class WriterStore {
     return this.#entry(id);
   }
 
-  /** Calls the listener after each change until the returned function runs. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -140,7 +133,6 @@ export class WriterStore {
     return entry;
   }
 
-  /** Continues in the same clone, so the earlier changes stay. */
   revise(id: number, prompt: string): void {
     const entry = this.#entry(id);
     if (entry.state.kind !== 'ready') {
@@ -160,7 +152,6 @@ export class WriterStore {
     }
   }
 
-  /** Records the user's decision and removes the clone. */
   async decide(id: number, decision: 'applied' | 'rejected'): Promise<void> {
     const entry = this.#entry(id);
     if (entry.state.kind !== 'ready') {
@@ -181,7 +172,6 @@ export class WriterStore {
     await entry.work;
   }
 
-  /** Stops all writers and removes all clones. */
   async close(): Promise<void> {
     this.#isClosed = true;
     this.#listeners.clear();
@@ -244,7 +234,6 @@ export class WriterStore {
     }
   }
 
-  /** Waits until fewer writers than the limit are running. */
   async #turn(entry: Entry, signal: AbortSignal) {
     const isFirst = () => {
       const entries = [...this.#entries.values()];
@@ -270,7 +259,6 @@ export class WriterStore {
     }
   }
 
-  /** Ends the wait of the writer whose conflicts this one resolved. */
   #release({ merges, id }: Entry, isApplied: boolean): Entry | undefined {
     const source = merges === undefined ? undefined : this.#entries.get(merges);
     if (source?.state.kind !== 'merging' || source.state.by !== id) {

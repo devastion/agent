@@ -1,8 +1,0 @@
-╭─ Patches ────────────────────────────────────────────────────────────────────╮
-│   1. implementer: Add a retry to the upload               applied to 2 files │
-│   2. documentarian: Describe the retry options in the READ… 1 file to review │
-│   3. tester: Cover the upload                                      conflicts │
-│ ❯ 4. simplifier: Remove the old upload path and its options    working, edit │
-│ ── Report and changes ────────────────────────────────────────────────────── │
-│ Nothing to show yet                                                          │
-╰─ j/k select   u/d scroll   x stop   escape close ────────────────────────────╯

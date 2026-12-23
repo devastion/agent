@@ -57,7 +57,7 @@ export async function runChild(
   },
 ) {
   const { pi, context, signal, role, kind, toolCallId, queuedAt } = request;
-  // Refuse a write before other extensions act on it.
+
   const extensions: Array<InlineExtension> = [
     ...(isTestRole(role.name)
       ? [
@@ -78,9 +78,7 @@ export async function runChild(
   const emit = (channel: string, value: unknown) => {
     try {
       pi.events.emit(channel, value);
-    } catch {
-      // Activity display must not affect delegated work.
-    }
+    } catch {}
   };
   if (activityId) {
     emit(subagentActivityStarted, { id: activityId, name: role.name });

@@ -11,7 +11,6 @@ type Row = {
   durationMs: number;
 };
 
-/** Session-only metadata. No prompts, arguments, output or error text. */
 export class RunTimeline {
   private readonly active = new Set<ActiveRun>();
   private readonly recent: Array<Row> = [];

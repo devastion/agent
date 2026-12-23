@@ -1,4 +1,3 @@
-/** What a sandbox approval was for. */
 export type ApprovalSubject =
   | 'network'
   | 'command'
@@ -6,10 +5,8 @@ export type ApprovalSubject =
   | 'restore'
   | 'private_file';
 
-/** How an approval request was settled. */
 export type ApprovalResult = 'approved' | 'denied' | 'cancelled';
 
-/** Who or what settled an approval. */
 export type ApprovalDecider =
   | 'user'
   | 'yolo'

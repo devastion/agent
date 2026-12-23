@@ -29,7 +29,6 @@ type Transfer = {
   prepare?: true;
 };
 
-/** The prompt that a yank from the reader goes to. */
 export type Draft = {
   prompt: PromptEditor;
   factory: Factory;
@@ -41,13 +40,12 @@ type Options = {
   neovim: NeovimLauncher;
   mask: (text: string) => string;
   blocksFor: (ctx: ExtensionContext) => Array<Block>;
-  /** The version changes when the session or its branch does. */
+
   branch: { version: number; history: ReaderHistory };
   draft: () => Draft | undefined;
   signal: () => AbortSignal | undefined;
 };
 
-/** Opens the transcript reader and moves its yanks into the draft. */
 export function readerOpener(options: Options) {
   const { pi, registers, neovim, mask, blocksFor, branch, draft } = options;
   let opening = false;

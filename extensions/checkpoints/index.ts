@@ -75,10 +75,6 @@ export function restorePreview(current: FileSnapshot, original: FileSnapshot) {
   );
 }
 
-/**
- * Finds the file Pi's edit tool would change. The tool also accepts other
- * spellings of a name, so run its own lookup and stop before it reads.
- */
 async function editTarget(path: string, ctx: ExtensionContext) {
   let target = resolveToolPath(path, ctx.cwd);
   const lookup = createEditTool(ctx.cwd, {
@@ -123,7 +119,6 @@ async function captureThrough(
   return file.details;
 }
 
-/** Saves files before something other than a tool changes them. Returns those it could not save. */
 export async function saveFiles(
   pi: ExtensionAPI,
   ctx: ExtensionContext,
@@ -186,8 +181,6 @@ export default function checkpoints(
     });
   }
   if (automatic) {
-    // Parallel preflight runs every tool_call before any sibling executes.
-    // The sandbox sets the same mode on its own tool definitions.
     if (!sandbox) {
       const cwd = process.cwd();
       pi.registerTool({
@@ -389,7 +382,6 @@ export default function checkpoints(
     original: FileSnapshot,
     log = true,
   ) {
-    // Keep the replaced version, so a restore can be undone.
     await save(ctx, current, false, log);
     if (sandbox) {
       await sandbox.file(
@@ -407,7 +399,7 @@ export default function checkpoints(
       );
     }
   }
-  /** Offers to put files back as they were at an earlier entry of the branch. */
+
   async function rewind(
     ctx: ExtensionContext,
     branch: ReadonlyArray<SessionEntry>,
@@ -420,7 +412,7 @@ export default function checkpoints(
     const store = await checkpointStore(getAgentDir(), ctx.cwd);
     const files: Array<{ current: FileSnapshot; original: FileSnapshot }> = [];
     let missing = 0;
-    // The sandbox needs about a second for each file.
+
     ctx.ui.setStatus('checkpoint', 'Checking changed files');
     for (const id of ids) {
       try {
@@ -506,7 +498,6 @@ export default function checkpoints(
     let restored = 0;
     for (const { current, original } of chosen) {
       try {
-        // An entry here would look like a change made after the selected point.
         await replace(ctx, current, original, false);
         recordAction(ctx, 'checkpoint_restore', 'success');
         restored++;
@@ -521,7 +512,6 @@ export default function checkpoints(
     ctx.ui.notify(`Restored ${restored} of ${chosen.length} files.`, 'info');
   }
   if (automatic) {
-    // Restoring must not stop the navigation or the fork.
     const offer = (
       ctx: ExtensionContext,
       branch: ReadonlyArray<SessionEntry>,
@@ -530,7 +520,7 @@ export default function checkpoints(
       rewind(ctx, branch, entryId).catch((error: unknown) => {
         ctx.ui.notify(mask(String(error)), 'error');
       });
-    // Wait until Pi has moved, because the user can still cancel a summary.
+
     pi.on('session_tree', async (event, ctx) => {
       if (event.oldLeafId !== null) {
         await offer(

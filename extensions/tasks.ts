@@ -23,7 +23,7 @@ const states = [
   'completed',
   'cancelled',
 ] as const;
-// Google's API needs a string enum here instead of a union of literals.
+
 const legacyState = Type.Enum([...legacyStates], { type: 'string' });
 const state = Type.Enum([...states], { type: 'string' });
 const title = Type.String({ minLength: 1, maxLength: 240 });
@@ -136,7 +136,7 @@ export default function tasks(pi: ExtensionAPI) {
         details: next,
       };
     },
-    // The result draws its own title with the count.
+
     renderCall: (_args, theme, { isPartial, isError }) =>
       linesComponent((width) =>
         isPartial || isError ? renderToolTitle(theme, 'Tasks', '', width) : [],

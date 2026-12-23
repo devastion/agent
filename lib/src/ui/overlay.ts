@@ -106,9 +106,7 @@ function disposeOnce(view: OverlayView) {
       disposed = true;
       try {
         view.dispose?.();
-      } catch {
-        // Cleanup must settle even when a component's disposal throws.
-      }
+      } catch {}
     }
   };
 }

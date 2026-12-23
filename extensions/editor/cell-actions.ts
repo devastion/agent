@@ -14,7 +14,6 @@ export function register(text: string): Register {
   return { shape: 'char', parts: [text] };
 }
 
-/** Checks text that a transcript action wants to put in the draft. */
 export function draftText(
   ctx: ExtensionContext,
   mask: (text: string) => string,
@@ -48,7 +47,6 @@ export function draftText(
 
 export type NeovimLauncher = ReturnType<typeof neovimLauncher>;
 
-/** Opens files and code cells in Neovim, one at a time. */
 export function neovimLauncher(
   pi: ExtensionAPI,
   mask: (text: string) => string,

@@ -62,7 +62,6 @@ function isDestructiveGit(words: ReadonlyArray<string>): boolean {
   }
 }
 
-/** Programs that run the text they are given as shell commands. */
 const shells = new Set(['bash', 'dash', 'fish', 'ksh', 'sh', 'zsh']);
 const scriptRunners = new Set([
   ...shells,
@@ -72,7 +71,7 @@ const scriptRunners = new Set([
   'su',
   'watch',
 ]);
-/** Programs that only print or search for their arguments. */
+
 const textPrograms = new Set(['echo', 'grep', 'printf', 'rg']);
 const findActions = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 
@@ -86,12 +85,10 @@ function commandWords({ name, args }: Command): ReadonlyArray<string> {
 }
 
 function isDestructiveProgram(words: ReadonlyArray<string>): boolean {
-  // Any word can be the program, because wrappers such as `sudo` and `xargs` run the rest.
   for (const [index, word] of words.entries()) {
     const args = words.slice(index + 1);
     switch (programName(word)) {
       case 'git':
-        // Later words are Git arguments, such as a commit message.
         return isDestructiveGit(args);
       case 'rm':
         if (
@@ -114,7 +111,6 @@ function isDestructiveProgram(words: ReadonlyArray<string>): boolean {
   return false;
 }
 
-/** Reads the text that a command receives as arguments or input. */
 function receivedText(command: Command): ReadonlyArray<string> {
   const input = command.redirects.flatMap((redirect) => {
     switch (redirect.type) {
@@ -141,7 +137,6 @@ function isDestructiveCommand(command: Command): boolean {
   );
 }
 
-/** Covers text that is piped into a shell, such as `echo "rm -r folder" | sh`. */
 function feedsDestructiveScript({ commands }: Pipeline): boolean {
   const shell = commands.findLastIndex(
     (command) =>
@@ -171,17 +166,10 @@ function containsDestructive(node: SyntaxNode): boolean {
   return found;
 }
 
-/** Text inside a command is often no script, so parse errors in it mean nothing. */
 function isDestructiveScript(text: string): boolean {
-  // One word can't delete anything, and stopping here ends the recursion.
   return /\s/u.test(text.trim()) && containsDestructive(parse(text));
 }
 
-/**
- * Recognizes common commands that discard work, so the user can stop a mistake.
- * It is a convenience and not a boundary, because it misses other ways to do the same.
- * A command that is not valid Bash counts as destructive, because nobody can tell what it does.
- */
 export function isDestructive(command: string): boolean {
   const script = parse(command);
   return Boolean(script.errors?.length) || containsDestructive(script);
