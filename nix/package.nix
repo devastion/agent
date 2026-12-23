@@ -180,6 +180,8 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preInstallCheck
     HOME=$(mktemp -d) PI_OFFLINE=1 "$out/bin/agent" --help > help.txt
     grep -F 'agent [options]' help.txt
+    ${lib.getExe nodejs_26} "$out/lib/agent/dist/sandbox-worker.mjs" --probe
+    test -s "$out/lib/agent/dist/photon_rs_bg.wasm"
     test -s "$out/lib/agent/dist/prompts/plan.md"
     test -s "$out/lib/agent/dist/prompts/audit.md"
     test -s "$out/lib/agent/dist/prompts/explore.md"
