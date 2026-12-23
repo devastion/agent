@@ -41,7 +41,7 @@ export default function guard(
     const ask = (subject: 'command' | 'private_file', description: string) =>
       approve(parent ?? ctx, subject, mask(description), ctx.signal);
     try {
-      if (event.toolName === 'bash') {
+      if (event.toolName === 'bash' || event.toolName === 'jobs') {
         const command = isRecord(event.input) && event.input['command'];
         if (typeof command === 'string' && isDestructive(command)) {
           await ask('command', command);

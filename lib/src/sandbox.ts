@@ -3,6 +3,7 @@ import type {
   BashOperations,
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
+import type { ServerProcess } from './process-group.ts';
 import type { OverlayHost } from './ui/overlay.ts';
 
 /** The session that answers approval requests. */
@@ -46,7 +47,18 @@ export interface Sandbox {
     mask(text: string): string;
     data<T>(value: T): T;
   };
-  shell(approver: Approver): BashOperations;
+  /** `onStart` runs after any approval, when the command begins. */
+  shell(
+    approver: Approver,
+    network?: boolean,
+    onStart?: () => void,
+  ): BashOperations;
+  /** Starts a program that keeps running, offline and without an approval. */
+  server(
+    program: string,
+    args: ReadonlyArray<string>,
+    cwd: string,
+  ): ServerProcess;
   file<Details>(
     name: SandboxFileOperation,
     args: unknown,

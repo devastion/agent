@@ -22,38 +22,20 @@ let
       ];
     }).config;
 
-  extensionConfig = builtins.toJSON {
-    editor = {
-      inherit (cfg.editor) enable;
-      neovimExecutable =
-        if cfg.editor.neovimPackage == null then null else lib.getExe' cfg.editor.neovimPackage "nvim";
-    };
-    followup.enable = cfg.followup.enable;
-    guard.enable = cfg.guard.enable;
-    header.enable = cfg.header.enable;
-    interviewer.enable = cfg.interviewer.enable;
-    inherit (cfg)
-      memory
-      tasks
-      verify
-      usage
-      checkpoints
-      doctor
-      prompts
-      skills
-      ;
-    statusline.enable = cfg.statusline.enable;
-    subagents = {
-      inherit (cfg.subagents)
-        enable
-        taskLimit
-        parallelLimit
-        routing
-        ;
-      rolesDir = if cfg.subagents.rolesDir == null then null else "${cfg.subagents.rolesDir}";
-    };
-    telemetry.enable = cfg.telemetry.enable;
-  };
+  # Options reach the CLI unchanged, except where Nix names or types them differently.
+  extensionConfig = builtins.toJSON (
+    cfg
+    // {
+      editor = removeAttrs cfg.editor [ "neovimPackage" ] // {
+        neovimExecutable =
+          if cfg.editor.neovimPackage == null then null else lib.getExe' cfg.editor.neovimPackage "nvim";
+      };
+      subagents = cfg.subagents // {
+        rolesDir = if cfg.subagents.rolesDir == null then null else "${cfg.subagents.rolesDir}";
+      };
+      telemetry = { inherit (cfg.telemetry) enable; };
+    }
+  );
 
   envDefault =
     name: value:
@@ -98,6 +80,8 @@ stdenv.mkDerivation (finalAttrs: {
         ../vite.config.ts
       ]
       ++ lib.optionals finalAttrs.doCheck [
+        ../README.md
+        ./extension-options.json
         ../tests
         ../lib/tests
         ../telemetry/tests
@@ -109,7 +93,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-08mvxMsdRWBMmnIgw9/2W3ZTxvAHjBGwfoGMzQVZKZ0=";
+    hash = "sha256-iXzsNp9Cdb6tz31Ylc00P7HfRuI2tvAPabBm89Olc54=";
   };
 
   env.pnpm_config_node_linker = "hoisted";

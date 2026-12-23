@@ -31,7 +31,9 @@
     "@earendil-works/pi-coding-agent": "1.11.0",
     "@earendil-works/pi-tui": "1.11.0",
     "skills": "1.12.1",
-    "typebox": "^1.4.10"
+    "typebox": "^1.4.10",
+    "unbash": "6.0.6",
+    "vscode-languageserver-protocol": "3.18.7"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "^0.3.0",
@@ -47,7 +49,7 @@
     "packageManager": {
       "name": "pnpm",
       "version": "13.0.0-alpha.0",
-      "onFail": "warn"
+      "onFail": "error"
     }
   },
   "piConfig": {

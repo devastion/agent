@@ -36,7 +36,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 ## Workspace setup
 
-Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.packageManager`. The Nix development shell (`nix develop`) provides both and adds `node_modules/.bin` to `PATH`. If `vp` is missing on a fresh checkout, bootstrap it with `pnpm install --frozen-lockfile`. Use `vp run dev` for watch builds.
+Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.packageManager`. The Nix development shell (`nix develop`) provides both and adds `node_modules/.bin` to `PATH`. If `vp` is missing on a fresh checkout, bootstrap it with `pnpm --pm-on-fail=download install --frozen-lockfile`. Use `vp run dev` for watch builds.
 
 ## Working in this repository
 
@@ -60,7 +60,7 @@ Use Node.js 26 and the pnpm version pinned in `package.json` under `devEngines.p
 
 - Do not hand-edit generated files, build output or lockfiles.
 - Run `vp run build` before tests that launch the CLI.
-- A bundled option lives in `extensions/index.ts`, `nix/extension-options.nix`, `nix/package.nix` and `tests/extensions.test.ts`. Keep them in sync.
+- Add a bundled option to the schema in `extensions/config.ts` and use it in `extensions/index.ts`. Then run `vp test run tests/options.test.ts -u` to update `nix/extension-options.json` and the README table. Edit `nix/extension-options.nix` and `nix/package.nix` only for a Nix-specific type or name.
 - A new runtime asset needs a copy rule in `vite.config.ts`.
 - After a dependency change, refresh `pnpmDeps` as the `nix-packaging` skill describes. Nix can hide a stale hash.
 - After a pi upgrade, follow the `pi-upgrade` skill. Type checks do not cover the private pi-tui members in `extensions/editor/adapter.ts`.

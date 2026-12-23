@@ -11,7 +11,11 @@ import {
   isRecord,
   errorMessage,
 } from '@devastion/lib';
-import type { Approver, SandboxFileOperation } from '@devastion/lib';
+import type {
+  Approver,
+  SandboxFileOperation,
+  ServerProcess,
+} from '@devastion/lib';
 import { exactRedactor } from './redactor.ts';
 import type {
   AgentToolResult,
@@ -21,8 +25,13 @@ import { approvalQueue } from './approval-queue.ts';
 import { terminalOutput } from './terminal.ts';
 import { workerClient } from './worker-client.ts';
 import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
-import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
-import { runSeatbelt, verifySeatbelt } from './process.ts';
+import {
+  loadPolicy,
+  seatbeltProfile,
+  serverProfile,
+  toolCredentials,
+} from './policy.ts';
+import { runSeatbelt, startSeatbelt, verifySeatbelt } from './process.ts';
 import type { ReadOptions } from './read-options.ts';
 import type { ApprovalState } from './approval-state.ts';
 
@@ -137,7 +146,11 @@ export async function createSandbox(
       return candidate;
     }
 
-    function shell(approver: Approver, network = false): BashOperations {
+    function shell(
+      approver: Approver,
+      network = false,
+      onStart?: () => void,
+    ): BashOperations {
       return {
         async exec(command, cwd, { onData, timeout, signal }) {
           try {
@@ -148,6 +161,7 @@ export async function createSandbox(
             if (network) {
               await approve(approver, 'network', command, signal);
             }
+            onStart?.();
             const cleaned = redactor.stream((text) =>
               onData(Buffer.from(text)),
             );
@@ -191,6 +205,29 @@ export async function createSandbox(
           }
         },
       };
+    }
+
+    /** Runs offline and without an approval, so start only known programs. */
+    function server(
+      program: string,
+      args: ReadonlyArray<string>,
+      cwd: string,
+    ): ServerProcess {
+      return startSeatbelt({
+        profile: serverProfile(profiles.offline),
+        // The shell stays, as a parent in the sandbox that nixd may signal.
+        program: '/bin/bash',
+        args: [
+          '--noprofile',
+          '--norc',
+          '-c',
+          '"$0" "$@"; exit $?',
+          program,
+          ...args,
+        ],
+        cwd: workingDirectory(cwd),
+        env,
+      });
     }
 
     const callWorker = workerClient(workerPath, profiles.offline, env);
@@ -275,6 +312,7 @@ export async function createSandbox(
       policy,
       gitWarning: gitWarning(root, policy.extraReadPaths),
       shell,
+      server,
       file,
       async dispose() {
         await mutations;

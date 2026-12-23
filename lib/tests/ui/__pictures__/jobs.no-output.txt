@@ -1,0 +1,8 @@
+╭─ Jobs ───────────────────────────────────────────────────────────────────────╮
+│   1. vp run build                                               exit 0, 12 s │
+│   2. vp test run                                                exit 1, 48 s │
+│   3. sleep 600                                                   stopped 3 s │
+│ ❯ 4. vp dev --host 127.0.0.1 --port 5173 --open /a/long/p… running 2 min 5 s │
+│ ── Output ────────────────────────────────────────────────────────────────── │
+│ No output yet                                                                │
+╰─ j/k select   u/d scroll   x stop   escape close ────────────────────────────╯

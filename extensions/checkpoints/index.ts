@@ -101,6 +101,58 @@ async function editTarget(path: string, ctx: ExtensionContext) {
   return target;
 }
 
+async function captureThrough(
+  sandbox: Sandbox | undefined,
+  ctx: ExtensionContext,
+  path: string,
+  approver = ctx,
+) {
+  if (!sandbox) {
+    return captureFile(ctx.cwd, path);
+  }
+  const file = await sandbox.file<unknown>(
+    'snapshot',
+    { path },
+    ctx.cwd,
+    approver,
+    ctx.signal,
+  );
+  if (!validSnapshot(file.details) || file.details.path !== path) {
+    throw new Error('Snapshot unavailable.');
+  }
+  return file.details;
+}
+
+/** Saves files before something other than a tool changes them. Returns those it could not save. */
+export async function saveFiles(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  paths: ReadonlyArray<string>,
+  { sandbox, retention = 20 }: { sandbox?: Sandbox; retention?: number },
+): Promise<ReadonlyArray<string>> {
+  const store = await checkpointStore(getAgentDir(), ctx.cwd);
+  const skipped: Array<string> = [];
+  for (const path of paths) {
+    try {
+      const id = await store.save(
+        await captureThrough(sandbox, ctx, path),
+        true,
+        retention,
+      );
+      pi.appendEntry('agent:checkpoint', {
+        id,
+        path: cleanText(sessionMask(pi.events).mask(path)),
+        automatic: true,
+      });
+      recordAction(ctx, 'checkpoint_auto', 'success');
+    } catch {
+      recordAction(ctx, 'checkpoint_auto', 'error');
+      skipped.push(path);
+    }
+  }
+  return skipped;
+}
+
 export default function checkpoints(
   pi: ExtensionAPI,
   sandbox?: Sandbox,
@@ -111,25 +163,10 @@ export default function checkpoints(
   parent?: ExtensionContext,
 ) {
   const mask = (value: string) => cleanText(sessionMask(pi.events).mask(value));
-  async function capture(ctx: ExtensionContext, path: string) {
-    if (isSshRouted(pi.events)) {
-      throw new Error('Remote checkpoints are unavailable.');
-    }
-    if (!sandbox) {
-      return captureFile(ctx.cwd, path);
-    }
-    const file = await sandbox.file<unknown>(
-      'snapshot',
-      { path },
-      ctx.cwd,
-      parent ?? ctx,
-      ctx.signal,
-    );
-    if (!validSnapshot(file.details) || file.details.path !== path) {
-      throw new Error('Snapshot unavailable.');
-    }
-    return file.details;
-  }
+  const capture = (ctx: ExtensionContext, path: string) =>
+    isSshRouted(pi.events)
+      ? Promise.reject(new Error('Remote checkpoints are unavailable.'))
+      : captureThrough(sandbox, ctx, path, parent ?? ctx);
   async function save(
     ctx: ExtensionContext,
     original: FileSnapshot,

@@ -92,50 +92,66 @@ In Home Manager, use the same options under `programs.agent.extensions`.
 
 If you set a custom `programs.agent.package` and change any extension option from its default, the package must accept `override { extensions = …; }`.
 
-| Option under `extensions`                                       | Default    | Behavior                                                                                                                   |
-| --------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `editor.enable`                                                 | `true`     | Load the Vim prompt and transcript editor.                                                                                 |
-| `editor.neovimPackage`                                          | `null`     | Use `nvim` from `PATH`, or use `bin/nvim` from the selected package.                                                       |
-| `interviewer.enable`                                            | `true`     | Register the `ask_user` tool.                                                                                              |
-| `memory.enable`                                                 | `true`     | Register the `/memory` command.                                                                                            |
-| `memory.databasePath`                                           | `null`     | Set an absolute runtime path for the SQLite memory database.                                                               |
-| `skills.groups`                                                 | `[]`       | Load [bundled skill groups](#bundled-skills).                                                                              |
-| `skills.include`                                                | `[]`       | Load additional bundled skills by name.                                                                                    |
-| `skills.exclude`                                                | `[]`       | Remove named skills from the bundled selection.                                                                            |
-| `skills.enable`                                                 | `true`     | Register the `/skill` installer.                                                                                           |
-| `subagents.enable`                                              | `true`     | Register the `subagent` tool.                                                                                              |
-| `subagents.rolesDir`                                            | `null`     | Use Markdown roles from this Nix path in place of the shipped roles.                                                       |
-| `subagents.taskLimit`                                           | `8`        | Limit the number of tasks per batch.                                                                                       |
-| `subagents.parallelLimit`                                       | `4`        | Limit how many read-only tasks run at once. If any role can write, the batch runs one task at a time.                      |
-| `subagents.routing.enable`                                      | `false`    | Enable deterministic automatic routing.                                                                                    |
-| `subagents.routing.trace`                                       | `scout`    | Role for exact symbol-investigation requests, or `null` to disable.                                                        |
-| `subagents.routing.review`                                      | `reviewer` | Role for exact file-review requests, or `null` to disable.                                                                 |
-| `subagents.routing.timeoutMs`                                   | `60000`    | Cancel automatic children after this many milliseconds (1,000–300,000).                                                    |
-| `telemetry.enable`                                              | `true`     | Load the telemetry extension. Export requires an endpoint.                                                                 |
-| `telemetry.serviceName`                                         | `null`     | Set a default for `OTEL_SERVICE_NAME`.                                                                                     |
-| `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`     | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
-| `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`     | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
+With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options. An unknown or misspelled option stops the CLI at startup with an error that names it.
 
-The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options. An unknown or misspelled option stops the CLI at startup with an error that names it.
+<!-- options:start -->
 
-| Option                   | Default | Behavior                                                                                                     |
-| ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `memory.autoRecall`      | `true`  | Recall matching project memories in trusted workspaces.                                                      |
-| `memory.maxRecallTokens` | `1500`  | Estimated token budget for memories added per prompt.                                                        |
-| `tasks.enable`           | `true`  | Enable the tasks tool and panel.                                                                             |
-| `verify.enable`          | `true`  | Discover and run project checks.                                                                             |
-| `usage.enable`           | `true`  | Enable local cost and usage reporting.                                                                       |
-| `verify.beforeFinish`    | `[]`    | Checks to run when a run edited files: `build`, `check`, `lint`, `typecheck`, `test` or `knip`.              |
-| `usage.costLimit`        | `null`  | Stop a run when the session cost in USD reaches this limit. Agent warns at 80%.                              |
-| `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                                                                     |
-| `checkpoints.automatic`  | `true`  | Capture files before direct edits and writes.                                                                |
-| `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day. |
-| `prompts.enable`         | `true`  | Load bundled prompt templates.                                                                               |
-| `doctor.enable`          | `true`  | Enable interactive diagnostics.                                                                              |
-| `followup.enable`        | `true`  | Enable the `/followup` command.                                                                              |
-| `guard.enable`           | `true`  | Ask before destructive commands and private file access when the sandbox is off.                             |
-| `header.enable`          | `true`  | Show the custom startup header.                                                                              |
-| `statusline.enable`      | `true`  | Show the custom status line.                                                                                 |
+| Option under `extensions`     | Default    | Behavior                                                                                                                          |
+| ----------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `checkpoints.enable`          | `true`     | Enable checkpoint creation and recovery.                                                                                          |
+| `checkpoints.automatic`       | `true`     | Capture files before direct edits and writes.                                                                                     |
+| `checkpoints.retention`       | `20`       | Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day.                      |
+| `code.enable`                 | `true`     | Register the `code` tool and add new errors to edit results.                                                                      |
+| `doctor.enable`               | `true`     | Enable interactive diagnostics.                                                                                                   |
+| `editor.enable`               | `true`     | Load the Vim prompt and transcript editor.                                                                                        |
+| `editor.neovimExecutable`     | `null`     | Absolute path to `nvim`. The default is `nvim` from `PATH`. In Nix, set `editor.neovimPackage` instead.                           |
+| `followup.enable`             | `true`     | Enable the `/followup` command.                                                                                                   |
+| `goal.enable`                 | `true`     | Enable the `/goal` command.                                                                                                       |
+| `goal.rounds`                 | `5`        | Stop a goal after this many checks.                                                                                               |
+| `goal.minutes`                | `60`       | Stop a goal after this many minutes of work.                                                                                      |
+| `goal.costLimit`              | `10`       | Stop a goal when it has cost this much in USD, or `null` for no limit.                                                            |
+| `guard.enable`                | `true`     | Ask before destructive commands and private file access when the sandbox is off.                                                  |
+| `header.enable`               | `true`     | Show the custom startup header.                                                                                                   |
+| `interviewer.enable`          | `true`     | Register the `ask_user` tool.                                                                                                     |
+| `jobs.enable`                 | `true`     | Enable the background jobs tool and panel.                                                                                        |
+| `memory.enable`               | `true`     | Register the `/memory` command.                                                                                                   |
+| `memory.autoRecall`           | `true`     | Recall matching project memories in trusted workspaces.                                                                           |
+| `memory.maxRecallTokens`      | `1500`     | Estimated token budget for memories added per prompt.                                                                             |
+| `memory.databasePath`         | `null`     | Set an absolute runtime path for the SQLite memory database.                                                                      |
+| `prompts.enable`              | `true`     | Load bundled prompt templates.                                                                                                    |
+| `router.enable`               | `true`     | Offer the `agent/auto` model when `plan` and `build` are set.                                                                     |
+| `router.plan`                 | `null`     | Model that explores, plans and makes the first edit, as `provider/model`.                                                         |
+| `router.build`                | `null`     | Model that continues after the first edit, as `provider/model`. Summaries and subagents without a model use it too.               |
+| `skills.enable`               | `true`     | Register the `/skill` installer.                                                                                                  |
+| `skills.groups`               | `[]`       | Load [bundled skill groups](#bundled-skills).                                                                                     |
+| `skills.include`              | `[]`       | Load additional bundled skills by name.                                                                                           |
+| `skills.exclude`              | `[]`       | Remove named skills from the bundled selection.                                                                                   |
+| `statusline.enable`           | `true`     | Show the custom status line.                                                                                                      |
+| `subagents.enable`            | `true`     | Register the `subagent` tool.                                                                                                     |
+| `subagents.rolesDir`          | `null`     | Use Markdown roles from this directory in place of the shipped roles.                                                             |
+| `subagents.taskLimit`         | `8`        | Limit the number of tasks per batch, and of background writers that work or wait for review.                                      |
+| `subagents.parallelLimit`     | `4`        | Limit how many read-only tasks or background writers run at once. A batch of tasks with a role that can write runs one at a time. |
+| `subagents.routing.enable`    | `false`    | Enable deterministic automatic routing.                                                                                           |
+| `subagents.routing.trace`     | `scout`    | Role for exact symbol-investigation requests, or `null` to disable.                                                               |
+| `subagents.routing.review`    | `reviewer` | Role for exact file-review requests, or `null` to disable.                                                                        |
+| `subagents.routing.timeoutMs` | `60000`    | Cancel automatic children after this many milliseconds (1,000–300,000).                                                           |
+| `tasks.enable`                | `true`     | Enable the tasks tool and panel.                                                                                                  |
+| `telemetry.enable`            | `true`     | Load the telemetry extension. Export requires an endpoint.                                                                        |
+| `usage.enable`                | `true`     | Enable local cost and usage reporting.                                                                                            |
+| `usage.costLimit`             | `null`     | Stop a run when the session cost in USD reaches this limit. Agent warns at 80%.                                                   |
+| `verify.enable`               | `true`     | Discover and run project checks.                                                                                                  |
+| `verify.beforeFinish`         | `[]`       | Checks to run when a run edited files: `build`, `check`, `lint`, `typecheck`, `test` or `knip`.                                   |
+
+<!-- options:end -->
+
+These options exist only in Nix:
+
+| Option under `extensions`                                       | Default | Behavior                                                                                                                   |
+| --------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `editor.neovimPackage`                                          | `null`  | Use `bin/nvim` from the selected package.                                                                                  |
+| `telemetry.serviceName`                                         | `null`  | Set a default for `OTEL_SERVICE_NAME`.                                                                                     |
+| `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`  | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
+| `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`  | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
 
 OTLP timeouts default to 2,000 ms and are capped at 5,000 ms. Nix accepts 1–5,000 ms.
 
@@ -242,9 +258,11 @@ Interactive shell shortcuts have no network request flag.
 A recursive search can report a permission error when it reaches a protected path.
 If there is no interactive approver, Agent denies operations that require
 approval. The destructive command check is a convenience that catches common
-mistakes: recursive `rm`, `find -delete`, and Git commands that discard work or
-overwrite a remote branch. A script, another program or a `>` redirect can still
-change or delete workspace files without a prompt. Seatbelt enforces filesystem
+mistakes: recursive `rm`, `find` commands that delete, and Git commands that
+discard work or overwrite a remote branch. It parses the command as Bash, so
+quoted text such as a commit message does not trigger it, and a command that is
+not valid Bash does. A script, another program or a `>` redirect can still change
+or delete workspace files without a prompt. Seatbelt enforces filesystem
 and network access directly.
 
 Agent disables external extensions, MCP, and automatic package downloads in
@@ -317,14 +335,29 @@ Press `Space s` to stash the draft or `Space S` to choose a stashed draft. The s
 Start with `/doctor` to check the active model, workspace trust, extensions, executable availability, database, resource origins and telemetry configuration. It does not send a test request to the collector.
 
 - Use `/tasks` to add tasks and update their status. The model can also use the `tasks` tool. The footer shows progress. Task snapshots follow the current session branch across compaction and resume.
+- The `code` tool finds definitions, references and symbols, and renames a symbol in every file that uses it. When an edit adds errors to a TypeScript, JavaScript or Nix file, its result lists them, so the model can fix them at once. See [Code intelligence](#code-intelligence).
+- The `jobs` tool runs servers, watchers and slow commands in the background while the model works. A message wakes the model when a job ends or, if it asked for that, prints a given text. Use `/jobs` to watch the output and stop a job. Up to 8 jobs run at once, and all stop when you close, reload or switch the session. Jobs ask for approval like Bash commands. In the sandbox, network access lasts as long as the job.
+- Background writers change files in their own copy of the project while the model works. Use `/patches` to review, apply or reject what they did. See [Background writers](#background-writers).
 - Use `/review-code` for a read-only review with concrete findings. Without arguments it covers staged, unstaged and untracked changes.
 - After a response, `/followup` opens any next steps the assistant explicitly suggested. Choosing one puts it in the editor for review; it is not sent automatically. Existing editor text is preserved.
 - Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. On long failures, the repair prompt preserves the first recognized diagnostic and final output, with omitted output marked. Choose `Fix this` to put the failed commands and their masked output in the editor, below any draft, then edit and send it. The sandbox runs checks offline.
 - Set `verify.beforeFinish`, for example to `["check", "test"]`, to run those checks before Agent finishes a run that edited files. Agent runs the ones the project defines and sends failures back to the model, at most twice. It needs explicit workspace trust, and it runs project code without asking. Only the `edit` and `write` tools count as edits, including those of subagents. Press Esc to cancel the checks.
+- Use `/goal <outcome>` to work on something until it is done. Agent drafts acceptance criteria and opens them in an editor. Change them if needed and submit to start, or cancel. Each time the model finishes, the `verifier` role checks every criterion independently, and the model continues with those that do not pass. The goal ends when all pass, when two rounds make no progress, or at the limit in `goal.rounds`, `goal.minutes` or `goal.costLimit`. Press Esc to interrupt and steer it with a message. Run `/goal` to see or stop it. It also ends with the session. It needs explicit workspace trust, and the verifier runs project commands.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
 - Set `usage.costLimit` to stop a run once the session has cost that many US dollars. Agent checks after each turn, when the tools have finished. A subagent's cost counts when it returns, so a batch can pass the limit. Some prices are estimates. After the limit, each new run stops after one reply.
 
 `/verify` and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
+
+### Code intelligence
+
+The `code` tool and the errors in edit results come from language servers:
+
+- TypeScript and JavaScript use the project's own TypeScript, version 7 or later, from `node_modules`.
+- Nix uses `nixd` from `PATH`.
+
+A server starts when it is first needed and stops after 10 minutes without use, because it can hold several hundred megabytes in a large project. It runs only in a trusted project, and not over SSH. In the sandbox it has no network access.
+
+An edit waits at most 2 seconds for its errors. After that it goes on without them. Only errors in the edited file are listed, so still run the project's checks. A rename uses the normal `edit` tool for each file, so approvals and checkpoints apply. If one edit fails, the rename stops and says which files it changed. Subagents do not have the tool.
 
 ### File recovery
 
@@ -335,6 +368,21 @@ Use `/checkpoint path` or run `/checkpoint` and select changed files with Space 
 Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Restoring a file first saves the version it replaces as a manual snapshot. Manual snapshots stay until you delete them. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
 
 When you go back to an earlier point with `/tree` or `/fork`, Agent lists the files that `edit` and `write` changed after it and offers to restore them. This needs `checkpoints.automatic` and explicit workspace trust. Changes that Bash made to other files are not captured, so they stay. Moving to a different branch of the conversation leaves files alone. In the sandbox, each file also goes through its approval policy.
+
+### Plan on one model, build on another
+
+Set `router.plan` and `router.build` to add the `agent/auto` model:
+
+```json
+{
+  "router": {
+    "plan": "anthropic/claude-opus-5-6",
+    "build": "anthropic/claude-haiku-5-5"
+  }
+}
+```
+
+Select `agent/auto` with `/model`. The plan model explores, plans and makes the first edit. After the first successful `edit` or `write`, the session moves to the build model and stays there, also for later prompts. It loses its prompt cache only once. Start a new session, or go back in `/tree`, to plan again. The thinking level you select applies to both models. Summaries, memory drafts and subagents without a model of their own use the build model.
 
 ### Prompt templates
 
@@ -405,14 +453,14 @@ Ask the agent to list subagent roles or to delegate work to a named role. For ex
 
 The [bundled roles](agents/) have different tool permissions.
 
-| Tools                          | Roles                                                                                                                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read and search                | `scout` traces code, `analyst` defines acceptance criteria, `architect` designs interfaces, and `planner` orders implementation steps.                                 |
-| Read and search                | `reviewer` checks changes, `security-auditor` examines trust boundaries and dependencies, and `docs-reviewer` checks documentation against the code.                   |
-| Edit and write without a shell | `implementer` makes scoped changes, `simplifier` removes complexity, `documentarian` maintains documentation, and `agent-engineer` improves agent tools and workflows. |
-| Edit and write test files only | `tester` covers expected behavior, edge cases, and failures. It is restricted to test directories and `.test.*` or `.spec.*` files and cannot use a shell.             |
-| Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.      |
-| Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                     |
+| Tools                          | Roles                                                                                                                                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read and search                | `scout` traces code, `analyst` defines acceptance criteria, `architect` designs interfaces, and `planner` orders implementation steps.                                                                        |
+| Read and search                | `reviewer` checks changes, `security-auditor` examines trust boundaries and dependencies, and `docs-reviewer` checks documentation against the code.                                                          |
+| Edit and write without a shell | `implementer` makes scoped changes, `simplifier` removes complexity, `documentarian` maintains documentation, `agent-engineer` improves agent tools and workflows, and `integrator` resolves patch conflicts. |
+| Edit and write test files only | `tester` covers expected behavior, edge cases, and failures. It is restricted to test directories and `.test.*` or `.spec.*` files and cannot use a shell.                                                    |
+| Shell access                   | `researcher` consults external sources, `verifier` checks implementation claims, `performance-auditor` runs benchmarks, and `evaluator` compares agent workflows.                                             |
+| Shell access, edit, and write  | `debugger` reproduces failures, fixes their causes, and reruns the failing checks.                                                                                                                            |
 
 Roles receive no skills by default. Add `skills: [terminal-ui]` to a role's frontmatter to select an enabled parent skill. Project skills require explicit trust. If a skill is unavailable, only the task that needs it fails. Incomplete child responses are labeled truncated or deferred, with available partial output preserved. Each task returns at most 16 KB and a batch shares about 45 KB. Longer output keeps its start.
 
@@ -438,6 +486,24 @@ If you specify `--tools`, a child can use only the selected tools that its role 
 Each child uses a fresh conversation in the current workspace. For review, run a successful `git diff HEAD` first, then set `includeLastDiff: true` on the read-only `reviewer` task. Agent passes that bounded, redacted result to the reviewer only in an explicitly trusted workspace; it does not add the patch to the parent's delegation prompt. A later Bash result or session branch change invalidates the diff. Untracked files are not included, so name relevant untracked paths in the task separately. The parent waits for the batch, which can run up to four read-only tasks at a time by default. If a batch includes a role with `edit`, `write`, or `bash`, its tasks run one at a time. Enable the macOS sandbox to isolate the filesystem access of child tools.
 
 Use `alternatives` instead of `tasks` to compare two or more independent Bash-capable candidates. Each starts from the same committed `HEAD` in a detached clone, not from staged, unstaged, or untracked workspace changes. Skills and project context files are withheld. On macOS, each candidate runs under a network-denied Seatbelt profile, even when the parent sandbox is off. Only a bounded, redacted diff is returned; the temporary clone is removed, and Agent never merges or applies it. Alternatives require an explicitly trusted local Git repository with a committed `HEAD`; unsupported or unisolated cases fail closed. They are preview-only and currently unavailable outside macOS.
+
+#### Background writers
+
+Ask for larger independent changes to run in the background, or let the model use `writers` instead of `tasks`. Each writer gets its own copy of the project, including uncommitted and untracked files but not ignored or private ones such as `.env`. The model goes on with other work, and a message wakes it when a writer ends.
+
+Nothing changes in your project until you apply a patch. Enter `/patches` to read each report and diff, then:
+
+| Key | Action                                                                                                                |
+| --- | --------------------------------------------------------------------------------------------------------------------- |
+| `a` | Apply the patch. Agent saves a checkpoint of each file first and leaves your Git index alone.                         |
+| `s` | Send it back with a comment. The writer continues in the same copy.                                                   |
+| `m` | After a conflict, start an `integrator` that merges the patch into the current files. You review that result as well. |
+| `r` | Reject the patch and lose its changes.                                                                                |
+| `x` | Stop a writer.                                                                                                        |
+
+After you close the panel, the model learns what you decided. If you applied a patch, it also continues, to run the project's checks. Writers cannot run most checks themselves, because their copies have no installed dependencies.
+
+Writers need macOS, the terminal interface, an explicitly trusted workspace and a session that starts in the root of a local Git repository with a commit. They run without network access under Seatbelt, even when the parent sandbox is off, and cannot use skills. A patch can hold at most 4 MB. Patches that you have not applied are lost when the session ends.
 
 #### Automatic routing
 
@@ -486,7 +552,7 @@ Telemetry is off until you configure an endpoint. Set `OTEL_SDK_DISABLED=true` t
 
 ## Development
 
-Requires Node.js 26 and pnpm 13 (pinned by `devEngines.packageManager`). `nix develop` provides both.
+Requires Node.js 26 and the pnpm version pinned by `devEngines.packageManager`. `nix develop` provides both. `vp install` downloads the pinned pnpm when yours differs. Running `pnpm` directly with another version stops with `ERR_PNPM_BAD_PM_VERSION`; use `vp install`, `nix develop` or `pnpm --pm-on-fail=download install`.
 
 ```bash
 vp install        # install dependencies (runs `vp config` via prepare)

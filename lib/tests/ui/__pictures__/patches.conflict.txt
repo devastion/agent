@@ -1,0 +1,20 @@
+╭─ Patches ────────────────────────────────────────────────────────────────────╮
+│   1. implementer: Add a retry to the upload               applied to 2 files │
+│   2. documentarian: Describe the retry options in the READ… 1 file to review │
+│ ❯ 3. tester: Cover the upload                                      conflicts │
+│   4. simplifier: Remove the old upload path and its options    working, edit │
+│ ── Report and changes, 18 lines below ────────────────────────────────────── │
+│ Described both options.                                                      │
+│ - Not checked: the rendered page.                                            │
+│                                                                              │
+│ diff --git a/README.md b/README.md                                           │
+│ --- a/README.md                                                              │
+│ +++ b/README.md                                                              │
+│ @@ -1,3 +1,4 @@                                                              │
+│  # Upload                                                                    │
+│ -- Fails at once.                                                            │
+│ +- `retries`: how often to try again.                                        │
+│ +- `delay`: how long to wait.                                                │
+│  Line 1                                                                      │
+│  Line 2                                                                      │
+╰─ j/k select   u/d scroll   a apply   m merge   s send back   r reject   es… ─╯

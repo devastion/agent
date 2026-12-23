@@ -20,6 +20,14 @@ export function entryUsage(entry: SessionEntry) {
   }
 }
 
+/** Adds up what the session has cost in USD, including subagents. */
+export function sessionCost(entries: ReadonlyArray<SessionEntry>): number {
+  return entries.reduce(
+    (total, entry) => total + (entryUsage(entry)?.cost.total ?? 0),
+    0,
+  );
+}
+
 type SessionKey = object;
 const retries = new WeakMap<SessionKey, { main: number; child: number }>();
 export function sessionRetries(key: SessionKey) {

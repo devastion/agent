@@ -16,18 +16,42 @@ export interface AlternativeWorkspace {
 
 const gitEnvironment =
   'env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_CONFIG -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS -u GIT_EXEC_PATH -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES -u GIT_DISCOVERY_ACROSS_FILESYSTEM -u GIT_SHALLOW_FILE GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0';
-const quote = (value: string) => `'${value.replaceAll("'", String.raw`'\''`)}'`;
+/** Git without the user's settings. */
+export const isolatedGit = `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null`;
 
-async function git(
+/** Quotes a value for Bash. */
+export const quote = (value: string): string =>
+  `'${value.replaceAll("'", String.raw`'\''`)}'`;
+
+/** Runs Git without the user's settings and gets its output as bytes. */
+export async function gitBytes(
   command: string,
   cwd: string,
   signal: AbortSignal,
   shell?: BashOperations,
-  encodedOutput = false,
-) {
-  const gitCommand = `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null ${command}`;
+  limit?: number,
+): Promise<Buffer> {
   const result = await runCommand(
-    encodedOutput ? `set -o pipefail; ${gitCommand} | base64` : gitCommand,
+    `set -o pipefail; ${isolatedGit} ${command} | base64`,
+    cwd,
+    signal,
+    shell,
+    limit,
+  );
+  if (result.code !== 0 || result.truncated) {
+    throw new Error('Git could not prepare an isolated alternative.');
+  }
+  return Buffer.from(result.output, 'base64');
+}
+
+export async function git(
+  command: string,
+  cwd: string,
+  signal: AbortSignal,
+  shell?: BashOperations,
+): Promise<string> {
+  const result = await runCommand(
+    `${isolatedGit} ${command}`,
     cwd,
     signal,
     shell,
@@ -35,9 +59,7 @@ async function git(
   if (result.code !== 0 || result.truncated) {
     throw new Error('Git could not prepare an isolated alternative.');
   }
-  return encodedOutput
-    ? Buffer.from(result.output, 'base64').toString('utf8')
-    : result.output.replace(/\r?\n$/u, '');
+  return result.output.replace(/\r?\n$/u, '');
 }
 
 export async function resolveAlternativeBase(
@@ -154,42 +176,41 @@ export async function alternativeDiff(
   shell: BashOperations,
 ) {
   const committedPaths = (
-    await git(
+    await gitBytes(
       `-C ${quote(workspace)} ls-tree -r -z --name-only ${base.commit}`,
       workspace,
       signal,
       shell,
-      true,
     )
   )
+    .toString()
     .split('\0')
     .filter(Boolean);
   const exclusions = committedPaths
     .filter(privatePath)
     .map((path) => quote(`:(exclude,literal)${path}`))
     .join(' ');
-  const names = await git(
+  const names = await gitBytes(
     `-C ${quote(workspace)} -c core.fsmonitor=false diff --name-only -z --no-ext-diff --no-textconv --no-renames ${base.commit} -- . ${exclusions}`,
     workspace,
     signal,
     shell,
-    true,
   );
-  const trackedPaths = names.split('\0').filter(Boolean);
+  const trackedPaths = names.toString().split('\0').filter(Boolean);
   const tracked = await git(
     `-C ${quote(workspace)} -c core.fsmonitor=false diff --no-ext-diff --no-textconv --no-renames --no-color ${base.commit} -- . ${exclusions}`,
     workspace,
     signal,
     shell,
   );
-  const untracked = await git(
+  const untracked = await gitBytes(
     `-C ${quote(workspace)} -c core.fsmonitor=false status --porcelain=v1 -z --untracked-files=all --no-renames -- .`,
     workspace,
     signal,
     shell,
-    true,
   );
   const additions = untracked
+    .toString()
     .split('\0')
     .flatMap((record) => (record.startsWith('?? ') ? [record.slice(3)] : []))
     .filter((path) => !privatePath(path));
@@ -199,7 +220,7 @@ export async function alternativeDiff(
       throw new Error('Alternative workspace has an unsafe new path.');
     }
     const result = await runCommand(
-      `${gitEnvironment} git --no-optional-locks -c core.excludesFile=/dev/null -c core.attributesFile=/dev/null -C ${quote(workspace)} -c core.fsmonitor=false diff --no-index --no-ext-diff --no-textconv --no-color -- /dev/null ${quote(path)}`,
+      `${isolatedGit} -C ${quote(workspace)} -c core.fsmonitor=false diff --no-index --no-ext-diff --no-textconv --no-color -- /dev/null ${quote(path)}`,
       workspace,
       signal,
       shell,

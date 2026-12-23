@@ -60,11 +60,26 @@ export function exactRedactor(values: ReadonlyArray<string>) {
     return root.value;
   }
 
+  // Hold back only text that could begin a value. Holding more would keep the
+  // last line of a command that goes quiet, such as a server that is ready.
+  function heldLength(text: string) {
+    const longest = Math.min(text.length, (unique[0]?.length ?? 0) - 1);
+    for (let length = longest; length > 0; length--) {
+      const end = text.slice(-length);
+      if (
+        unique.some((value) => value.length > length && value.startsWith(end))
+      ) {
+        return length;
+      }
+    }
+    return 0;
+  }
+
   function stream(emit: (text: string) => void) {
     let pending = '';
-    function consume(chunk: string, retain: number) {
+    function consume(chunk: string, isLast: boolean) {
       pending += chunk;
-      let end = Math.max(0, pending.length - retain);
+      let end = isLast ? pending.length : pending.length - heldLength(pending);
       if (end > 0 && /[\uD800-\uDBFF]/u.test(pending.charAt(end - 1))) {
         end--;
       }
@@ -87,9 +102,8 @@ export function exactRedactor(values: ReadonlyArray<string>) {
       }
     }
     return {
-      push: (chunk: string) =>
-        consume(chunk, Math.max(0, (unique[0]?.length ?? 0) - 1)),
-      finish: () => consume('', 0),
+      push: (chunk: string) => consume(chunk, false),
+      finish: () => consume('', true),
     };
   }
   return { mask, data, stream };

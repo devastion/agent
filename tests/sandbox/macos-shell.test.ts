@@ -1,9 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { expect, vi } from 'vite-plus/test';
+import { JobStore } from '../../extensions/jobs/store.ts';
 import { runSeatbelt } from '../../extensions/sandbox/process.ts';
-import { native, sandboxShell, workspace } from './macos-fixture.ts';
+import { createSandbox } from '../../extensions/sandbox/runtime.ts';
+import { policyFixture } from './fixture.ts';
+import { native, sandboxShell, worker, workspace } from './macos-fixture.ts';
 
 function git(cwd: string, ...args: Array<string>) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -193,5 +197,76 @@ native(
     );
     expect(status).not.toBe(0);
     await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' });
+  },
+);
+
+native(
+  'a background job starts after its approval and reports a line before it ends',
+  async () => {
+    await using fixture = await workspace();
+    const redactionFile = join(fixture.cwd, '../private-values.json');
+    await writeFile(redactionFile, JSON.stringify(['a-long-private-value']));
+    await writeFile(
+      fixture.policyPath,
+      JSON.stringify({ ...policyFixture, network: 'deny', redactionFile }),
+    );
+    const sandbox = await createSandbox(
+      fixture.policyPath,
+      fixture.cwd,
+      worker,
+      fixture.agentDir,
+    );
+    const wake = vi.fn();
+    const store = new JobStore(wake);
+    const approver = { hasUI: false, ui: { confirm: vi.fn() } };
+    const start = (command: string) =>
+      store.start({
+        command,
+        script: command,
+        cwd: fixture.cwd,
+        wakeOn: 'ready',
+        shell: (onStart) => sandbox.shell(approver, false, onStart),
+      });
+    await expect(start('rm -rf build')).rejects.toThrow();
+    expect(store.list()).toEqual([]);
+    const job = await start('echo a-long-private-value; echo ready; sleep 300');
+    await vi.waitFor(() => expect(wake).toHaveBeenCalledWith(job, 'matched'), {
+      timeout: 5000,
+    });
+    expect(job.output()).toBe('[REDACTED:EXACT]\nready\n');
+    await store.close();
+    expect(job.state.kind).toBe('stopped');
+  },
+);
+
+native(
+  'a server keeps running, takes input and stays in the sandbox',
+  { concurrent: true, timeout: 60_000 },
+  async () => {
+    await using fixture = await workspace();
+    const sandbox = await createSandbox(
+      fixture.policyPath,
+      fixture.cwd,
+      worker,
+      fixture.agentDir,
+    );
+    const server = sandbox.server('/bin/sh', [], fixture.cwd);
+    const lines = createInterface({ input: server.output })[
+      Symbol.asyncIterator
+    ]();
+    const ask = async (command: string) => {
+      server.input.write(`${command}\n`);
+      return (await lines.next()).value;
+    };
+    await expect(ask('echo one')).resolves.toBe('one');
+    await expect(
+      ask(`cat '${fixture.outside}' 2>/dev/null || echo refused`),
+    ).resolves.toBe('refused');
+    const pid = Number(await ask('sleep 60 & echo $!'));
+    expect(pid).toBeGreaterThan(1);
+    server.stop();
+    await server.ended;
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow('ESRCH'));
+    await sandbox.dispose();
   },
 );

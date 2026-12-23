@@ -94,7 +94,7 @@ function harness({
   const handlers = new Map<string, Array<Handler>>();
   const appendUsage = vi.fn();
   const sendMessage = vi.fn<(message: Evidence) => void>();
-  const api = {
+  const api: object = {
     appendUsage: (record: unknown) => {
       appendUsage(record);
     },
@@ -119,6 +119,7 @@ function harness({
     registerTool: (value: ToolDefinition) => {
       tool = value;
     },
+    registerCommand() {},
     getActiveTools: () => activeTools,
     sendMessage: (message: Evidence) => {
       sendMessage(message);
@@ -724,7 +725,7 @@ test('rejects invalid or unisolated alternatives before starting any child', asy
     options: { taskLimit: 2 },
   });
   await expect(app.call({ alternatives, tasks: [task] })).rejects.toThrow(
-    'not both',
+    'Specify only one',
   );
   for (const invalid of [[task], [...alternatives, task]]) {
     await expect(app.call({ alternatives: invalid })).rejects.toThrow(

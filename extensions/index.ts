@@ -6,13 +6,16 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 
 import { bundle, selectedSkills } from './bundle.ts';
-import checkpoints from './checkpoints/index.ts';
+import checkpoints, { saveFiles } from './checkpoints/index.ts';
+import code from './code/index.ts';
 import doctor from './doctor.ts';
 import editor from './editor/index.ts';
 import header from './header.ts';
 import interviewer from './interviewer.ts';
+import jobs from './jobs/index.ts';
 import memory from './memory/index.ts';
 import followup from './followup.ts';
+import goal from './goal.ts';
 import guard from './guard.ts';
 import { approvalQueue } from './sandbox/approval-queue.ts';
 import { createApprovalState } from './sandbox/approval-state.ts';
@@ -21,6 +24,7 @@ import { sandboxExtension } from './sandbox/index.ts';
 import type { SandboxRuntime } from './sandbox/runtime.ts';
 import type { SandboxConfiguration } from './sandbox/configuration.ts';
 import { sandboxCommandsExtension } from './sandbox/commands-extension.ts';
+import router from './router.ts';
 import skills from './skills/index.ts';
 import statusline from './statusline.ts';
 import { runChild } from './subagents/child.ts';
@@ -91,8 +95,19 @@ export function bundledExtensions(
     }
     return factories;
   }
+  const listRoles = (context: ExtensionContext) =>
+    discoverRoles(
+      getAgentDir(),
+      context.cwd,
+      isTrustedWorkspace(context),
+      () => true,
+      config.subagents?.rolesDir,
+    );
   if (sandbox) {
     extensions.push(sandboxExtension(sandbox, undefined, automatic));
+  }
+  if (config.code?.enable !== false) {
+    extensions.push((pi) => code(pi, sandbox));
   }
   if (config.editor?.enable !== false) {
     extensions.push((pi) =>
@@ -108,6 +123,9 @@ export function bundledExtensions(
   if (config.interviewer?.enable !== false) {
     extensions.push(interviewer);
   }
+  if (config.jobs?.enable !== false) {
+    extensions.push((pi) => jobs(pi, sandbox));
+  }
   if (config.memory?.enable !== false) {
     extensions.push((pi) =>
       memory(
@@ -122,6 +140,9 @@ export function bundledExtensions(
         config.memory,
       ),
     );
+  }
+  if (config.router?.enable !== false) {
+    extensions.push((pi) => router(pi, config.router));
   }
   if (config.skills?.enable !== false) {
     extensions.push(skills);
@@ -141,6 +162,15 @@ export function bundledExtensions(
         ...config.subagents,
         childExtensions,
         ...(previewSandbox ? { previewSandbox } : null),
+        ...(config.checkpoints?.enable === false
+          ? null
+          : {
+              saveFiles: (context, paths) =>
+                saveFiles(pi, context, paths, {
+                  ...config.checkpoints,
+                  ...(sandbox ? { sandbox } : null),
+                }),
+            }),
       }),
     );
   }
@@ -149,6 +179,24 @@ export function bundledExtensions(
   }
   if (config.verify?.enable !== false) {
     extensions.push((pi) => verify(pi, sandbox, config.verify));
+  }
+  // Project checks run first, so the verifier sees work that passes them.
+  if (config.goal?.enable !== false) {
+    extensions.push((pi) =>
+      goal(
+        pi,
+        {
+          run: (request, canWrite) =>
+            runChild({
+              ...request,
+              extensions: childExtensions(request.context, canWrite),
+            }),
+          verifier: async (context) =>
+            (await listRoles(context)).roles.get('verifier'),
+        },
+        config.goal,
+      ),
+    );
   }
   if (config.usage?.enable !== false) {
     extensions.push((pi) => usage(pi, config.usage));
@@ -171,14 +219,7 @@ export function bundledExtensions(
         sandbox,
         database: config.memory?.databasePath,
         neovim: config.editor?.neovimExecutable,
-        listRoles: (context) =>
-          discoverRoles(
-            getAgentDir(),
-            context.cwd,
-            isTrustedWorkspace(context),
-            () => true,
-            config.subagents?.rolesDir,
-          ),
+        listRoles,
       }),
     );
   }

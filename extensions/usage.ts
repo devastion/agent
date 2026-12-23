@@ -1,6 +1,7 @@
 import {
   entryUsage,
   onRestartAfterError,
+  sessionCost,
   sessionRetries,
   warn,
 } from '@devastion/lib';
@@ -113,8 +114,7 @@ function limitCost(pi: ExtensionAPI, limit: number) {
     if (event.outcome === 'aborted') {
       return;
     }
-    const { total } = usageSummary(ctx.sessionManager.getEntries());
-    const cost = total.provider + total.estimate;
+    const cost = sessionCost(ctx.sessionManager.getEntries());
     const spent = `This session has cost $${cost.toFixed(2)} of its $${limit} limit.`;
     if (cost >= limit) {
       const stops =

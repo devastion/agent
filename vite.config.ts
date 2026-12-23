@@ -140,6 +140,7 @@ export default defineConfig({
     ignorePatterns: [
       'dist/**',
       'pnpm-lock.yaml',
+      'nix/extension-options.json',
       '.agents/prompts/**',
       'prompts/**',
     ],

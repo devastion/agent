@@ -24,6 +24,7 @@ export async function localAgent(
   scripted?: (
     messages: Array<unknown>,
     tools: Array<unknown>,
+    model: unknown,
   ) => FixtureCall | Array<FixtureCall> | 'overflow' | 'length' | undefined,
   options: { prompt?: string; role?: string; roleName?: string } = {},
 ) {
@@ -86,7 +87,7 @@ export async function localAgent(
         }
         const delegate = isRecord(last) && last['role'] === 'user' && !child;
         const result = scripted
-          ? scripted(messages, tools)
+          ? scripted(messages, tools, payload['model'])
           : delegate
             ? {
                 name: 'subagent',
@@ -182,7 +183,10 @@ export async function localAgent(
             baseUrl: `${endpoint}/api`,
             api: 'openai-completions',
             apiKey: providerKey,
-            models: [{ id: 'fixture-model', contextWindow: 50_000 }],
+            models: ['fixture-model', 'build-model'].map((id) => ({
+              id,
+              contextWindow: 50_000,
+            })),
           },
         },
       }),

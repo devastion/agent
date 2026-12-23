@@ -12,6 +12,8 @@ export * from './confirm-action.ts';
 export * from './interview.ts';
 export * from './skill-browser.ts';
 export * from './dialog.ts';
+export * from './job-panel.ts';
+export * from './patch-panel.ts';
 export * from './keys.ts';
 export * from './mode-badge.ts';
 export * from './header.ts';

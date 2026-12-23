@@ -2,18 +2,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { addAbortListener } from 'node:events';
 import { constants } from 'node:os';
 
-import { hasErrorCode } from '@devastion/lib';
+import { killGroup, startServer, stopOnExit } from '@devastion/lib';
+import type { ServerProcess } from '@devastion/lib';
 import { workerCommitSignal } from './protocol.ts';
 
 const seatbelt = '/usr/bin/sandbox-exec';
 const pipeDrainMs = 250;
-// Detached groups outlive Agent, so stop the ones still running when it exits.
-const running = new Set<() => void>();
-process.once('exit', () => {
-  for (const stop of running) {
-    stop();
-  }
-});
 
 interface Invocation {
   profile: string;
@@ -45,6 +39,14 @@ export function verifySeatbelt(invocation: Invocation) {
   }
 }
 
+/** Starts a sandboxed program that keeps running, such as a language server. */
+export function startSeatbelt(invocation: Invocation): ServerProcess {
+  return startServer(seatbelt, launchArguments(invocation), {
+    cwd: invocation.cwd,
+    env: invocation.env,
+  });
+}
+
 export function runSeatbelt(
   invocation: Invocation,
   options: {
@@ -69,27 +71,14 @@ export function runSeatbelt(
       ...(waitForCommit ? ['pipe' as const] : []),
     ],
   });
-  function killGroup() {
-    if (child.pid === undefined) {
-      return;
-    }
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch (error) {
-      if (!hasErrorCode(error, 'ESRCH')) {
-        child.kill('SIGKILL');
-      }
-    }
-  }
+  const stop = () => killGroup(child);
   child.stdout?.on('data', options.onStdout);
   child.stderr?.on('data', options.onStderr);
   child.stdin?.on('error', () => undefined);
-  child.once('exit', killGroup);
+  child.once('exit', stop);
   // A mutation worker stops by itself when its input closes, and killing it
   // after the commit could leave a partial file.
-  if (!waitForCommit) {
-    running.add(killGroup);
-  }
+  const release = waitForCommit ? undefined : stopOnExit(stop);
   let abort: ReturnType<typeof addAbortListener> | undefined;
   let timer: NodeJS.Timeout | undefined;
   let drainTimer: NodeJS.Timeout | undefined;
@@ -105,7 +94,7 @@ export function runSeatbelt(
         child.stdin?.end();
       }
       drainTimer = setTimeout(() => {
-        killGroup();
+        stop();
         child.stdin?.destroy();
         child.stdout?.destroy();
         child.stderr?.destroy();
@@ -114,7 +103,7 @@ export function runSeatbelt(
         reject(error);
       }, pipeDrainMs);
       if (!waitForCommit) {
-        killGroup();
+        stop();
       }
     }
 
@@ -148,7 +137,7 @@ export function runSeatbelt(
       }
     });
   }).finally(() => {
-    running.delete(killGroup);
+    release?.();
     abort?.[Symbol.dispose]();
     clearTimeout(timer);
     clearTimeout(drainTimer);

@@ -1,5 +1,6 @@
 export * from './approval.ts';
 export * from './path.ts';
+export * from './process-group.ts';
 export * from './replace.ts';
 export * from './record.ts';
 export * from './secrets.ts';

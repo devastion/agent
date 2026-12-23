@@ -14,13 +14,15 @@ import {
   glyphs,
   gradient,
   meter,
+  openJobPanel,
+  openPatchPanel,
   renderAnswers,
   renderTaskList,
   ruleLine,
   styles,
   usageTone,
 } from '@devastion/lib/ui';
-import type { OverlayHost } from '@devastion/lib/ui';
+import type { JobRow, OverlayHost, PatchRow } from '@devastion/lib/ui';
 
 export interface SampleEnv {
   theme: Theme;
@@ -48,7 +50,7 @@ function still(
 }
 
 /** Builds the view of a dialog that opens as an overlay. */
-function dialog(open: (host: OverlayHost) => Promise<boolean>) {
+function dialog(open: (host: OverlayHost) => Promise<boolean | object | void>) {
   return ({ tui, theme, keys, done }: SampleEnv): Component => {
     let view: Component | Promise<Component> | undefined;
     const host: OverlayHost = {
@@ -67,6 +69,85 @@ function dialog(open: (host: OverlayHost) => Promise<boolean>) {
     }
     return view;
   };
+}
+
+const jobs: ReadonlyArray<JobRow> = [
+  { id: 1, command: 'vp run build', state: 'exited', detail: 'exit 0, 12 s' },
+  { id: 2, command: 'vp test run', state: 'failed', detail: 'exit 1, 48 s' },
+  { id: 3, command: 'sleep 600', state: 'stopped', detail: 'stopped 3 s' },
+  {
+    id: 4,
+    command:
+      'vp dev --host 127.0.0.1 --port 5173 --open /a/long/path/to/a/page',
+    state: 'running',
+    detail: 'running 2 min 5 s',
+  },
+];
+
+function jobPanel(rows: ReadonlyArray<JobRow>, output: string) {
+  return dialog((host) =>
+    openJobPanel(host, {
+      rows: () => rows,
+      output: () => output,
+      stop() {},
+      onChange: () => () => undefined,
+    }),
+  );
+}
+
+const patches: ReadonlyArray<PatchRow> = [
+  {
+    id: 1,
+    label: 'implementer: Add a retry to the upload',
+    state: 'applied',
+    detail: 'applied to 2 files',
+  },
+  {
+    id: 2,
+    label: 'documentarian: Describe the retry options in the README',
+    state: 'ready',
+    detail: '1 file to review',
+  },
+  {
+    id: 3,
+    label: 'tester: Cover the upload',
+    state: 'conflict',
+    detail: 'conflicts',
+  },
+  {
+    id: 4,
+    label: 'simplifier: Remove the old upload path and its options',
+    state: 'working',
+    detail: 'working, edit',
+  },
+];
+
+const patchText = `Described both options.
+- Not checked: the rendered page.
+
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,4 @@
+ # Upload
+-- Fails at once.
++- \`retries\`: how often to try again.
++- \`delay\`: how long to wait.
+${Array.from({ length: 20 }, (_, i) => ` Line ${i + 1}`).join('\n')}`;
+
+function patchPanel(rows: ReadonlyArray<PatchRow>, selected?: number) {
+  return dialog((host) =>
+    openPatchPanel(
+      host,
+      {
+        rows: () => rows,
+        text: (id) => (id === 4 ? '' : patchText),
+        stop() {},
+        onChange: () => () => undefined,
+      },
+      selected,
+    ),
+  );
 }
 
 const tasks = [
@@ -215,6 +296,22 @@ export const samples: ReadonlyArray<Sample> = [
       }),
     ),
   },
+  { name: 'Jobs', state: 'Empty', build: jobPanel([], '') },
+  {
+    name: 'Jobs',
+    state: 'Running',
+    build: jobPanel(
+      jobs,
+      Array.from({ length: 30 }, (_, i) => `[${i}] GET /page/${i} 200`).join(
+        '\n',
+      ),
+    ),
+  },
+  { name: 'Jobs', state: 'No output', build: jobPanel(jobs, '') },
+  { name: 'Patches', state: 'Empty', build: patchPanel([]) },
+  { name: 'Patches', state: 'Ready', build: patchPanel(patches, 2) },
+  { name: 'Patches', state: 'Conflict', build: patchPanel(patches, 3) },
+  { name: 'Patches', state: 'Working', build: patchPanel(patches, 4) },
   {
     name: 'Task list',
     state: 'Every state',

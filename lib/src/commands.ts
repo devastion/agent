@@ -1,14 +1,15 @@
 import { createLocalBashOperations } from '@earendil-works/pi-coding-agent';
 import type { BashOperations } from '@earendil-works/pi-coding-agent';
 
+/** Runs a Bash command and keeps the last `limit` bytes of its output. */
 export async function runCommand(
   command: string,
   cwd: string,
   signal: AbortSignal,
   shell: BashOperations = createLocalBashOperations(),
+  limit = 256 * 1024,
 ) {
   signal.throwIfAborted();
-  const limit = 256 * 1024;
   const buffer = Buffer.allocUnsafe(limit);
   let size = 0;
   const { exitCode } = await shell.exec(command, cwd, {

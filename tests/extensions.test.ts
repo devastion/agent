@@ -7,7 +7,7 @@ import skills from '../extensions/skills/index.ts';
 
 test('registers all bundled extensions by default', () => {
   const extensions = bundledExtensions(readExtensionConfig(undefined));
-  expect(extensions).toHaveLength(17);
+  expect(extensions).toHaveLength(21);
   expect(extensions.at(-1)).toBe(telemetry);
   expect(extensions).toContain(interviewer);
   expect(extensions).toContain(skills);
@@ -22,10 +22,14 @@ test.each([
   'prompts',
   'editor',
   'followup',
+  'goal',
   'guard',
   'header',
   'interviewer',
+  'code',
+  'jobs',
   'memory',
+  'router',
   'skills',
   'statusline',
   'subagents',
@@ -35,9 +39,21 @@ test.each([
     JSON.stringify({ [name]: { enable: false } }),
   );
   const extensions = bundledExtensions(config);
-  expect(extensions).toHaveLength(16);
+  expect(extensions).toHaveLength(20);
   expect(extensions.includes(interviewer)).toBe(name !== 'interviewer');
   expect(extensions.includes(skills)).toBe(name !== 'skills');
+});
+
+test('fills in the defaults of options that are left out', () => {
+  const config = readExtensionConfig('{"memory":{"autoRecall":false}}');
+  expect(config.memory).toEqual({
+    enable: true,
+    autoRecall: false,
+    maxRecallTokens: 1500,
+    databasePath: null,
+  });
+  expect(config.checkpoints?.retention).toBe(20);
+  expect(config.subagents?.routing?.enable).toBe(false);
 });
 
 test('accepts an absolute memory database path and rejects a relative path', () => {
@@ -51,6 +67,20 @@ test('accepts an absolute memory database path and rejects a relative path', () 
       JSON.stringify({ memory: { databasePath: 'memory.db' } }),
     ),
   ).toThrow('Memory database path must be absolute.');
+});
+
+function readRouter(router: object) {
+  return readExtensionConfig(JSON.stringify({ router })).router;
+}
+
+test('needs both router models as provider/model', () => {
+  const models = { plan: 'openrouter/vendor/large', build: 'local/small' };
+  expect(readRouter(models)).toMatchObject(models);
+  expect(() => readRouter({ plan: models.plan })).toThrow('Set both');
+  expect(() => readRouter({ build: models.build })).toThrow('Set both');
+  expect(() => readRouter({ ...models, build: 'small' })).toThrow(
+    'Invalid AGENT_BUNDLED_EXTENSIONS',
+  );
 });
 
 test.each(['taskLimit', 'parallelLimit'])(
@@ -74,11 +104,11 @@ test.each([
     const config = readExtensionConfig(
       JSON.stringify({ subagents: { routing } }),
     );
-    expect(config.subagents?.routing).toEqual(routing);
-    expect(bundledExtensions(config)).toHaveLength(17);
+    expect(config.subagents?.routing).toMatchObject(routing);
+    expect(bundledExtensions(config)).toHaveLength(21);
     expect(
       bundledExtensions({ subagents: { enable: false, routing } }),
-    ).toHaveLength(16);
+    ).toHaveLength(20);
   },
 );
 
@@ -123,7 +153,7 @@ test('expands bundled groups and applies exclusions after individual selections'
   );
   const extensions = bundledExtensions(config);
   expect(extensions).not.toContain(skills);
-  expect(extensions).toHaveLength(16);
+  expect(extensions).toHaveLength(20);
 });
 
 test('uses the single bundle extension for prompts and selected skills', () => {

@@ -400,3 +400,15 @@ export function seatbeltProfile(
     ...denyAccess(denied),
   ].join('\n');
 }
+
+/**
+ * Extends a profile for language servers. nixd ends when it cannot look for
+ * Rosetta or signal its parent.
+ */
+export function serverProfile(profile: string): string {
+  return [
+    profile,
+    '(allow signal (target same-sandbox))',
+    '(allow file-read-metadata (literal "/Library/Apple/usr/libexec/oah/libRosettaRuntime"))',
+  ].join('\n');
+}
