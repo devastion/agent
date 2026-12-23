@@ -23,7 +23,6 @@ function configuration(overrides = emptyOverrides()): SandboxConfiguration {
     overrides,
     active: overrides.mode !== 'off',
     switchingAllowed: true,
-    nextMode: overrides.mode,
     overridesPath: '/profile/sandbox-overrides.json',
   };
 }

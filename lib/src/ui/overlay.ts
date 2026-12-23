@@ -83,6 +83,36 @@ export interface OverlayOptionsFor<T> {
   focus?: boolean;
 }
 
+function environment(
+  tui: TUI,
+  theme: Theme,
+  keys: KeybindingsManager,
+  height: number,
+): OverlayEnv {
+  return {
+    theme,
+    keys,
+    tui,
+    rows: () => overlayRows(tui.terminal.rows, height, margin),
+    terminal: () => tui.terminal,
+    redraw: () => tui.requestRender(),
+  };
+}
+
+function disposeOnce(view: OverlayView) {
+  let disposed = false;
+  return () => {
+    if (!disposed) {
+      disposed = true;
+      try {
+        view.dispose?.();
+      } catch {
+        // Cleanup must settle even when a component's disposal throws.
+      }
+    }
+  };
+}
+
 function settings(
   { width, height, anchor }: OverlaySize,
   extra: OverlayOptions = {},
@@ -152,7 +182,7 @@ export function overlay<T>(
     return Promise.resolve(fallback);
   }
   let release = noop;
-  let disposeView = noop;
+  let disposeView: () => void = noop;
   return host.ui
     .custom<T>(
       (tui, theme, keys, done) => {
@@ -167,28 +197,8 @@ export function overlay<T>(
           clearTimeout(timer);
           signal?.removeEventListener('abort', cancel);
         };
-        let disposed = false;
-        const view = build(
-          {
-            theme,
-            keys,
-            tui,
-            rows: () => overlayRows(tui.terminal.rows, size.height, margin),
-            terminal: () => tui.terminal,
-            redraw: () => tui.requestRender(),
-          },
-          done,
-        );
-        disposeView = () => {
-          if (!disposed) {
-            disposed = true;
-            try {
-              view.dispose?.();
-            } catch {
-              // Pi ignores disposal errors; cleanup must still settle the overlay.
-            }
-          }
-        };
+        const view = build(environment(tui, theme, keys, size.height), done);
+        disposeView = disposeOnce(view);
         return forward(view, release, () => {
           disposeView();
           done(fallback);
@@ -223,7 +233,7 @@ export function hud(
   const { width, height, anchor, visible } = options;
   let close = noop;
   let open = true;
-  let disposeView = noop;
+  let disposeView: () => void = noop;
   let finalized = false;
   const finalize = () => {
     if (!finalized) {
@@ -241,28 +251,8 @@ export function hud(
             done();
           }
         };
-        const view = build(
-          {
-            theme,
-            keys,
-            tui,
-            rows: () => overlayRows(tui.terminal.rows, height, margin),
-            terminal: () => tui.terminal,
-            redraw: () => tui.requestRender(),
-          },
-          close,
-        );
-        let disposed = false;
-        disposeView = () => {
-          if (!disposed) {
-            disposed = true;
-            try {
-              view.dispose?.();
-            } catch {
-              // Pi ignores disposal errors; finalization must still run.
-            }
-          }
-        };
+        const view = build(environment(tui, theme, keys, height), close);
+        disposeView = disposeOnce(view);
         return forward(view, finalize, () => {
           disposeView();
           finalize();

@@ -13,6 +13,33 @@ export type Approver = {
   ui: Pick<ExtensionContext['ui'], 'confirm'> & Partial<OverlayHost['ui']>;
 };
 
+export type SandboxFileOperation =
+  | 'read'
+  | 'edit'
+  | 'write'
+  | 'grep'
+  | 'find'
+  | 'ls'
+  | 'snapshot'
+  | 'restore';
+
+const sandboxFileOperations: ReadonlySet<string> = new Set([
+  'read',
+  'edit',
+  'write',
+  'grep',
+  'find',
+  'ls',
+  'snapshot',
+  'restore',
+]);
+
+export function isSandboxFileOperation(
+  name: string,
+): name is SandboxFileOperation {
+  return sandboxFileOperations.has(name);
+}
+
 /** What extensions can do through an active sandbox. */
 export interface Sandbox {
   redactor: {
@@ -21,7 +48,7 @@ export interface Sandbox {
   };
   shell(approver: Approver): BashOperations;
   file<Details>(
-    name: string,
+    name: SandboxFileOperation,
     args: unknown,
     cwd: string,
     approver: Approver,

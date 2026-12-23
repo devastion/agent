@@ -8,7 +8,7 @@ import {
   visibleWidth,
 } from '@earendil-works/pi-tui';
 
-import { plainText } from './clipboard.ts';
+import { plainText } from './plain-text.ts';
 import { splice, startsShellCommand } from './operations.ts';
 import type { Prefix } from './shortcuts.ts';
 import { Text } from './text.ts';

@@ -5,6 +5,7 @@ import {
   captureFile,
   installWorkspaceTrust,
   isTrustedWorkspace,
+  isFileMutation,
   isSshRouted,
   pathInput,
   resolveToolPath,
@@ -14,7 +15,7 @@ import {
 } from '@devastion/lib';
 import { changedFiles } from './changes.ts';
 import { firstCheckpoints } from './rewind.ts';
-import { checkpointStore } from './store.ts';
+import { checkpointMetadata, checkpointStore } from './store.ts';
 import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
   choose,
@@ -163,7 +164,7 @@ export default function checkpoints(
       });
     }
     pi.on('tool_call', async (event, ctx) => {
-      if (event.toolName !== 'write' && event.toolName !== 'edit') {
+      if (!isFileMutation(event.toolName)) {
         return;
       }
       const path = pathInput(event.input);
@@ -259,12 +260,16 @@ export default function checkpoints(
     for (const id of await store.list()) {
       try {
         const file = await store.load(id);
-        const date = new Date(Number(id.split('-')[0])).toISOString();
+        const metadata = checkpointMetadata(id);
+        if (!metadata) {
+          continue;
+        }
+        const date = new Date(metadata.createdAt).toISOString();
         rows.push({
           id,
           label: displayLabel(
             mask(
-              `${date} ${id.includes('-auto-') ? 'auto' : 'manual'} ${file.path}`,
+              `${date} ${metadata.automatic ? 'auto' : 'manual'} ${file.path}`,
             ),
           ),
         });

@@ -4,6 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { isRecord } from '@devastion/lib';
+import type { SandboxFileOperation } from '@devastion/lib';
 import { expect } from 'vite-plus/test';
 import { createSandbox } from '../../extensions/sandbox/runtime.ts';
 import { native, worker, workspace } from './macos-fixture.ts';
@@ -139,7 +140,7 @@ native(
       worker,
       join(fixture.cwd, 'profile'),
     );
-    const file = (name: string, args: object) =>
+    const file = (name: SandboxFileOperation, args: object) =>
       sandbox.file(name, args, fixture.cwd, approver);
     await expect(
       file('snapshot', { path: 'restricted.txt' }),

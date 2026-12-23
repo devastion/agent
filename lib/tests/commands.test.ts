@@ -13,7 +13,7 @@ test('bounds command output, propagates exit codes and honors cancellation', asy
     },
   });
   expect(result.code).toBe(2);
-  expect(result.output).toMatch(/^\[Output truncated\]/u);
+  expect(result.truncated).toBe(true);
   expect(result.output.endsWith('end')).toBe(true);
   expect(result.output.length).toBeLessThan(263_000);
   controller.abort();
@@ -40,8 +40,5 @@ test('returns a byte-exact tail across wrap boundaries', async () => {
       },
     },
   );
-  expect(output).toBe(
-    '[Output truncated]\n' +
-      Buffer.concat(chunks).subarray(-262_144).toString(),
-  );
+  expect(output).toBe(Buffer.concat(chunks).subarray(-262_144).toString());
 });

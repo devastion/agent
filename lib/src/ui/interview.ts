@@ -1,3 +1,4 @@
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { Input, matchesKey } from '@earendil-works/pi-tui';
 import type { Keybinding } from '@earendil-works/pi-tui';
 import { displayGuard } from './display-guard.ts';
@@ -7,6 +8,7 @@ import { fit, wrapLines } from './layout.ts';
 import { overlay, overlaySizes } from './overlay.ts';
 import type { OverlayEnv, OverlayHost, OverlayView } from './overlay.ts';
 import { scrollOffset } from './scroll.ts';
+import { queueUserDialog } from './dialog.ts';
 
 import type {
   Answer,
@@ -465,4 +467,22 @@ export function openInterview(
         ? reviewChoice(env, question, review, done)
         : createInterview(env, questions, done),
   );
+}
+
+export function askUser(
+  context: ExtensionContext,
+  questions: ReadonlyArray<Question>,
+  signal: AbortSignal,
+  review?: Review,
+) {
+  return queueUserDialog(
+    context,
+    () => openInterview(context, questions, signal, review),
+    signal,
+  ).catch((error: unknown) => {
+    if (signal.aborted) {
+      return { status: 'cancelled' } as const;
+    }
+    throw error;
+  });
 }

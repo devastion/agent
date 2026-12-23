@@ -1,4 +1,4 @@
-import type { ApprovalSubject } from '@devastion/telemetry';
+import type { ApprovalSubject } from '@devastion/lib';
 
 const eligible = new Set<ApprovalSubject>(['command', 'overwrite']);
 

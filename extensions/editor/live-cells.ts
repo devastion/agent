@@ -13,6 +13,7 @@ import type { RailButton } from '@devastion/lib/ui';
 import { isShell } from './actions.ts';
 import { cellsFor } from './cells.ts';
 import type { Cell } from './cells.ts';
+import { messageId } from './transcript.ts';
 import type { Block } from './transcript.ts';
 
 type Source = { id: string; entryId?: string } | { user: string };
@@ -41,7 +42,7 @@ function sourceOf(component: Component): Source | undefined {
   ) {
     const entryId = component['messageId'];
     return {
-      id: `assistant:${message['timestamp']}`,
+      id: messageId('assistant', message['timestamp']),
       ...(typeof entryId === 'string' ? { entryId } : null),
     };
   }

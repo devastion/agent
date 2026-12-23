@@ -1,6 +1,5 @@
 import { confirmCommandPreview } from '@devastion/lib/ui';
-import type { Approver } from '@devastion/lib';
-import type { ApprovalDecider } from '@devastion/telemetry';
+import type { ApprovalDecider, Approver } from '@devastion/lib';
 import type { SandboxPolicy } from './policy.ts';
 
 function confirmCommand(

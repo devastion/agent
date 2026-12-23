@@ -10,7 +10,7 @@ import {
   isRecord,
   errorMessage,
 } from '@devastion/lib';
-import type { Approver } from '@devastion/lib';
+import type { Approver, SandboxFileOperation } from '@devastion/lib';
 import { exactRedactor } from './redactor.ts';
 import type {
   AgentToolResult,
@@ -175,7 +175,7 @@ export async function createSandbox(
   const callWorker = workerClient(workerPath, profiles.offline, env);
   let mutations = Promise.resolve();
   function file<Details>(
-    name: string,
+    name: SandboxFileOperation,
     args: unknown,
     cwd: string,
     approver: Approver,

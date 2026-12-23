@@ -3,7 +3,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureFile } from '@devastion/lib';
 import { expect, test } from 'vite-plus/test';
-import { checkpointStore } from '../../extensions/checkpoints/store.ts';
+import {
+  checkpointMetadata,
+  checkpointStore,
+} from '../../extensions/checkpoints/store.ts';
+
+test('parses checkpoint metadata without exposing filename parsing to callers', () => {
+  expect(
+    checkpointMetadata('123-auto-12345678-1234-1234-1234-123456789abc.json'),
+  ).toEqual({
+    createdAt: 123,
+    automatic: true,
+  });
+  expect(
+    checkpointMetadata('123-manual-12345678-1234-1234-1234-123456789abc.json'),
+  ).toEqual({
+    createdAt: 123,
+    automatic: false,
+  });
+  expect(checkpointMetadata('invalid.json')).toBeUndefined();
+});
 
 async function workspace() {
   const root = await mkdtemp(join(tmpdir(), 'checkpoints-test-'));

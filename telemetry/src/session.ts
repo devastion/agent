@@ -1,11 +1,14 @@
 import { modelOutcome } from '@devastion/lib';
+import type { ChildKind } from '@devastion/lib';
+import type {
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
+} from '@devastion/lib';
 import type {
   Action,
   ActionResult,
   AgentKind,
-  ApprovalDecider,
-  ApprovalResult,
-  ApprovalSubject,
   Operation,
   Outcome,
   Recorder,
@@ -21,7 +24,7 @@ import type {
 type Usage = Parameters<Recorder['recordUsage']>[3];
 
 export interface ChildTelemetryOptions {
-  kind: 'subagent' | 'memory';
+  kind: ChildKind;
   /** Names of the tools the child can call. */
   tools: ReadonlyArray<string>;
   toolCallId?: string | undefined;

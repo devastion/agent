@@ -6,6 +6,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { SandboxConfiguration } from './configuration.ts';
 import {
+  editableFields,
   emptyOverrides,
   mergePolicy,
   parseOverrides,
@@ -26,12 +27,15 @@ const commands = [
   'help',
 ] as const;
 type Command = (typeof commands)[number];
-const entries = [
-  ['Read-only path', 'extraReadPaths'],
-  ['Denied path', 'deniedPaths'],
-  ['Allowed environment variable', 'allowedEnvironmentVariables'],
-  ['Redacted environment variable', 'redactEnvironmentVariables'],
-] as const satisfies ReadonlyArray<readonly [string, EditableField]>;
+const fieldLabels: Record<EditableField, string> = {
+  extraReadPaths: 'Read-only path',
+  deniedPaths: 'Denied path',
+  allowedEnvironmentVariables: 'Allowed environment variable',
+  redactEnvironmentVariables: 'Redacted environment variable',
+};
+const entries = editableFields.map(
+  (field) => [fieldLabels[field], field] as const,
+);
 
 export function sandboxReport(
   configuration: SandboxConfiguration | undefined,
@@ -122,9 +126,6 @@ function refreshConfiguration(
   configuration.policy = configuration.basePolicy
     ? mergePolicy(configuration.basePolicy, overrides)
     : undefined;
-  configuration.nextMode = configuration.switchingAllowed
-    ? overrides.mode
-    : null;
 }
 
 function canEdit(

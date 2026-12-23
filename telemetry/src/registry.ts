@@ -1,11 +1,10 @@
-import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type {
-  Action,
-  ActionResult,
   ApprovalDecider,
   ApprovalResult,
   ApprovalSubject,
-} from './recorder.ts';
+} from '@devastion/lib';
+import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
+import type { Action, ActionResult } from './recorder.ts';
 import type { ChildTelemetryOptions, SessionTelemetry } from './session.ts';
 
 type Session = Pick<ExtensionContext, 'sessionManager'>;

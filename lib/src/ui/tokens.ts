@@ -1,11 +1,5 @@
 export type GlyphSet = 'nerd' | 'unicode' | 'ascii';
 
-export const glyphSetNames: ReadonlyArray<GlyphSet> = [
-  'nerd',
-  'unicode',
-  'ascii',
-];
-
 export interface Glyphs {
   readonly set: GlyphSet;
   readonly corner: {

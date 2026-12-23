@@ -12,9 +12,9 @@ type GitChange = {
 };
 const git =
   'git --no-optional-locks --literal-pathspecs -c core.quotepath=false -c status.relativePaths=true';
-export function parseChanges(output: string) {
+export function parseChanges(output: string, truncated = false) {
   const files: Array<GitChange> = [];
-  if (output.startsWith('[Output truncated]')) {
+  if (truncated) {
     throw new Error('Git status exceeded the output limit.');
   }
   for (const line of output.split('\n')) {
@@ -69,5 +69,5 @@ export async function changedFiles(
   if (result.code !== 0) {
     throw new Error('Cannot read Git status in this workspace.');
   }
-  return parseChanges(result.output);
+  return parseChanges(result.output, result.truncated);
 }

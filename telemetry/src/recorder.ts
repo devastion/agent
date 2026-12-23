@@ -1,5 +1,15 @@
 import { ROOT_CONTEXT, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Attributes, Context, Meter, Tracer } from '@opentelemetry/api';
+import type {
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
+} from '@devastion/lib';
+export type {
+  ApprovalDecider,
+  ApprovalResult,
+  ApprovalSubject,
+} from '@devastion/lib';
 
 export type AgentKind = 'main' | 'subagent' | 'memory';
 export type Action =
@@ -25,21 +35,6 @@ export type ActionResult =
   | 'unavailable'
   | 'success'
   | 'error';
-/** What a sandbox approval was for. */
-export type ApprovalSubject =
-  | 'network'
-  | 'command'
-  | 'overwrite'
-  | 'restore'
-  | 'private_file';
-export type ApprovalResult = 'approved' | 'denied' | 'cancelled';
-/** Who or what settled an approval. */
-export type ApprovalDecider =
-  | 'user'
-  | 'yolo'
-  | 'policy'
-  | 'no_approver'
-  | 'preview_limit';
 /** The kind of request that used the tokens. */
 export type UsageSource =
   | 'message'

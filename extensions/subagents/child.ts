@@ -1,9 +1,11 @@
 import {
   executeChild,
   projectFile,
+  isFileMutation,
   projectPath,
   resolveToolPath,
 } from '@devastion/lib';
+import { isRecord } from '@devastion/lib';
 import type { ChildRequest } from '@devastion/lib';
 import type {
   ExtensionAPI,
@@ -26,10 +28,11 @@ export async function testTarget(cwd: string, path: string) {
 
 function restrictTests(pi: ExtensionAPI, name: string) {
   pi.on('tool_call', async (event, context) => {
-    if (event.toolName !== 'write' && event.toolName !== 'edit') {
+    if (!isFileMutation(event.toolName)) {
       return undefined;
     }
-    const path = event.input['path'];
+    const input: unknown = event.input;
+    const path = isRecord(input) ? input['path'] : undefined;
     if (
       typeof path === 'string' &&
       (await testTarget(context.cwd, path).catch(() => false))

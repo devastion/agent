@@ -12,6 +12,7 @@ import { search, Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
 import { blockText } from './transcript.ts';
 import type { Anchor, Block } from './transcript.ts';
+import { visualMode, visualModeForKey, visualShape } from './visual.ts';
 
 export class ReaderHistory {
   readonly marks = new Map<string, Anchor>();
@@ -62,12 +63,6 @@ class Buffer {
     return undefined;
   }
 }
-
-const shapes = new Map<string, Shape>([
-  ['v', 'char'],
-  ['V', 'line'],
-  ['ctrl+v', 'block'],
-]);
 
 export function connectReader(
   reader: Reader,
@@ -290,7 +285,8 @@ export function connectReader(
       return true;
     }
     const action = command.key;
-    const shape = shapes.get(action);
+    const mode = visualModeForKey(action);
+    const shape = mode ? visualShape(mode) : undefined;
     if (
       !command.operator &&
       !command.object &&
@@ -404,9 +400,7 @@ export function connectReader(
         visual?.shape === shape
           ? undefined
           : { anchor: visual?.anchor ?? active, shape };
-      reader.mode = visual
-        ? { char: 'VISUAL', line: 'V-LINE', block: 'V-BLOCK' }[visual.shape]
-        : 'NORMAL';
+      reader.mode = visual ? visualMode(visual.shape) : 'NORMAL';
       jump(active);
     } else if (visual && command.object) {
       const span = buffer.text.object(

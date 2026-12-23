@@ -6,6 +6,8 @@ import {
   changeProjectSkills,
   listProjectSkills,
   projectSkillDirectory,
+  sameProjectSkill,
+  skillChangeName,
 } from './project.ts';
 import type {
   ProjectSkill,
@@ -62,7 +64,7 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
     // One batch can install some skills and update others.
     const operations = new Map(
       changes.map((change) => [
-        change.kind === 'install' ? change.staged.name : change.previous.name,
+        skillChangeName(change),
         change.kind === 'remove'
           ? operationLabels.remove
           : change.previous
@@ -183,8 +185,7 @@ export function createInstaller({ ctx, browser, back }: SkillPages) {
           expected &&
           !expected.some(
             (item) =>
-              item.name === staged.name &&
-              JSON.stringify(item) === JSON.stringify(previous),
+              item.name === staged.name && sameProjectSkill(item, previous),
           )
         ) {
           skipped.push(

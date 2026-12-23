@@ -7,6 +7,7 @@ import {
   restoreFile,
   validSnapshot,
   isRecord,
+  isSandboxFileOperation,
   errorMessage,
   hasErrorCode,
 } from '@devastion/lib';
@@ -21,11 +22,20 @@ import {
 import type { Static, TSchema } from 'typebox';
 import { Check } from 'typebox/value';
 import { fileVersion, replaceFile } from './replace-file.ts';
+import {
+  workerCommitSignal,
+  workerPrepareMutationArgument,
+  workerProbeArgument,
+} from './protocol.ts';
 import { readOptionsSchema } from './read-options.ts';
 
 async function runTool(input: unknown, commit: () => Promise<void>) {
   if (!isRecord(input)) {
     throw new Error('Invalid sandbox tool request.');
+  }
+  const name = input['name'];
+  if (typeof name !== 'string' || !isSandboxFileOperation(name)) {
+    throw new Error('Unknown sandbox tool.');
   }
   const cwd = process.cwd();
   const args = input['args'];
@@ -39,7 +49,7 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
     return tool.execute('sandbox', args);
   }
 
-  switch (input['name']) {
+  switch (name) {
     case 'snapshot': {
       if (!isRecord(args) || typeof args['path'] !== 'string') {
         throw new Error('Invalid snapshot path.');
@@ -141,9 +151,9 @@ async function runTool(input: unknown, commit: () => Promise<void>) {
   }
 }
 
-if (process.argv[2] !== '--probe') {
+if (process.argv[2] !== workerProbeArgument) {
   const control =
-    process.argv[2] === '--prepare-mutation'
+    process.argv[2] === workerPrepareMutationArgument
       ? createInterface({ input: process.stdin, crlfDelay: Infinity })
       : undefined;
   try {
@@ -161,7 +171,7 @@ if (process.argv[2] !== '--probe') {
       }
       writeSync(3, '1');
       const value: unknown = (await messages.next()).value;
-      if (value !== 'commit') {
+      if (value !== workerCommitSignal) {
         throw new Error('Sandbox mutation stopped before writing.');
       }
     });

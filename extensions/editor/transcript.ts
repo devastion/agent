@@ -3,7 +3,7 @@ import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 
 import { redact } from '@devastion/lib';
 import { redactData } from './redact-data.ts';
-import { plainText } from './clipboard.ts';
+import { plainText } from './plain-text.ts';
 import { cleanText } from '@devastion/lib/ui';
 import { Text } from './text.ts';
 import type { Span } from './text.ts';
@@ -58,11 +58,15 @@ function content(value: unknown): string {
     .join('\n');
 }
 
+export function messageId(role: string, timestamp: number) {
+  return `${role}:${timestamp}`;
+}
+
 export function messageKey(message: Message) {
   if (message.role === 'toolResult') {
     return `tool:${message['toolCallId']}`;
   }
-  return `${message.role}:${message['timestamp']}`;
+  return messageId(message.role, message['timestamp']);
 }
 
 function messageBlocks(id: string, message: Message): Array<Block> {

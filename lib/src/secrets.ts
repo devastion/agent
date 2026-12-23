@@ -2,6 +2,11 @@ import { isRecord } from './record.ts';
 import type { EventBus } from '@earendil-works/pi-coding-agent';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
 
+export const secretEvents = {
+  register: 'secretify:register',
+  mask: 'secretify:mask',
+} as const;
+
 export const redactionMarker = /\[REDACTED:[A-Z_]+\]/u;
 const field =
   /(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|(?:access|refresh|auth|session|id|bearer)?[_-]?token|password|passwd|(?:client[_-]?)?secret(?:[_-]?access[_-]?key)?|private[_-]?key|authorization)/iu;
@@ -56,7 +61,7 @@ export function installMask(events: EventBus) {
     }
     return redact(text);
   };
-  const off = events.on('secretify:register', (data) => {
+  const off = events.on(secretEvents.register, (data) => {
     if (!isRecord(data) || !Array.isArray(data['values'])) {
       return;
     }
@@ -76,7 +81,7 @@ export function installMask(events: EventBus) {
     }
     ordered = [...values].sort((a, b) => b.length - a.length);
   });
-  const query = events.on('secretify:mask', (callback) => {
+  const query = events.on(secretEvents.mask, (callback) => {
     if (typeof callback === 'function') {
       // oxlint-disable-next-line quality/no-reflect-apply -- EventBus has no event-specific types.
       Reflect.apply(callback, undefined, [
@@ -98,7 +103,7 @@ export function installMask(events: EventBus) {
 
 export function sessionMask(events: EventBus) {
   const result = { mask: redact, multiline: false };
-  events.emit('secretify:mask', (mask: typeof redact, multiline: boolean) => {
+  events.emit(secretEvents.mask, (mask: typeof redact, multiline: boolean) => {
     result.mask = mask;
     result.multiline = multiline;
   });

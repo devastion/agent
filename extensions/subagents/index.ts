@@ -22,7 +22,7 @@ import type { Sandbox } from '@devastion/lib';
 import { runChild } from './child.ts';
 import { discoverRoles } from './roles.ts';
 import { matchRoute, safeReviewTarget } from './router.ts';
-import type { Route } from './router.ts';
+import type { Route, RoutingOptions } from './router.ts';
 
 type SubagentOptions = {
   /** Extensions for each child session. */
@@ -33,12 +33,7 @@ type SubagentOptions = {
   rolesDir?: string | null;
   taskLimit?: number;
   parallelLimit?: number;
-  routing?: {
-    enable?: boolean;
-    trace?: string | null;
-    review?: string | null;
-    timeoutMs?: number;
-  };
+  routing?: RoutingOptions;
 };
 
 type TaskStatus = {

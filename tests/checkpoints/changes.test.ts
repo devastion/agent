@@ -19,7 +19,7 @@ test('distinguishes staged and unstaged with spaces, filters private paths', () 
     { kind: 'Staged', path: 'a b', code: 'M' },
     { kind: 'Unstaged', path: 'a b', code: 'M' },
   ]);
-  expect(() => parseChanges('[Output truncated]\n')).toThrow();
+  expect(() => parseChanges('', true)).toThrow();
 });
 
 test('lists staged, unstaged and untracked files with literal paths', async () => {

@@ -1,4 +1,4 @@
-import { redact } from '@devastion/lib';
+import { isSandboxFileOperation, redact, secretEvents } from '@devastion/lib';
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -27,7 +27,7 @@ export function sandboxExtension(
   return (pi: ExtensionAPI) => {
     const { redactor } = sandbox;
 
-    pi.events.on('secretify:mask', (callback) => {
+    pi.events.on(secretEvents.mask, (callback) => {
       if (typeof callback === 'function') {
         // oxlint-disable-next-line quality/no-reflect-apply -- Pi's event bus does not type callback payloads.
         Reflect.apply(callback, undefined, [
@@ -87,6 +87,10 @@ export function sandboxExtension(
     function registerFile<Params extends TSchema, Details, State>(
       tool: ToolDefinition<Params, Details, State>,
     ) {
+      const name = tool.name;
+      if (!isSandboxFileOperation(name)) {
+        throw new Error(`Unsupported sandbox file tool: ${name}`);
+      }
       pi.registerTool({
         ...tool,
         ...(checkpointMutations &&
@@ -96,7 +100,7 @@ export function sandboxExtension(
         defaultActive: false,
         execute: (_id, args, signal, _update, context) =>
           sandbox.file<Details>(
-            tool.name,
+            name,
             args,
             context.cwd,
             parent ?? context,

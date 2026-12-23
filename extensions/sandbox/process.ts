@@ -3,6 +3,7 @@ import { addAbortListener } from 'node:events';
 import { constants } from 'node:os';
 
 import { hasErrorCode } from '@devastion/lib';
+import { workerCommitSignal } from './protocol.ts';
 
 const seatbelt = '/usr/bin/sandbox-exec';
 const pipeDrainMs = 250;
@@ -130,7 +131,7 @@ export function runSeatbelt(
         }
         abort?.[Symbol.dispose]();
         clearTimeout(timer);
-        child.stdin?.end('commit\n');
+        child.stdin?.end(`${workerCommitSignal}\n`);
       });
       child.stdin?.write(`${options.input}\n`);
     } else {

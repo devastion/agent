@@ -8,7 +8,7 @@ import {
   overridesPath,
   resolveMode,
 } from './overrides.ts';
-import type { SandboxMode, SandboxOverrides } from './overrides.ts';
+import type { SandboxOverrides } from './overrides.ts';
 
 export interface SandboxConfiguration {
   agentDir: string;
@@ -19,7 +19,6 @@ export interface SandboxConfiguration {
   overrides: SandboxOverrides;
   active: boolean;
   switchingAllowed: boolean;
-  nextMode: SandboxMode | null;
   overridesPath: string;
 }
 
@@ -53,7 +52,6 @@ export function resolveSandboxConfiguration(
       overrides: emptyOverrides(),
       active: false,
       switchingAllowed: false,
-      nextMode: null,
       overridesPath: overridesPath(agentDir),
     };
   }
@@ -75,7 +73,6 @@ export function resolveSandboxConfiguration(
     overrides,
     active,
     switchingAllowed,
-    nextMode: requestedMode,
     overridesPath: overridesPath(agentDir),
   };
 }

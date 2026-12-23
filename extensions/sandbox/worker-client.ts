@@ -1,7 +1,9 @@
 import { isRecord } from '@devastion/lib';
+import type { SandboxFileOperation } from '@devastion/lib';
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
 import { runSeatbelt } from './process.ts';
 import type { ReadOptions } from './read-options.ts';
+import { workerPrepareMutationArgument } from './protocol.ts';
 
 const workerBufferLimit = 64 * 1024 * 1024;
 const mutationPreparationTimeout = 30;
@@ -28,7 +30,7 @@ export function workerClient(
   env: NodeJS.ProcessEnv,
 ) {
   return async function call<Details>(
-    name: string,
+    name: SandboxFileOperation,
     args: unknown,
     cwd: string,
     expectedVersion: string | undefined,
@@ -58,7 +60,7 @@ export function workerClient(
       {
         profile,
         program: process.execPath,
-        args: mutation ? [worker, '--prepare-mutation'] : [worker],
+        args: mutation ? [worker, workerPrepareMutationArgument] : [worker],
         cwd,
         env,
       },

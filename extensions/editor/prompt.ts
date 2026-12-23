@@ -23,18 +23,9 @@ import type { ReaderShortcut, Shortcut } from './shortcuts.ts';
 import { Text } from './text.ts';
 import type { Shape, Span } from './text.ts';
 import { createUndo } from './undo.ts';
+import { visualMode, visualModeForKey, visualShape } from './visual.ts';
 
 type Repeat = (text: Text, offset: number) => void | boolean | Promise<boolean>;
-const visuals: Partial<Record<PromptEditor['mode'], Shape>> = {
-  VISUAL: 'char',
-  'V-LINE': 'line',
-  'V-BLOCK': 'block',
-};
-const visualKeys = new Map<string, PromptEditor['mode']>([
-  ['v', 'VISUAL'],
-  ['V', 'V-LINE'],
-  ['ctrl+v', 'V-BLOCK'],
-]);
 const arithmetic = (length: number, position: number) =>
   Math.min(length, Math.max(0, position));
 
@@ -68,7 +59,12 @@ export function connectPrompt(
   let leaderPending = false;
   let lastVisual: { anchor: number; offset: number; shape: Shape } | undefined;
   let lastInsertOffset = 0;
-  const shape = () => visuals[prompt.mode];
+  const shape = () =>
+    prompt.mode === 'VISUAL' ||
+    prompt.mode === 'V-LINE' ||
+    prompt.mode === 'V-BLOCK'
+      ? visualShape(prompt.mode)
+      : undefined;
   const current = () => new Text(prompt.host.getText());
   const unchanged = (version: number, value: string, offset: number) =>
     version === inputVersion &&
@@ -575,7 +571,7 @@ export function connectPrompt(
     const version = inputVersion;
     const visual = shape();
     const action = command.key;
-    const mode = visualKeys.get(action);
+    const mode = visualModeForKey(action);
     if (
       !visual &&
       [
@@ -761,12 +757,7 @@ export function connectPrompt(
     } else if (action === 'gv' && lastVisual) {
       anchor = lastVisual.anchor;
       cursor(text, lastVisual.offset);
-      prompt.mode =
-        lastVisual.shape === 'char'
-          ? 'VISUAL'
-          : lastVisual.shape === 'line'
-            ? 'V-LINE'
-            : 'V-BLOCK';
+      prompt.mode = visualMode(lastVisual.shape);
       prompt.redraw();
     } else if (action === 'gi') {
       const { end } = text.bounds(text.line(lastInsertOffset));

@@ -1,5 +1,6 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { fuzzyFilter, visibleWidth } from '@earendil-works/pi-tui';
+import type { Component } from '@earendil-works/pi-tui';
 import { frame, innerWidth } from './frame.ts';
 import { printable, withoutLast } from './keys.ts';
 import { columns, pad, spread } from './layout.ts';
@@ -60,6 +61,18 @@ export function shortcutPopup(
         ? 'Esc  Cancel   ?  All shortcuts'
         : 'Esc  Cancel',
   });
+}
+
+export function shortcutPopupComponent(
+  theme: Theme,
+  prefix: string,
+  items: ReadonlyArray<ShortcutLabel>,
+  rows: () => number,
+): Component {
+  return {
+    render: (width) => shortcutPopup(theme, prefix, items, width, rows()),
+    invalidate() {},
+  };
 }
 
 function searchShortcuts<Item extends ShortcutLabel>(

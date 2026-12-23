@@ -287,11 +287,22 @@ export type SkillChange =
   | { kind: 'install'; staged: StagedSkill; previous?: ProjectSkill }
   | { kind: 'remove'; previous: ProjectSkill };
 
-async function applyChange(cwd: string, change: SkillChange) {
-  const { root, skills, manifest } = locations(cwd);
-  const name = skillFolder(
+export function skillChangeName(change: SkillChange) {
+  return skillFolder(
     change.kind === 'install' ? change.staged.name : change.previous.name,
   );
+}
+
+export function sameProjectSkill(
+  left: ProjectSkill | undefined,
+  right: ProjectSkill | undefined,
+) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+async function applyChange(cwd: string, change: SkillChange) {
+  const { root, skills, manifest } = locations(cwd);
+  const name = skillChangeName(change);
   const previous = change.previous;
   const current = (await listProjectSkills(cwd)).find(
     (item) => item.name === name,
@@ -300,7 +311,7 @@ async function applyChange(cwd: string, change: SkillChange) {
     throw new Error(`${projectSkillDirectory}/${name} belongs to the project.`);
   }
   if (
-    JSON.stringify(previous) !== JSON.stringify(current) ||
+    !sameProjectSkill(previous, current) ||
     (change.kind === 'remove' && !current?.record)
   ) {
     throw new Error(
@@ -410,8 +421,7 @@ export async function changeProjectSkills(
     await folder(skills);
     await mkdir(skills, { recursive: true });
     for (const change of changes) {
-      const name =
-        change.kind === 'install' ? change.staged.name : change.previous.name;
+      const name = skillChangeName(change);
       try {
         await applyChange(cwd, change);
         changed.push(name);

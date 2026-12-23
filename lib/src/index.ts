@@ -1,3 +1,4 @@
+export * from './approval.ts';
 export * from './path.ts';
 export * from './replace.ts';
 export * from './record.ts';
@@ -9,6 +10,7 @@ export * from './commands.ts';
 export * from './child.ts';
 export * from './destructive.ts';
 export * from './usage.ts';
+export * from './tools.ts';
 export * from './outcome.ts';
 export * from './checkpoints.ts';
 export * from './sandbox.ts';

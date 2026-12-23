@@ -3,9 +3,9 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import type { TUI, TuiAltScreen } from '@earendil-works/pi-tui';
-import { choose, displayLabel, openCommandPalette } from '@devastion/lib/ui';
+import { choose, displayLabel } from '@devastion/lib/ui';
 import type { PromptEditor } from './adapter.ts';
-import { plainText } from './clipboard.ts';
+import { plainText } from './plain-text.ts';
 import type { Clipboard } from './clipboard.ts';
 import { startsShellCommand } from './operations.ts';
 import type { ReaderShortcut } from './shortcuts.ts';
@@ -16,6 +16,28 @@ import {
   stashLimit,
 } from './stash.ts';
 import type { createTranscript } from './transcript.ts';
+
+async function openCommandPalette(
+  pi: ExtensionAPI,
+  ctx: ExtensionContext,
+  signal: AbortSignal,
+) {
+  const commands = pi.getCommands();
+  const choice = await choose(
+    ctx,
+    'Command palette',
+    commands.map(({ name, description }) =>
+      displayLabel(description ? `/${name}  ${description}` : `/${name}`),
+    ),
+    signal,
+  );
+  const command = choice === undefined ? undefined : commands[choice];
+  if (command && !signal.aborted) {
+    ctx.ui.pasteToEditor(
+      `/${command.name}${command.source === 'skill' ? '' : ' '}`,
+    );
+  }
+}
 
 export function allowsInsertion(
   ctx: ExtensionContext,

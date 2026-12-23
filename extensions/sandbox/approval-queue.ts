@@ -1,6 +1,5 @@
-import type { Approver } from '@devastion/lib';
+import type { ApprovalSubject, Approver } from '@devastion/lib';
 import { recordApproval } from '@devastion/telemetry';
-import type { ApprovalSubject } from '@devastion/telemetry';
 import { deniedBy, requireApproval } from './approvals.ts';
 import type { SandboxPolicy } from './policy.ts';
 import type { ApprovalState } from './approval-state.ts';

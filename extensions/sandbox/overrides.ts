@@ -5,7 +5,7 @@ import { isRecord, replaceAtomically } from '@devastion/lib';
 import type { SandboxPolicy } from './policy.ts';
 import { parsePolicy } from './policy.ts';
 
-const editableFields = [
+export const editableFields = [
   'extraReadPaths',
   'deniedPaths',
   'allowedEnvironmentVariables',

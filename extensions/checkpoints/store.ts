@@ -15,6 +15,14 @@ import type { FileSnapshot } from '@devastion/lib';
 
 let lastTimestamp = 0;
 const originalLifetime = 24 * 60 * 60 * 1000;
+const checkpointIdPattern = /^(\d+)-(auto|manual)-([a-f0-9-]{36})\.json$/u;
+
+export function checkpointMetadata(id: string) {
+  const match = checkpointIdPattern.exec(id);
+  return match
+    ? { createdAt: Number(match[1]), automatic: match[2] === 'auto' }
+    : undefined;
+}
 
 export async function checkpointStore(profile: string, cwd: string) {
   const workspace = await realpath(cwd);
@@ -37,7 +45,7 @@ export async function checkpointStore(profile: string, cwd: string) {
   }
   async function list() {
     return (await readdir(directory))
-      .filter((id) => /^\d+-(?:auto|manual)-[a-f0-9-]{36}\.json$/u.test(id))
+      .filter((id) => checkpointMetadata(id) !== undefined)
       .sort()
       .reverse();
   }
@@ -55,7 +63,7 @@ export async function checkpointStore(profile: string, cwd: string) {
     const originals = new Map<string, string>();
     const since = Date.now() - originalLifetime;
     for (const id of expired.toReversed()) {
-      if (Number(id.split('-')[0]) < since) {
+      if ((checkpointMetadata(id)?.createdAt ?? 0) < since) {
         continue;
       }
       const file = await read(id).catch(() => undefined);

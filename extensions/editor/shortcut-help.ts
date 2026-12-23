@@ -3,7 +3,7 @@ import {
   hud,
   pickShortcut,
   queueUserDialog,
-  shortcutPopup,
+  shortcutPopupComponent,
 } from '@devastion/lib/ui';
 import type { PromptEditor } from './adapter.ts';
 import { shortcuts } from './shortcuts.ts';
@@ -38,11 +38,8 @@ export function connectShortcuts(
             visible: (width, height) =>
               width >= 24 && height >= 8 && prompt.host.focused !== false,
           },
-          ({ theme, rows }) => ({
-            render: (width) =>
-              shortcutPopup(theme, prefix, prefixed(prefix), width, rows()),
-            invalidate() {},
-          }),
+          ({ theme, rows }) =>
+            shortcutPopupComponent(theme, prefix, prefixed(prefix), rows),
         )
       : undefined;
 

@@ -7,6 +7,7 @@ import {
   errorMessage,
   hasErrorCode,
 } from '@devastion/lib';
+import type { ChildRole } from '@devastion/lib';
 
 const readOnlyTools = ['read', 'grep', 'find', 'ls'];
 const writeTools = ['edit', 'write', 'bash'];
@@ -16,12 +17,8 @@ export function isTestRole(name: string) {
   return name === 'tester';
 }
 
-export type Role = {
-  name: string;
+export type Role = ChildRole & {
   description: string;
-  model: string | undefined;
-  tools: Array<string>;
-  prompt: string;
   canWrite: boolean;
   source?: string;
   skills?: Array<string>;

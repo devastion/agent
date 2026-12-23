@@ -30,7 +30,12 @@ test('discovers project validation tasks without running the config', () => {
       {},
       readFileSync(join(root, 'vite.config.ts'), 'utf8'),
     ),
-  ).toEqual(['vp run build', 'vp run check', 'vp run test', 'vp run knip']);
+  ).toEqual([
+    { stage: 'build', command: 'vp run build' },
+    { stage: 'check', command: 'vp run check' },
+    { stage: 'test', command: 'vp run test' },
+    { stage: 'knip', command: 'vp run knip' },
+  ]);
   expect(
     validationCommands(
       new Set(['pnpm-lock.yaml', 'Cargo.toml', 'go.mod', 'pyproject.toml']),
@@ -38,11 +43,11 @@ test('discovers project validation tasks without running the config', () => {
       '',
     ),
   ).toEqual([
-    'pnpm run test',
-    'cargo check',
-    'cargo test',
-    'go test ./...',
-    'python3 -m pytest',
+    { stage: 'test', command: 'pnpm run test' },
+    { stage: 'check', command: 'cargo check' },
+    { stage: 'test', command: 'cargo test' },
+    { stage: 'test', command: 'go test ./...' },
+    { stage: 'test', command: 'python3 -m pytest' },
   ]);
   expect(validationCommands(new Set(), null, '')).toEqual([]);
 });

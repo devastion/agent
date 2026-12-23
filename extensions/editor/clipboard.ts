@@ -4,15 +4,12 @@ import { copyToClipboard } from '@earendil-works/pi-coding-agent';
 import { getNativeClipboard } from '@earendil-works/pi-tui';
 
 import { cleanText } from '@devastion/lib/ui';
+import { plainText } from './plain-text.ts';
 import type { Register } from './keys.ts';
 
 const limit = 1024 * 1024;
 const timeout = 1500;
 const unavailable = 'Local text clipboard unavailable.';
-
-export function plainText(value: string) {
-  return cleanText(value).replaceAll('\t', '    ');
-}
 
 function readerCommand(): [string, Array<string>] | undefined {
   if (process.platform === 'darwin') {

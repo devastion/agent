@@ -1,4 +1,4 @@
-import { installMask, redact, sessionMask } from '@devastion/lib';
+import { installMask, redact, secretEvents, sessionMask } from '@devastion/lib';
 import { cleanText, promptLabel } from '@devastion/lib/ui';
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import type {
@@ -109,7 +109,7 @@ export default function editor(pi: ExtensionAPI, neovimExecutable?: string) {
         ? installMask(pi.events)
         : undefined;
     maskRevision++;
-    const off = pi.events.on('secretify:register', () => {
+    const off = pi.events.on(secretEvents.register, () => {
       maskRevision++;
       queueMicrotask(() => {
         if (!signal.aborted) {

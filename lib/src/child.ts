@@ -22,6 +22,8 @@ import type {
 import { sessionRetries } from './usage.ts';
 import { modelOutcome } from './outcome.ts';
 
+export type ChildKind = 'memory' | 'subagent';
+
 export type ChildRole = {
   name: string;
   model: string | undefined;
@@ -33,7 +35,7 @@ export type ChildRequest = {
   role: ChildRole;
   task: string;
   context: ExtensionContext;
-  kind: 'memory' | 'subagent';
+  kind: ChildKind;
   pi: ExtensionAPI;
   model?: Model;
   signal: AbortSignal;

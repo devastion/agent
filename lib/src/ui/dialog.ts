@@ -1,6 +1,5 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { getKeybindings } from '@earendil-works/pi-tui';
-import { openInterview } from './interview.ts';
 
 const dialogs = new WeakMap<ExtensionContext['ui'], Promise<void>>();
 
@@ -56,23 +55,5 @@ export function queueUserDialog<T>(
     if (onAbort) {
       signal.removeEventListener('abort', onAbort);
     }
-  });
-}
-
-export function askUser(
-  context: ExtensionContext,
-  questions: Parameters<typeof openInterview>[1],
-  signal: AbortSignal,
-  review?: Parameters<typeof openInterview>[3],
-) {
-  return queueUserDialog(
-    context,
-    () => openInterview(context, questions, signal, review),
-    signal,
-  ).catch((error: unknown) => {
-    if (signal.aborted) {
-      return { status: 'cancelled' } as const;
-    }
-    throw error;
   });
 }

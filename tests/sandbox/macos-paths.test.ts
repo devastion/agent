@@ -1,6 +1,7 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vite-plus/test';
+import type { SandboxFileOperation } from '@devastion/lib';
 import { createSandbox } from '../../extensions/sandbox/runtime.ts';
 import { native, worker, workspace } from './macos-fixture.ts';
 
@@ -35,7 +36,7 @@ async function pathTools(fixture: Workspace) {
   return {
     prompts,
     bash,
-    file: (name: string, args: object) =>
+    file: (name: SandboxFileOperation, args: object) =>
       sandbox.file(name, args, fixture.cwd, approver),
     [Symbol.asyncDispose]: () =>
       rm(sandbox.temporary, { recursive: true, force: true }),

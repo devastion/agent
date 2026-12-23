@@ -3,6 +3,7 @@ import {
   runCommand,
   sessionMask,
   installWorkspaceTrust,
+  isFileMutation,
   isTrustedWorkspace,
   warn,
 } from '@devastion/lib';
@@ -18,6 +19,8 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 import { startVerification } from '@devastion/telemetry';
+import { stages } from './validation.ts';
+import type { Stage, ValidationCheck } from './validation.ts';
 
 const files = [
   'package.json',
@@ -30,15 +33,6 @@ const files = [
   'pytest.ini',
   'pyproject.toml',
 ];
-export const stages = [
-  'build',
-  'check',
-  'lint',
-  'typecheck',
-  'test',
-  'knip',
-] as const;
-type Stage = (typeof stages)[number];
 const maxRetries = 2;
 
 const edited = new WeakSet<ExtensionContext['sessionManager']>();
@@ -46,10 +40,7 @@ const edited = new WeakSet<ExtensionContext['sessionManager']>();
 /** Notes that a session edited files. A subagent's edits count for its parent. */
 export function trackEdits(pi: ExtensionAPI, parent?: ExtensionContext) {
   pi.on('tool_result', (event, ctx) => {
-    if (
-      !event.isError &&
-      (event.toolName === 'edit' || event.toolName === 'write')
-    ) {
+    if (!event.isError && isFileMutation(event.toolName)) {
       edited.add((parent ?? ctx).sessionManager);
     }
   });
@@ -82,16 +73,19 @@ export function validationCommands(
         (vitePlus &&
           new RegExp(`^\\s*['"]?${stage}['"]?\\s*:`, 'mu').test(tasks)),
     )
-    .map((stage) => `${runner} run ${stage}`)
+    .map((stage) => ({ stage, command: `${runner} run ${stage}` }))
     .toArray();
   if (present.has('Cargo.toml')) {
-    commands.push('cargo check', 'cargo test');
+    commands.push(
+      { stage: 'check', command: 'cargo check' },
+      { stage: 'test', command: 'cargo test' },
+    );
   }
   if (present.has('go.mod')) {
-    commands.push('go test ./...');
+    commands.push({ stage: 'test', command: 'go test ./...' });
   }
   if (present.has('pytest.ini') || present.has('pyproject.toml')) {
-    commands.push('python3 -m pytest');
+    commands.push({ stage: 'test', command: 'python3 -m pytest' });
   }
   return commands;
 }
@@ -145,7 +139,7 @@ async function projectCommands(run: Run) {
 
 async function runChecks(
   ctx: ExtensionContext,
-  commands: ReadonlyArray<string>,
+  commands: ReadonlyArray<ValidationCheck>,
   controller: AbortController,
   run: Run,
   mask: (text: string) => string,
@@ -154,7 +148,8 @@ async function runChecks(
   const results: Array<CheckResult> = [];
   const off = cancelOnInterrupt(ctx.ui, controller);
   try {
-    for (const command of commands) {
+    for (const check of commands) {
+      const { command } = check;
       signal.throwIfAborted();
       ctx.ui.setStatus('verify', command + ' (Esc to cancel)');
       const started = performance.now();
@@ -217,12 +212,8 @@ export default function verify(
         runCommand(command, ctx.cwd, controller.signal, shell);
       const mask = sessionMask(pi.events).mask;
       try {
-        const commands = (await projectCommands(run)).filter((command) =>
-          beforeFinish.some(
-            (stage) =>
-              stage ===
-              /build|typecheck|check|lint|test|knip/u.exec(command)?.[0],
-          ),
+        const commands = (await projectCommands(run)).filter(({ stage }) =>
+          beforeFinish.includes(stage),
         );
         const results = await runChecks(ctx, commands, controller, run, mask);
         const failed = results.filter(({ code }) => code !== 0);
@@ -295,7 +286,7 @@ export default function verify(
           const index = await choose(
             ctx,
             'Verify project',
-            ['Run all', ...commands],
+            ['Run all', ...commands.map(({ command }) => command)],
             signal,
           );
           if (index === undefined) {
@@ -304,9 +295,13 @@ export default function verify(
           const selected =
             index === 0 ? commands : commands.slice(index - 1, index);
           if (
-            !(await ctx.ui.confirm('Run these commands?', selected.join('\n'), {
-              signal,
-            }))
+            !(await ctx.ui.confirm(
+              'Run these commands?',
+              selected.map(({ command }) => command).join('\n'),
+              {
+                signal,
+              },
+            ))
           ) {
             continue;
           }

@@ -32,13 +32,12 @@ export async function runCommand(
   });
   signal.throwIfAborted();
   const split = size % limit;
-  const output =
-    size > limit
-      ? '[Output truncated]\n' +
-        Buffer.concat([
-          buffer.subarray(split),
-          buffer.subarray(0, split),
-        ]).toString('utf8')
-      : buffer.toString('utf8', 0, size);
-  return { code: exitCode, output };
+  const truncated = size > limit;
+  const output = truncated
+    ? Buffer.concat([
+        buffer.subarray(split),
+        buffer.subarray(0, split),
+      ]).toString('utf8')
+    : buffer.toString('utf8', 0, size);
+  return { code: exitCode, output, truncated };
 }
