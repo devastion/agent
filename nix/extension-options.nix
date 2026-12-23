@@ -40,7 +40,10 @@ in
 {
   tasks.enable = enabled "Whether to load the tasks extension.";
   verify.enable = enabled "Whether to load the verify extension.";
-  usage.enable = enabled "Whether to load the usage extension.";
+  usage = {
+    enable = enabled "Whether to load the usage extension.";
+    costLimit = optional types.numbers.positive "Session cost in USD at which a run stops. Agent warns at 80%.";
+  };
   doctor.enable = enabled "Whether to load the doctor extension.";
   prompts.enable = enabled "Whether to load the prompts extension.";
   checkpoints = {

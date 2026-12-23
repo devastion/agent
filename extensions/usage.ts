@@ -101,7 +101,54 @@ export function usageReport(
   ].join('\n');
 }
 
-export default function usage(pi: ExtensionAPI) {
+function warn(ctx: ExtensionContext, text: string) {
+  if (ctx.hasUI) {
+    ctx.ui.notify(text, 'warning');
+  } else {
+    process.stderr.write(text + '\n');
+  }
+}
+
+/** Warns near the limit, then stops a run that would continue past it. */
+function limitCost(pi: ExtensionAPI, limit: number) {
+  let warned = false;
+  pi.on('session_start', () => {
+    warned = false;
+  });
+  // Every tool has finished here, so stopping does not interrupt an edit.
+  pi.on('turn_end', (event, ctx) => {
+    if (event.outcome === 'aborted') {
+      return;
+    }
+    const { total } = usageSummary(ctx.sessionManager.getEntries());
+    const cost = total.provider + total.estimate;
+    const spent = `This session has cost $${cost.toFixed(2)} of its $${limit} limit.`;
+    if (cost >= limit) {
+      const stops =
+        event.continue ||
+        event.toolResults.length > 0 ||
+        ctx.hasPendingMessages();
+      if (stops) {
+        ctx.abort();
+      }
+      warn(
+        ctx,
+        `${spent} ${stops ? 'The run stopped.' : 'New runs stop after one reply.'} Raise usage.costLimit or start a new session.`,
+      );
+    } else if (cost >= limit * 0.8 && !warned) {
+      warned = true;
+      warn(ctx, spent);
+    }
+  });
+}
+
+export default function usage(
+  pi: ExtensionAPI,
+  { costLimit }: { costLimit?: number | null } = {},
+) {
+  if (costLimit) {
+    limitCost(pi, costLimit);
+  }
   onRestartAfterError(pi, (ctx) => {
     sessionRetries(ctx.sessionManager).main++;
   });

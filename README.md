@@ -125,6 +125,7 @@ The following options also work in Home Manager under `programs.agent.extensions
 | `tasks.enable`           | `true`  | Enable the tasks tool and panel.                                                                             |
 | `verify.enable`          | `true`  | Discover and run project checks.                                                                             |
 | `usage.enable`           | `true`  | Enable local cost and usage reporting.                                                                       |
+| `usage.costLimit`        | `null`  | Stop a run when the session cost in USD reaches this limit. Agent warns at 80%.                              |
 | `checkpoints.enable`     | `true`  | Enable checkpoint creation and recovery.                                                                     |
 | `checkpoints.automatic`  | `true`  | Capture files before direct edits and writes.                                                                |
 | `checkpoints.retention`  | `20`    | Number of automatic file snapshots to retain per workspace. The first snapshot of each file stays for a day. |
@@ -268,6 +269,7 @@ Start with `/doctor` to check the active model, workspace trust, extensions, exe
 - After a response, `/followup` opens any next steps the assistant explicitly suggested. Choosing one puts it in the editor for review; it is not sent automatically. Existing editor text is preserved.
 - Use `/verify` to preview supported checks in the current directory and run one or all. It recognizes common package scripts, Vite+ tasks in a multiline tasks block, Cargo, Go and pytest projects. Selected commands execute project code and can change files. Press Esc to cancel. Results contain exit codes, elapsed time and bounded failure output. Choose `Fix this` to put the failed commands and their masked output in the editor, below any draft, then edit and send it. The sandbox runs checks offline.
 - Use `/usage` to see session tokens, cache traffic, provider-reported and estimated costs, model breakdowns and slow tools. This works without an OTLP endpoint. Retry counts cover the current runtime. Main-agent counts reflect restarts following errors, and child counts use Pi retry events.
+- Set `usage.costLimit` to stop a run once the session has cost that many US dollars. Agent checks after each turn, when the tools have finished. A subagent's cost counts when it returns, so a batch can pass the limit. Some prices are estimates. After the limit, each new run stops after one reply.
 
 Verification and manual checkpoints require an idle interactive session and explicit workspace trust. For a project with no other resource trust prompt, review its contents before launching with `--approve`.
 

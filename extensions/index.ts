@@ -45,7 +45,14 @@ const optionalToggle = Type.Optional(
 const extensionConfig = options({
   tasks: optionalToggle,
   verify: optionalToggle,
-  usage: optionalToggle,
+  usage: Type.Optional(
+    options({
+      enable: Type.Optional(Type.Boolean()),
+      costLimit: Type.Optional(
+        Type.Union([Type.Number({ exclusiveMinimum: 0 }), Type.Null()]),
+      ),
+    }),
+  ),
   doctor: optionalToggle,
   prompts: optionalToggle,
   checkpoints: Type.Optional(
@@ -205,7 +212,7 @@ export function bundledExtensions(
     extensions.push((pi) => verify(pi, sandbox));
   }
   if (config.usage?.enable !== false) {
-    extensions.push(usage);
+    extensions.push((pi) => usage(pi, config.usage));
   }
   if (config.checkpoints?.enable !== false) {
     extensions.push((pi) => checkpoints(pi, sandbox, config.checkpoints));
