@@ -292,6 +292,8 @@ Use `/checkpoint path` or run `/checkpoint` and select changed files with Space 
 
 Snapshots include exact file contents, even when previews mask values. They live under the profile's `checkpoints/` directory, grouped by workspace. Keep this directory private. Restoring a file first saves the version it replaces as a manual snapshot. Manual snapshots stay until you delete them. Capture supports regular files up to 2 MiB inside the working directory and excludes links, Git metadata and recognized private paths. Restoration leaves the Git index and history alone.
 
+When you go back to an earlier point with `/tree` or `/fork`, Agent lists the files that `edit` and `write` changed after it and offers to restore them. This needs `checkpoints.automatic` and explicit workspace trust. Changes that Bash made to other files are not captured, so they stay. Moving to a different branch of the conversation leaves files alone. In the sandbox, each file also goes through its approval policy.
+
 ### Prompt templates
 
 Give a [prompt template](prompts/) an optional task or focus, such as `/explore how roles are loaded`.

@@ -13,6 +13,7 @@ import {
   validSnapshot,
 } from '@devastion/lib';
 import { changedFiles } from './changes.ts';
+import { firstCheckpoints } from './rewind.ts';
 import { checkpointStore } from './store.ts';
 import type { FileSnapshot, Sandbox } from '@devastion/lib';
 import {
@@ -34,6 +35,7 @@ import {
 import type {
   ExtensionAPI,
   ExtensionContext,
+  SessionEntry,
 } from '@earendil-works/pi-coding-agent';
 
 import { recordAction } from '@devastion/telemetry';
@@ -130,9 +132,13 @@ export default function checkpoints(
     ctx: ExtensionContext,
     original: FileSnapshot,
     auto: boolean,
+    log = true,
   ) {
     const store = await checkpointStore(getAgentDir(), ctx.cwd);
     const id = await store.save(original, auto, retention);
+    if (!log) {
+      return;
+    }
     const owner = parent ? parents.get(parent.sessionManager) : pi;
     owner?.appendEntry('agent:checkpoint', {
       id,
@@ -334,9 +340,10 @@ export default function checkpoints(
     ctx: ExtensionContext,
     current: FileSnapshot,
     original: FileSnapshot,
+    log = true,
   ) {
     // Keep the replaced version, so a restore can be undone.
-    await save(ctx, current, false);
+    await save(ctx, current, false, log);
     if (sandbox) {
       await sandbox.file(
         'restore',
@@ -352,6 +359,111 @@ export default function checkpoints(
         }),
       );
     }
+  }
+  /** Offers to put files back as they were at an earlier entry of the branch. */
+  async function rewind(
+    ctx: ExtensionContext,
+    branch: ReadonlyArray<SessionEntry>,
+    entryId: string | null,
+  ) {
+    const ids = firstCheckpoints(branch, entryId);
+    if (!ids.length || ctx.mode !== 'tui' || !isTrustedWorkspace(ctx)) {
+      return;
+    }
+    const store = await checkpointStore(getAgentDir(), ctx.cwd);
+    const files: Array<{ current: FileSnapshot; original: FileSnapshot }> = [];
+    let missing = 0;
+    // The sandbox needs about a second for each file.
+    ctx.ui.setStatus('checkpoint', 'Checking changed files');
+    for (const id of ids) {
+      try {
+        const original = await store.load(id);
+        const current = await capture(ctx, original.path);
+        if (current.digest !== original.digest) {
+          files.push({ current, original });
+        }
+      } catch {
+        missing++;
+      }
+    }
+    ctx.ui.setStatus('checkpoint', undefined);
+    const lost = missing
+      ? `${missing} changed files cannot be restored, because their checkpoint is gone or the file cannot be read.`
+      : '';
+    if (!files.length) {
+      if (lost) {
+        ctx.ui.notify(lost, 'warning');
+      }
+      return;
+    }
+    const preview = [
+      'These files changed after the point you selected. Restoring also replaces later changes to them by you or a command. The replaced versions are saved as checkpoints.',
+      'Changes that Bash made to other files are not captured and stay as they are.',
+      lost,
+      files
+        .map(({ current, original }) => {
+          const action =
+            original.bytes === null
+              ? 'Delete'
+              : current.bytes === null
+                ? 'Bring back'
+                : 'Restore';
+          return `${action} ${original.path}`;
+        })
+        .join('\n'),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const confirmed = await queueUserDialog(ctx, () =>
+      confirmCommandPreview(
+        ctx,
+        `Restore ${files.length === 1 ? '1 file' : `${files.length} files`} to this point?`,
+        mask(preview),
+      ),
+    );
+    if (!confirmed) {
+      return;
+    }
+    let restored = 0;
+    for (const { current, original } of files) {
+      try {
+        // An entry here would look like a change made after the selected point.
+        await replace(ctx, current, original, false);
+        recordAction(ctx, 'checkpoint_restore', 'success');
+        restored++;
+      } catch (error) {
+        recordAction(ctx, 'checkpoint_restore', 'error');
+        ctx.ui.notify(
+          mask(`Did not restore ${original.path}. ${String(error)}`),
+          'error',
+        );
+      }
+    }
+    ctx.ui.notify(`Restored ${restored} of ${files.length} files.`, 'info');
+  }
+  if (automatic) {
+    // Restoring must not stop the navigation or the fork.
+    const offer = (
+      ctx: ExtensionContext,
+      branch: ReadonlyArray<SessionEntry>,
+      entryId: string | null,
+    ) =>
+      rewind(ctx, branch, entryId).catch((error: unknown) => {
+        ctx.ui.notify(mask(String(error)), 'error');
+      });
+    // Wait until Pi has moved, because the user can still cancel a summary.
+    pi.on('session_tree', async (event, ctx) => {
+      if (event.oldLeafId !== null) {
+        await offer(
+          ctx,
+          ctx.sessionManager.getBranch(event.oldLeafId),
+          event.summaryEntry ? event.summaryEntry.parentId : event.newLeafId,
+        );
+      }
+    });
+    pi.on('session_before_fork', async (event, ctx) => {
+      await offer(ctx, ctx.sessionManager.getBranch(), event.entryId);
+    });
   }
   for (const [command, description] of [
     ['checkpoint', 'Save a private snapshot of a workspace file'],
