@@ -46,7 +46,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) version src;
     inherit pnpm;
     fetcherVersion = 5;
-    hash = "sha256-Im+HepY1S024uUKbdNxl4wgQJy87qR3XqITkbi4c+3M=";
+    hash = "sha256-ppSIjPKRrZRW4DTd4FKDp0sH5mIUBqtzPLDo23jTAzE=";
   };
 
   env.pnpm_config_node_linker = "hoisted";
