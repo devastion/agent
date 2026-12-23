@@ -211,6 +211,30 @@ test('closes late child operations at the shutdown deadline and rejects late che
   }
 });
 
+test('bounds child telemetry handles and drains admitted children at shutdown', async () => {
+  vi.useFakeTimers();
+  try {
+    const session = new SessionTelemetry(undefined, {
+      agent: 'main',
+      isTool: () => true,
+    });
+    const children = Array.from({ length: 10_000 }, () =>
+      session.child({ kind: 'subagent', role: 'scout', tools: [] }),
+    );
+    expect(children.filter((child) => child !== undefined)).toHaveLength(128);
+    expect(session.timeline.snapshot()).toMatchObject({
+      running: 128,
+      dropped: 9872,
+    });
+    const shutdown = session.shutdown();
+    await vi.advanceTimersByTimeAsync(2000);
+    await shutdown;
+    expect(session.timeline.snapshot().running).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test('recorder failures cannot orphan local operations or block child shutdown', async () => {
   const context: Operation['context'] = {
     getValue: () => undefined,
@@ -296,6 +320,43 @@ test('suppresses dropped tool ends without losing fallback for unseen calls', ()
   expect(snapshot.rows.filter(({ label }) => label === 'read')).toEqual([
     { label: 'read', status: 'success', durationMs: 50 },
   ]);
+});
+
+test('bounds recorder-backed tool handles and finishes admitted spans once', () => {
+  const context: Operation['context'] = {
+    getValue: () => undefined,
+    setValue: () => context,
+    deleteValue: () => context,
+  };
+  const finish = vi.fn<Operation['finish']>();
+  const start = vi.fn<Recorder['start']>(() => ({ context, finish }));
+  const session = new SessionTelemetry(
+    {
+      start,
+      recordUsage: vi.fn(),
+      recordLatency: vi.fn(),
+      recordRetry: vi.fn(),
+      recordAction: vi.fn(),
+      recordApproval: vi.fn(),
+    },
+    { agent: 'main', isTool: () => true },
+  );
+  for (let index = 0; index < 10_000; index++) {
+    session.observe({
+      type: 'tool_execution_start',
+      toolName: 'read',
+      toolCallId: `tool-${index}`,
+      args: {},
+    });
+  }
+  expect(start).toHaveBeenCalledTimes(128);
+  expect(session.timeline.snapshot()).toMatchObject({
+    running: 128,
+    dropped: 9872,
+  });
+  session.finish('cancelled');
+  expect(finish).toHaveBeenCalledTimes(128);
+  expect(session.timeline.snapshot().running).toBe(0);
 });
 
 test('enforces the verification handle cap with and without a recorder', async () => {

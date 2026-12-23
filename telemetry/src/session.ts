@@ -46,6 +46,8 @@ export interface ChildTelemetryOptions {
 const unknownTool = '_other';
 const childShutdownMs = 2000;
 const maxChecks = 128;
+const maxChildren = 128;
+const maxTools = 128;
 const maxUntrackedTools = 256;
 
 interface SessionOptions {
@@ -154,6 +156,18 @@ export class SessionTelemetry {
       : `${this.agent}${this.role ? ` (${this.role})` : ''}: ${name}`;
   }
 
+  private rememberUntrackedTool(id: string) {
+    if (this.untrackedTools.has(id)) {
+      return;
+    }
+    if (this.untrackedTools.size < maxUntrackedTools) {
+      this.untrackedTools.add(id);
+    } else {
+      // Without more ID slots, unknown ends could match rejected starts.
+      this.suppressUnknownToolEnds = true;
+    }
+  }
+
   private activity(...args: Parameters<Recorder['start']>): Activity {
     const [details, , startedAt] = args;
     const name = details.kind === 'tool' ? details.tool : details.kind;
@@ -243,6 +257,10 @@ export class SessionTelemetry {
 
   child({ kind, role, tools, toolCallId, queuedAt }: ChildTelemetryOptions) {
     if (this.closing || this.finished) {
+      return undefined;
+    }
+    if (this.childRuns.size >= maxChildren) {
+      this.timeline.discard();
       return undefined;
     }
     let settle!: () => void;
@@ -368,6 +386,12 @@ export class SessionTelemetry {
       }
       case 'tool_execution_start': {
         this.tools.get(event.toolCallId)?.finish('cancelled');
+        this.tools.delete(event.toolCallId);
+        if (this.tools.size >= maxTools) {
+          this.timeline.discard();
+          this.rememberUntrackedTool(event.toolCallId);
+          break;
+        }
         const tool = this.activity(
           this.tool(event.toolName),
           (event.parentToolCallId &&
@@ -376,13 +400,8 @@ export class SessionTelemetry {
         );
         if (tool.tracked || tool.span) {
           this.tools.set(event.toolCallId, tool);
-        } else if (this.untrackedTools.size < maxUntrackedTools) {
-          this.tools.delete(event.toolCallId);
-          this.untrackedTools.add(event.toolCallId);
         } else {
-          this.tools.delete(event.toolCallId);
-          // Without more ID slots, unknown ends could match rejected starts.
-          this.suppressUnknownToolEnds = true;
+          this.rememberUntrackedTool(event.toolCallId);
         }
         break;
       }
@@ -460,10 +479,9 @@ export class SessionTelemetry {
       tool.finish('cancelled');
     }
     this.tools.clear();
-    if (this.closing || this.onFinish) {
-      this.untrackedTools.clear();
-      this.suppressUnknownToolEnds = false;
-    }
+    // A settled run cannot still own tool completions; reset bounded tombstones.
+    this.untrackedTools.clear();
+    this.suppressUnknownToolEnds = false;
     if (this.compact) {
       this.compaction('cancelled');
     }
