@@ -137,8 +137,12 @@ export function sandboxExtension(
         ),
       }),
       async execute(id, args, signal, update, context) {
+        const { shellCommandPrefix } = pi.getSettings();
         const tool = createBashToolDefinition(cwd, {
           exposeSessionEnvironment: false,
+          ...(shellCommandPrefix !== undefined && {
+            commandPrefix: shellCommandPrefix,
+          }),
           operations: sandbox.shell(parent ?? context, args.network === true),
         });
         const result = await tool.execute(

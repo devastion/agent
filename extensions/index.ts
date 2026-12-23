@@ -6,8 +6,8 @@ import type {
   InlineExtension,
 } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
-import type { Static } from 'typebox';
-import { Check } from 'typebox/value';
+import type { Static, TProperties } from 'typebox';
+import { Check, Errors } from 'typebox/value';
 
 import { bundle, selectedSkills } from './bundle.ts';
 import checkpoints from './checkpoints/index.ts';
@@ -35,24 +35,28 @@ const optionalPath = Type.Optional(
 const optionalLimit = Type.Optional(
   Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
 );
+/** Refuses unknown names, so a misspelled option fails instead of doing nothing. */
+function options<Fields extends TProperties>(fields: Fields) {
+  return Type.Object(fields, { additionalProperties: false });
+}
 const optionalToggle = Type.Optional(
-  Type.Object({ enable: Type.Optional(Type.Boolean()) }),
+  options({ enable: Type.Optional(Type.Boolean()) }),
 );
-const extensionConfig = Type.Object({
+const extensionConfig = options({
   tasks: optionalToggle,
   verify: optionalToggle,
   usage: optionalToggle,
   doctor: optionalToggle,
   prompts: optionalToggle,
   checkpoints: Type.Optional(
-    Type.Object({
+    options({
       enable: Type.Optional(Type.Boolean()),
       automatic: Type.Optional(Type.Boolean()),
       retention: optionalLimit,
     }),
   ),
   editor: Type.Optional(
-    Type.Object({
+    options({
       enable: Type.Optional(Type.Boolean()),
       neovimExecutable: optionalPath,
     }),
@@ -61,7 +65,7 @@ const extensionConfig = Type.Object({
   header: optionalToggle,
   interviewer: optionalToggle,
   memory: Type.Optional(
-    Type.Object({
+    options({
       enable: Type.Optional(Type.Boolean()),
       databasePath: optionalPath,
       autoRecall: Type.Optional(Type.Boolean()),
@@ -69,7 +73,7 @@ const extensionConfig = Type.Object({
     }),
   ),
   skills: Type.Optional(
-    Type.Object({
+    options({
       enable: Type.Optional(Type.Boolean()),
       groups: Type.Optional(Type.Array(Type.String())),
       include: Type.Optional(Type.Array(Type.String())),
@@ -78,33 +82,30 @@ const extensionConfig = Type.Object({
   ),
   statusline: optionalToggle,
   subagents: Type.Optional(
-    Type.Object({
+    options({
       enable: Type.Optional(Type.Boolean()),
       rolesDir: optionalPath,
       taskLimit: optionalLimit,
       parallelLimit: optionalLimit,
       routing: Type.Optional(
-        Type.Object(
-          {
-            enable: Type.Optional(Type.Boolean()),
-            trace: Type.Optional(
-              Type.Union([
-                Type.String({ pattern: String.raw`^[\w-]+$` }),
-                Type.Null(),
-              ]),
-            ),
-            review: Type.Optional(
-              Type.Union([
-                Type.String({ pattern: String.raw`^[\w-]+$` }),
-                Type.Null(),
-              ]),
-            ),
-            timeoutMs: Type.Optional(
-              Type.Integer({ minimum: 1000, maximum: 300_000 }),
-            ),
-          },
-          { additionalProperties: false },
-        ),
+        options({
+          enable: Type.Optional(Type.Boolean()),
+          trace: Type.Optional(
+            Type.Union([
+              Type.String({ pattern: String.raw`^[\w-]+$` }),
+              Type.Null(),
+            ]),
+          ),
+          review: Type.Optional(
+            Type.Union([
+              Type.String({ pattern: String.raw`^[\w-]+$` }),
+              Type.Null(),
+            ]),
+          ),
+          timeoutMs: Type.Optional(
+            Type.Integer({ minimum: 1000, maximum: 300_000 }),
+          ),
+        }),
       ),
     }),
   ),
@@ -116,8 +117,13 @@ export function readExtensionConfig(
 ): Static<typeof extensionConfig> {
   const value: unknown = json === undefined ? {} : JSON.parse(json);
   if (!Check(extensionConfig, value)) {
+    const [error] = Errors(extensionConfig, value);
+    const reason =
+      error?.keyword === 'boolean'
+        ? 'unknown option'
+        : `${error?.message}. Numeric limits must be positive safe integers`;
     throw new Error(
-      'Invalid AGENT_BUNDLED_EXTENSIONS configuration. Numeric limits must be positive safe integers.',
+      `Invalid AGENT_BUNDLED_EXTENSIONS configuration at ${error?.instancePath || '/'}: ${reason}.`,
     );
   }
   const databasePath = value.memory?.databasePath;

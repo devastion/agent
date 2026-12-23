@@ -3,7 +3,12 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import { isPathWithin, isRecord, errorMessage } from '@devastion/lib';
+import {
+  privatePath,
+  isPathWithin,
+  isRecord,
+  errorMessage,
+} from '@devastion/lib';
 import type { Approver } from '@devastion/lib';
 import { exactRedactor } from './redactor.ts';
 import type {
@@ -43,9 +48,14 @@ export async function createSandbox(
   if (process.platform !== 'darwin') {
     throw new Error('Agent sandboxing requires macOS.');
   }
+  const root = realpathSync(workspace);
+  if (privatePath(root)) {
+    throw new Error(
+      `The sandbox blocks paths that usually hold credentials, such as "sops" or "credentials", so tools cannot read this workspace: ${root}. Rename that folder or move the workspace.`,
+    );
+  }
   const policy = loadPolicy(policyPath);
   const terminal = await terminalOutput();
-  const root = realpathSync(workspace);
   const temporary = realpathSync(
     mkdtempSync(join('/private/tmp', 'agent-sandbox-')),
   );

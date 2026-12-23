@@ -59,7 +59,7 @@ export default defineConfig({
       { from: 'prompts/*.md', to: 'dist/prompts' },
       { from: 'package.json', to: 'dist/pi' },
       {
-        from: `${piPackage}/{README.md,docs/**/*,examples/**/*}`,
+        from: `${piPackage}/{README.md,CHANGELOG.md,docs/**/*,examples/**/*}`,
         rename: (_name, _extension, path) => relative(piPackage, path),
         to: 'dist/pi',
       },

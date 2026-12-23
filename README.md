@@ -116,7 +116,7 @@ If you set a custom `programs.agent.package` and change any extension option fro
 | `telemetry.otlp.{endpoint,protocol,timeoutMs}`                  | `null`     | Set defaults for the `OTEL_EXPORTER_OTLP_{ENDPOINT,PROTOCOL,TIMEOUT}` environment variables.                               |
 | `telemetry.otlp.{traces,metrics}.{endpoint,protocol,timeoutMs}` | `null`     | Set defaults for the corresponding `OTEL_EXPORTER_OTLP_TRACES_*` and `OTEL_EXPORTER_OTLP_METRICS_*` environment variables. |
 
-The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options.
+The following options also work in Home Manager under `programs.agent.extensions`. With a direct Node installation, set `AGENT_BUNDLED_EXTENSIONS` to a JSON object such as `{"memory":{"autoRecall":false},"checkpoints":{"retention":10}}`. The Nix wrapper supplies this object from its options. An unknown or misspelled option stops the CLI at startup with an error that names it.
 
 | Option                   | Default | Behavior                                                                                                     |
 | ------------------------ | ------- | ------------------------------------------------------------------------------------------------------------ |
@@ -191,6 +191,9 @@ Start Agent from the directory that tools need to modify. The workspace and a
 private temporary directory are writable. System tools and packaged
 dependencies are readable, as are the paths listed in `extraReadPaths`.
 The sandbox also applies to interactive `!` and `!!` commands.
+
+If the workspace is inside a folder whose name marks credentials, such as
+`sops` or `credentials`, Agent exits at startup and names the folder.
 
 The Agent profile is private, except for its `skills` directory. Skills in the
 profile and in `~/.agents/skills` are readable.
