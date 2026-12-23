@@ -7,7 +7,7 @@ import skills from '../extensions/skills/index.ts';
 
 test('registers all bundled extensions by default', () => {
   const extensions = bundledExtensions(readExtensionConfig(undefined));
-  expect(extensions).toHaveLength(16);
+  expect(extensions).toHaveLength(17);
   expect(extensions.at(-1)).toBe(telemetry);
   expect(extensions).toContain(interviewer);
   expect(extensions).toContain(skills);
@@ -35,7 +35,7 @@ test.each([
     JSON.stringify({ [name]: { enable: false } }),
   );
   const extensions = bundledExtensions(config);
-  expect(extensions).toHaveLength(15);
+  expect(extensions).toHaveLength(16);
   expect(extensions.includes(interviewer)).toBe(name !== 'interviewer');
   expect(extensions.includes(skills)).toBe(name !== 'skills');
 });
@@ -75,10 +75,10 @@ test.each([
       JSON.stringify({ subagents: { routing } }),
     );
     expect(config.subagents?.routing).toEqual(routing);
-    expect(bundledExtensions(config)).toHaveLength(16);
+    expect(bundledExtensions(config)).toHaveLength(17);
     expect(
       bundledExtensions({ subagents: { enable: false, routing } }),
-    ).toHaveLength(15);
+    ).toHaveLength(16);
   },
 );
 
@@ -123,7 +123,7 @@ test('expands bundled groups and applies exclusions after individual selections'
   );
   const extensions = bundledExtensions(config);
   expect(extensions).not.toContain(skills);
-  expect(extensions).toHaveLength(15);
+  expect(extensions).toHaveLength(16);
 });
 
 test('uses the single bundle extension for prompts and selected skills', () => {

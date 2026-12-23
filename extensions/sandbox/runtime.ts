@@ -23,6 +23,7 @@ import { gitHookPaths, gitUserFiles, gitWarning } from './git.ts';
 import { loadPolicy, seatbeltProfile, toolCredentials } from './policy.ts';
 import { runSeatbelt, verifySeatbelt } from './process.ts';
 import type { ReadOptions } from './read-options.ts';
+import type { ApprovalState } from './approval-state.ts';
 
 function removeEmptyTemporaryDirectory(path: string) {
   try {
@@ -44,6 +45,8 @@ export async function createSandbox(
   workspace: string,
   worker: string,
   agentDir: string,
+  resolvedPolicy?: ReturnType<typeof loadPolicy>,
+  approvalState?: ApprovalState,
 ) {
   if (process.platform !== 'darwin') {
     throw new Error('Agent sandboxing requires macOS.');
@@ -54,7 +57,7 @@ export async function createSandbox(
       `The sandbox blocks paths that usually hold credentials, such as "sops" or "credentials", so tools cannot read this workspace: ${root}. Rename that folder or move the workspace.`,
     );
   }
-  const policy = loadPolicy(policyPath);
+  const policy = resolvedPolicy ?? loadPolicy(policyPath);
   const terminal = await terminalOutput();
   const temporary = realpathSync(
     mkdtempSync(join('/private/tmp', 'agent-sandbox-')),
@@ -62,7 +65,7 @@ export async function createSandbox(
   process.once('exit', () => removeEmptyTemporaryDirectory(temporary));
   const { credentials, env } = toolCredentials(policy, process.env, temporary);
   const redactor = exactRedactor(credentials);
-  const approve = approvalQueue(policy, redactor.mask);
+  const approve = approvalQueue(policy, redactor.mask, approvalState);
   function maskedError(error: unknown) {
     return new Error(redactor.mask(errorMessage(error)));
   }
@@ -248,6 +251,7 @@ export async function createSandbox(
     temporary,
     redactor,
     protectsRepository: policy.protectRepository,
+    policy,
     gitWarning: gitWarning(root, policy.extraReadPaths),
     shell,
     file,

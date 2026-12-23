@@ -18,6 +18,13 @@ import { policyFixture } from './fixture.ts';
 
 test('policy validates decisions, absolute paths and environment names', () => {
   expect(parsePolicy(policyFixture)).toEqual(policyFixture);
+  for (const switchableDefault of ['on', 'off']) {
+    const policy = { ...policyFixture, switchableDefault };
+    expect(parsePolicy(policy)).toEqual(policy);
+  }
+  expect(() =>
+    parsePolicy({ ...policyFixture, switchableDefault: true }),
+  ).toThrow('switchableDefault');
   expect(() => parsePolicy({ ...policyFixture, network: true })).toThrow(
     'network',
   );

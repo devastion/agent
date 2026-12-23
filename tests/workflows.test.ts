@@ -185,6 +185,8 @@ test(
       'usage',
       'tasks',
       'doctor',
+      'yolo',
+      'sandbox',
     ]) {
       expect(
         loaded.filter((command) => command['name'] === name),

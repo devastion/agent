@@ -24,32 +24,58 @@ const extensionConfig = readExtensionConfig(
   process.env['AGENT_BUNDLED_EXTENSIONS'],
 );
 const policyPath = process.env['AGENT_SANDBOX_POLICY'];
-if (policyPath === undefined) {
-  await main(args, { extensionFactories: bundledExtensions(extensionConfig) });
-} else {
-  const { sandboxArguments } =
-    await import('./extensions/sandbox/arguments.ts');
-  const { createSandbox } = await import('./extensions/sandbox/runtime.ts');
-  const workspace = process.cwd();
-  try {
-    const options = sandboxArguments(args, workspace, getAgentDir());
+const { createApprovalState } =
+  await import('./extensions/sandbox/approval-state.ts');
+const { resolveSandboxConfiguration } =
+  await import('./extensions/sandbox/configuration.ts');
+const { createSandbox } = await import('./extensions/sandbox/runtime.ts');
+const workspace = process.cwd();
+try {
+  const configuration = resolveSandboxConfiguration(
+    args,
+    workspace,
+    getAgentDir(),
+    policyPath,
+  );
+  const approvalState = createApprovalState();
+  if (
+    !configuration.active ||
+    configuration.policy === undefined ||
+    policyPath === undefined
+  ) {
+    await main(configuration.args, {
+      extensionFactories: bundledExtensions(
+        extensionConfig,
+        undefined,
+        approvalState,
+        configuration,
+      ),
+    });
+  } else {
     const sandbox = await createSandbox(
       policyPath,
       workspace,
       join(import.meta.dirname, 'sandbox-worker.mjs'),
-      options.agentDir,
+      configuration.agentDir,
+      configuration.policy,
+      approvalState,
     );
     process.env['PI_OFFLINE'] = '1';
     process.env['TMPDIR'] = sandbox.temporary;
-    await main(options.args, {
-      extensionFactories: bundledExtensions(extensionConfig, sandbox),
+    await main(configuration.args, {
+      extensionFactories: bundledExtensions(
+        extensionConfig,
+        sandbox,
+        approvalState,
+        configuration,
+      ),
     });
-  } catch (error) {
-    process.stderr.write(
-      `${error instanceof Error ? error.message : String(error)}\n`,
-    );
-    process.exitCode = 1;
   }
+} catch (error) {
+  process.stderr.write(
+    `${error instanceof Error ? error.message : String(error)}\n`,
+  );
+  process.exitCode = 1;
 }
 
 function hasSetupCli(module: unknown): module is { setupCli: () => void } {

@@ -3,6 +3,7 @@ import { recordApproval } from '@devastion/telemetry';
 import type { ApprovalSubject } from '@devastion/telemetry';
 import { deniedBy, requireApproval } from './approvals.ts';
 import type { SandboxPolicy } from './policy.ts';
+import type { ApprovalState } from './approval-state.ts';
 
 const titles: Record<ApprovalSubject, string> = {
   network: 'Network access',
@@ -16,6 +17,7 @@ const titles: Record<ApprovalSubject, string> = {
 export function approvalQueue(
   policy: Pick<SandboxPolicy, 'network' | 'destructiveCommands'>,
   mask: (text: string) => string,
+  state?: ApprovalState,
 ) {
   let pending = Promise.resolve();
   return function approve(
@@ -33,6 +35,7 @@ export function approvalQueue(
         titles[subject],
         mask(description),
         signal,
+        state?.appliesTo(subject) ?? false,
       ).then(
         (decider) => recordApproval(approver, subject, 'approved', decider),
         (error: unknown) => {

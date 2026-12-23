@@ -189,6 +189,7 @@ the secret values at startup.
 | Option under `programs.agent.sandbox` | Default | Behavior                                                                                                                                            |
 | ------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `enable`                              | `false` | Enable Seatbelt for the main session and its subagents on macOS.                                                                                    |
+| `allowModeSwitch`                     | `false` | Allow `/sandbox on` and `/sandbox off` to request a mode for the next launch.                                                                       |
 | `network`                             | `"ask"` | Require approval when a Bash tool call sets `network: true`. Use `"deny"` to reject these calls or `"allow"` to grant the request without a prompt. |
 | `destructiveCommands`                 | `"ask"` | Require approval for recognized destructive commands and overwrites through `write`. Also accepts `"deny"` or `"allow"`.                            |
 | `extraReadPaths`                      | `[]`    | Add read-only paths for tools and their dependencies.                                                                                               |
@@ -258,6 +259,46 @@ cannot start, Agent exits before running tools. macOS deprecates
 [`sandbox-exec`](https://keith.github.io/xcode-man-pages/sandbox-exec.1.html).
 Run the native integration tests outside the Nix builder with
 `vp test run tests/sandbox/macos-` after building the CLI.
+
+### Session approvals and sandbox management
+
+`/yolo` controls approval prompts only. It never turns Seatbelt isolation off
+and never overrides an explicit `deny` policy. Enabling YOLO requires an
+interactive confirmation and applies for the current session, including its
+subagents. It automatically approves recognized destructive commands and
+existing-file overwrites. Network access, checkpoint restoration and private
+file approvals still use their normal policy. `/yolo off` restores confirmation
+prompts; a new, resumed, forked or reloaded session starts with YOLO off. The
+footer shows `YOLO ON` while it is active.
+
+`/sandbox status`, `/sandbox list`, `/sandbox diff` and `/sandbox help` inspect
+the active isolation and policy. `/sandbox add`, `/sandbox remove` and
+`/sandbox reset` manage user-added policy entries. These commands require an
+idle, explicitly trusted interactive session and apply changes only after a
+full process restart. User overrides are stored in
+`~/.agents/agent/sandbox-overrides.json` (or the configured Agent profile),
+separately from the immutable Nix-generated policy. Entries can add read-only
+paths, denied paths, allowed environment variable names and names to redact.
+User entries cannot remove base restrictions or change approval decisions. If
+Agent exits while saving overrides, it can leave
+`.sandbox-overrides.lock` in the profile. Confirm no Agent process is
+running before removing a stale lock and retrying the command.
+
+Sandbox mode switching is disabled unless the Home Manager configuration opts
+in explicitly:
+
+```nix
+programs.agent.sandbox = {
+  enable = true;
+  allowModeSwitch = true;
+};
+```
+
+`/sandbox on` and `/sandbox off` then request a mode for the next launch and
+require confirmation. They never alter the running process; restart Agent to
+apply the request. With switching disabled, the configured mode is mandatory.
+YOLO remains independent of this setting. On Linux, Agent reports isolation as
+unavailable rather than enabling a sandbox toggle.
 
 ## Extensions
 

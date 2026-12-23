@@ -7,6 +7,7 @@ export function sandboxArguments(
   args: Array<string>,
   cwd: string,
   defaultAgentDir: string,
+  enforceSandboxRestrictions = true,
 ) {
   let agentDir = defaultAgentDir;
   const sessionArgs: Array<string> = [];
@@ -26,11 +27,12 @@ export function sandboxArguments(
       sessionArgs.push(arg);
     }
   }
-  if (parseArgs(sessionArgs).extensions?.length) {
+  if (enforceSandboxRestrictions && parseArgs(sessionArgs).extensions?.length) {
     throw new Error('External extensions are disabled in the Agent sandbox.');
   }
   const command = sessionArgs[0];
   if (
+    enforceSandboxRestrictions &&
     command &&
     [
       'mcp',

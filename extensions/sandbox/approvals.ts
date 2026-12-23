@@ -41,6 +41,7 @@ export async function requireApproval(
   title: string,
   description: string,
   signal?: AbortSignal,
+  automatic = false,
 ): Promise<ApprovalDecider> {
   signal?.throwIfAborted();
   if (decision === 'allow') {
@@ -48,12 +49,6 @@ export async function requireApproval(
   }
   if (decision === 'deny') {
     throw new ApprovalError(`${title} denied by sandbox policy.`, 'policy');
-  }
-  if (!approver.hasUI) {
-    throw new ApprovalError(
-      `${title} requires an interactive approver.`,
-      'no_approver',
-    );
   }
   const preview = description.replaceAll(
     /[^\P{Cc}\n]|\p{Cf}|\p{Zl}|\p{Zp}/gu,
@@ -63,6 +58,15 @@ export async function requireApproval(
     throw new ApprovalError(
       `${title} requires a command preview of at most 2,048 characters.`,
       'preview_limit',
+    );
+  }
+  if (automatic) {
+    return 'yolo';
+  }
+  if (!approver.hasUI) {
+    throw new ApprovalError(
+      `${title} requires an interactive approver.`,
+      'no_approver',
     );
   }
   const approved = await confirmCommand(approver, title, preview, signal);

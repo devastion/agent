@@ -42,6 +42,9 @@ let
     }).config;
 
   default = evaluate { };
+  switchable = evaluate {
+    sandbox.allowModeSwitch = true;
+  };
   custom = evaluate {
     configDir = "/home/test/profile";
     settings.theme = "dark";
@@ -49,17 +52,19 @@ let
     extensions.memory.autoRecall = false;
     sandbox = {
       enable = true;
+      allowModeSwitch = true;
       network = "deny";
     };
   };
 in
 assert default.home.packages == [ package ];
 assert default.home.file == { };
+assert builtins.head switchable.home.packages != package;
 assert custom.home.sessionVariables.AGENT_CODING_AGENT_DIR == "/home/test/profile";
 assert custom.home.file."/home/test/profile/AGENTS.md".text == "Test instructions";
 pkgs.runCommand "agent-module-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
   ${lib.getExe' (builtins.head custom.home.packages) "agent"} > output
-  jq -es '.[0].memory.autoRecall == false and .[1].network == "deny"' output
+  jq -es '.[0].memory.autoRecall == false and .[1].network == "deny" and .[1].switchableDefault == "on"' output
   jq -e '.theme == "dark"' ${custom.home.file."/home/test/profile/settings.json".source}
   # The CLI must know every policy field that the module writes.
   for field in $(jq -rs '.[1] | keys[]' output); do
@@ -68,5 +73,7 @@ pkgs.runCommand "agent-module-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
       exit 1
     }
   done
+  ${lib.getExe' (builtins.head switchable.home.packages) "agent"} > switchable
+  jq -es '.[1].switchableDefault == "off"' switchable
   touch $out
 ''

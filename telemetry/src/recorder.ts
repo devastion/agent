@@ -36,6 +36,7 @@ export type ApprovalResult = 'approved' | 'denied' | 'cancelled';
 /** Who or what settled an approval. */
 export type ApprovalDecider =
   | 'user'
+  | 'yolo'
   | 'policy'
   | 'no_approver'
   | 'preview_limit';

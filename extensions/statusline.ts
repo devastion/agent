@@ -117,7 +117,7 @@ export default function statuslineExtension(pi: ExtensionAPI): void {
               .toSorted(([a], [b]) => a.localeCompare(b))
               .map(([key, text]) => ({
                 text,
-                priority: key === 'ssh' ? 1 : 0,
+                priority: key === 'yolo' ? 2 : key === 'ssh' ? 1 : 0,
               })),
           });
         },

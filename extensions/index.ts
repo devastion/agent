@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import { isTrustedWorkspace } from '@devastion/lib';
+import { installWorkspaceTrust, isTrustedWorkspace } from '@devastion/lib';
 import { getAgentDir } from '@earendil-works/pi-coding-agent';
 import type {
   ExtensionContext,
@@ -19,8 +19,12 @@ import memory from './memory/index.ts';
 import followup from './followup.ts';
 import guard from './guard.ts';
 import { approvalQueue } from './sandbox/approval-queue.ts';
+import { createApprovalState } from './sandbox/approval-state.ts';
+import { sandboxCommands } from './sandbox/commands.ts';
+import type { ApprovalState } from './sandbox/approval-state.ts';
 import { sandboxExtension } from './sandbox/index.ts';
 import type { SandboxRuntime } from './sandbox/runtime.ts';
+import type { SandboxConfiguration } from './sandbox/configuration.ts';
 import skills from './skills/index.ts';
 import statusline from './statusline.ts';
 import { runChild } from './subagents/child.ts';
@@ -153,8 +157,89 @@ export function readExtensionConfig(
 export function bundledExtensions(
   config: Static<typeof extensionConfig>,
   sandbox?: SandboxRuntime,
+  approvalState: ApprovalState = createApprovalState(),
+  configuration?: SandboxConfiguration,
 ): Array<InlineExtension> {
   const extensions: Array<InlineExtension> = [];
+  extensions.push((pi) => {
+    installWorkspaceTrust(pi);
+    sandboxCommands(pi, configuration);
+    pi.registerCommand('yolo', {
+      description:
+        'Toggle automatic approval of eligible requests for this session',
+      getArgumentCompletions(prefix) {
+        return ['on', 'off', 'status']
+          .values()
+          .filter((value) => value.startsWith(prefix))
+          .map((value) => ({ value, label: value }))
+          .toArray();
+      },
+      async handler(args, ctx) {
+        const command = args.trim();
+        if (!['', 'on', 'off', 'status'].includes(command)) {
+          ctx.ui.notify('Usage: /yolo [on|off|status]', 'warning');
+          return;
+        }
+        if (command === 'status') {
+          const protections = sandbox
+            ? `network ${sandbox.policy.network}; destructive commands ${sandbox.policy.destructiveCommands}`
+            : 'network allow; destructive commands ask';
+          ctx.ui.notify(
+            `YOLO ${approvalState.enabled ? 'on' : 'off'}; ${protections}; restore and private-file approvals remain unchanged.`,
+            'info',
+          );
+          return;
+        }
+        if (command === 'off' || (command === '' && approvalState.enabled)) {
+          approvalState.disable();
+          ctx.ui.setStatus('yolo', undefined);
+          ctx.ui.notify('YOLO off.', 'info');
+          return;
+        }
+        if (approvalState.enabled) {
+          return;
+        }
+        if (ctx.mode !== 'tui' || !ctx.hasUI) {
+          ctx.ui.notify(
+            'Enabling YOLO requires the interactive terminal.',
+            'warning',
+          );
+          return;
+        }
+        if (!ctx.isIdle()) {
+          ctx.ui.notify(
+            'Wait for the session to become idle before enabling YOLO.',
+            'warning',
+          );
+          return;
+        }
+        if (!sandbox && config.guard?.enable === false) {
+          ctx.ui.notify(
+            'No eligible approval prompts are configured.',
+            'warning',
+          );
+          return;
+        }
+        const confirmed = await ctx.ui.confirm(
+          'Enable YOLO?',
+          `Destructive commands and file overwrites will be approved automatically, including in subagents. Network, restore and private-file approvals remain unchanged. ${sandbox ? 'Seatbelt isolation remains active.' : 'Tools retain ordinary user permissions because no sandbox is active.'}`,
+        );
+        if (confirmed && ctx.isIdle()) {
+          approvalState.enable();
+          ctx.ui.setStatus('yolo', 'YOLO ON');
+          ctx.ui.notify('YOLO on for this session.', 'warning');
+        }
+      },
+    });
+    pi.on('session_start', (_event, ctx) => {
+      approvalState.reset();
+      ctx.ui.setStatus('yolo', undefined);
+    });
+    pi.on('session_shutdown', (_event, ctx) => {
+      approvalState.reset();
+      ctx.ui.setStatus('yolo', undefined);
+    });
+  });
   const automatic =
     config.checkpoints?.enable !== false &&
     config.checkpoints?.automatic !== false;
@@ -163,6 +248,7 @@ export function bundledExtensions(
   const approve = approvalQueue(
     { network: 'allow', destructiveCommands: 'ask' },
     (text) => text,
+    approvalState,
   );
   function childExtensions(context: ExtensionContext, canWrite: boolean) {
     const saves = canWrite && automatic;

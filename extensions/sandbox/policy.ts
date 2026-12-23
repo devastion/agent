@@ -14,6 +14,7 @@ export interface SandboxPolicy {
   redactEnvironmentVariables: Array<string>;
   redactionFile: string | null;
   protectRepository: boolean;
+  switchableDefault?: 'on' | 'off';
 }
 
 function strings(
@@ -61,6 +62,14 @@ export function parsePolicy(input: unknown): SandboxPolicy {
   if (typeof protectRepository !== 'boolean') {
     throw new Error('Invalid sandbox policy field "protectRepository".');
   }
+  const switchableDefault = input['switchableDefault'];
+  if (
+    switchableDefault !== undefined &&
+    switchableDefault !== 'on' &&
+    switchableDefault !== 'off'
+  ) {
+    throw new Error('Invalid sandbox policy field "switchableDefault".');
+  }
   return {
     network: decision(input['network'], 'network'),
     destructiveCommands: decision(
@@ -85,6 +94,7 @@ export function parsePolicy(input: unknown): SandboxPolicy {
     ),
     redactionFile,
     protectRepository,
+    ...(switchableDefault === undefined ? null : { switchableDefault }),
   };
 }
 

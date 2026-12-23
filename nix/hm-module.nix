@@ -31,7 +31,15 @@ let
   absolutePath = types.strMatching "/.*";
 
   policy = pkgs.writeText "agent-sandbox-policy.json" (
-    builtins.toJSON (builtins.removeAttrs sandbox [ "enable" ])
+    builtins.toJSON (
+      builtins.removeAttrs sandbox [
+        "enable"
+        "allowModeSwitch"
+      ]
+      // lib.optionalAttrs sandbox.allowModeSwitch {
+        switchableDefault = if sandbox.enable then "on" else "off";
+      }
+    )
   );
 
   defaultConfigDir = "${config.home.homeDirectory}/.agents/agent";
@@ -58,7 +66,7 @@ let
     };
 
   wrapperArgs =
-    lib.optionals sandbox.enable [
+    lib.optionals (sandbox.enable || sandbox.allowModeSwitch) [
       "--set"
       "AGENT_SANDBOX_POLICY"
       (toString policy)
@@ -115,6 +123,7 @@ in
 
     sandbox = {
       enable = lib.mkEnableOption "the macOS sandbox for Agent tools";
+      allowModeSwitch = lib.mkEnableOption "interactive sandbox mode changes requiring restart";
 
       network = mkOption {
         type = decision;
@@ -167,11 +176,11 @@ in
   };
 
   config = lib.mkMerge [
-    (lib.mkIf sandbox.enable {
+    (lib.mkIf (sandbox.enable || sandbox.allowModeSwitch) {
       assertions = [
         {
           assertion = pkgs.stdenv.hostPlatform.isDarwin;
-          message = "programs.agent.sandbox.enable requires macOS.";
+          message = "programs.agent.sandbox.enable and allowModeSwitch require macOS.";
         }
       ];
     })
