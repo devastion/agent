@@ -19,10 +19,7 @@ import type {
   ExtensionContext,
 } from '@earendil-works/pi-coding-agent';
 
-export function sandboxStatus(
-  isActive: boolean,
-  platform: NodeJS.Platform,
-): string {
+function sandboxStatus(isActive: boolean, platform: NodeJS.Platform): string {
   if (isActive) {
     return 'active';
   }

@@ -16,13 +16,13 @@ import type { OverlayHost, OverlayView } from './overlay.ts';
 import { scrollOffset } from './scroll-window.ts';
 import { styles } from './text-styles.ts';
 
-export interface BrowserAction {
+interface BrowserAction {
   requiresReview?: boolean;
   label: string;
   run(): void;
 }
 
-export interface BrowserItem extends BrowserAction {
+interface BrowserItem extends BrowserAction {
   detail?: string;
   checked?: () => boolean;
 }

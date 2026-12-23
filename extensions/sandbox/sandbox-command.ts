@@ -44,7 +44,7 @@ const entries = editableFields.map(
   (field) => [fieldLabels[field], field] as const,
 );
 
-export function sandboxReport(
+function sandboxReport(
   configuration: SandboxConfiguration | undefined,
   kind: 'status' | 'list' | 'diff' | 'help',
 ) {

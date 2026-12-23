@@ -13,7 +13,7 @@ import {
 import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import { createRecorder } from './recorder.ts';
 
-export function exportOptions(signal: 'METRICS' | 'TRACES') {
+function exportOptions(signal: 'METRICS' | 'TRACES') {
   const env = process.env;
   const endpoint =
     env[`OTEL_EXPORTER_OTLP_${signal}_ENDPOINT`] ||

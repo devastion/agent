@@ -36,11 +36,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: [
-      'tests/**/*.test.ts',
-      'lib/tests/**/*.test.ts',
-      'telemetry/tests/**/*.test.ts',
-    ],
+    include: ['tests/**/*.test.ts', 'lib/tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       include: ['extensions/**/*.ts', 'lib/**/*.ts', 'telemetry/src/**/*.ts'],

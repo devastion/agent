@@ -54,7 +54,7 @@ const describe = (file: FileSnapshot) =>
     ? 'absent'
     : `mode ${file.mode.toString(8)}, ${Buffer.byteLength(file.bytes, 'base64')} bytes`;
 
-export function restorePreview(current: FileSnapshot, original: FileSnapshot) {
+function restorePreview(current: FileSnapshot, original: FileSnapshot) {
   const header = `${original.path}\n${describe(current)} → ${describe(original)}`;
   const before = Buffer.from(current.bytes ?? '', 'base64');
   const after = Buffer.from(original.bytes ?? '', 'base64');

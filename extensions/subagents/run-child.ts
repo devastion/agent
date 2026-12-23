@@ -21,7 +21,7 @@ import { startChildTelemetry } from '@devastion/telemetry';
 import { directModel } from '../model-router.ts';
 import { isTestRole } from './roles.ts';
 
-export async function testTarget(cwd: string, path: string) {
+async function testTarget(cwd: string, path: string) {
   const relative = projectRelativePath(cwd, resolveToolPath(path, cwd));
   if (
     !relative ||

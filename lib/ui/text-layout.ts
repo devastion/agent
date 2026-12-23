@@ -19,7 +19,7 @@ export function fit(text: string, width: number): string {
 const closeStyles = '\u001b[0m';
 const closeLink = '\u001b]8;;\u001b\\';
 
-export function sliceCells(
+function sliceCells(
   line: string,
   start: number,
   length: number,

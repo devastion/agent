@@ -14,7 +14,7 @@ const files = [
   'pyproject.toml',
 ];
 
-export function validationCommands(
+function validationCommands(
   present: Set<string>,
   pkg: unknown,
   config: string,

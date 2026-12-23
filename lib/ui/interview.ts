@@ -54,7 +54,7 @@ export function answerLabel({
     .join('\n');
 }
 
-export function createInterview(
+function createInterview(
   env: Pick<OverlayEnv, 'theme' | 'keys' | 'rows' | 'terminal' | 'redraw'>,
   questions: ReadonlyArray<InterviewQuestion>,
   done: (result: InterviewResult) => void,
@@ -453,7 +453,7 @@ export function createInterview(
   };
 }
 
-export function openInterview(
+function openInterview(
   host: OverlayHost,
   questions: ReadonlyArray<InterviewQuestion>,
   signal: AbortSignal,

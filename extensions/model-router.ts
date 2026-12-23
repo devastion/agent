@@ -6,7 +6,7 @@ import type {
   ModelRouteRequest,
 } from '@earendil-works/pi-coding-agent';
 
-export interface RouterState {
+interface RouterState {
   readonly phase: 'plan' | 'build';
 }
 
@@ -56,7 +56,7 @@ function hasEdited({ messages }: ModelRouteRequest<RouterState>): boolean {
     );
 }
 
-export function routeRequest(
+function routeRequest(
   request: ModelRouteRequest<RouterState>,
   context: Pick<ExtensionContext, 'modelRegistry'>,
   models: RouterModels,

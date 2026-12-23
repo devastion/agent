@@ -28,9 +28,6 @@ import type {
 import { parseCriteria, parseVerdicts } from './criteria.ts';
 import type { Verdict } from './criteria.ts';
 
-export { parseCriteria, parseVerdicts };
-export type { Verdict };
-
 const key = 'goal';
 const maxStaleRounds = 2;
 

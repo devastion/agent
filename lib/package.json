@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./index.ts",
     "./diagnostics": "./diagnostics/index.ts",
     "./events": "./events/index.ts",
     "./execution": "./execution/index.ts",

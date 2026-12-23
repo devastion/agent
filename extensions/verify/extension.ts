@@ -19,7 +19,7 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import { startVerification } from '@devastion/telemetry';
 import type { Stage, ValidationCheck } from './stages.ts';
-import { projectCommands, validationCommands } from './discover-checks.ts';
+import { projectCommands } from './discover-checks.ts';
 import type { Run } from './discover-checks.ts';
 import {
   verificationEvidence,
@@ -29,8 +29,6 @@ import {
   fixPrompt,
 } from './evidence.ts';
 import type { CheckResult } from './evidence.ts';
-
-export { validationCommands, failureExcerpt };
 
 const maxRetries = 2;
 

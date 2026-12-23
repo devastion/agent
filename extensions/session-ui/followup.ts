@@ -91,7 +91,7 @@ function suggestions(text: string) {
   return [...new Set(choices)];
 }
 
-export function lastFollowups(branch: Array<SessionEntry>): Array<string> {
+function lastFollowups(branch: Array<SessionEntry>): Array<string> {
   const messages = branch
     .values()
     .filter((entry) => entry.type === 'message')

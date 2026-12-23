@@ -10,7 +10,6 @@ export default defineConfig({
       includeSubpathExports: true,
     },
     telemetry: {
-      entry: ['tests/**/*.test.ts'],
       includeEntryExports: true,
     },
   },

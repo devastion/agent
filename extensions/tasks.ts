@@ -50,7 +50,7 @@ const snapshot = Type.Object({
 type Task = Static<typeof snapshot>['tasks'][number];
 const key = 'agent.tasks';
 
-export function readTasks(
+function readTasks(
   context: Pick<ExtensionContext, 'sessionManager'>,
 ): Array<Task> {
   const entry = context.sessionManager

@@ -214,7 +214,7 @@ function pickShortcut<Item extends PickerShortcut>(
 
 const entries = shortcuts.filter((item) => item.leader !== 'help');
 
-export function prefixed(prefix: Prefix) {
+function prefixed(prefix: Prefix) {
   return shortcuts.filter(
     (item) => item.mode !== 'Reader' && item.key.startsWith(prefix),
   );

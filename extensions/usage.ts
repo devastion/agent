@@ -23,7 +23,7 @@ function totals() {
   };
 }
 
-export function usageSummary(entries: ReadonlyArray<SessionEntry>) {
+function usageSummary(entries: ReadonlyArray<SessionEntry>) {
   const total = totals();
   const breakdown = new Map<string, ReturnType<typeof totals>>();
   const tools = new Map<string, number>();
@@ -75,7 +75,7 @@ function describe(row: Totals) {
   ].join('\n');
 }
 
-export function usageReport(
+function usageReport(
   ctx: Pick<ExtensionContext, 'sessionManager' | 'getContextUsage'>,
 ) {
   const { total, breakdown, slowest } = usageSummary(

@@ -12,7 +12,7 @@ type GitChange = {
 };
 const git =
   'git --no-optional-locks --literal-pathspecs -c core.quotepath=false -c status.relativePaths=true';
-export function parseChanges(output: string, truncated = false) {
+function parseChanges(output: string, truncated = false) {
   const files: Array<GitChange> = [];
   if (truncated) {
     throw new Error('Git status exceeded the output limit.');

@@ -30,7 +30,7 @@ interface WriterWorkspace {
   dispose(): Promise<void>;
 }
 
-export type RunWriter = (
+type RunWriter = (
   task: string,
   signal: AbortSignal,
   onTool: (tool: string) => void,

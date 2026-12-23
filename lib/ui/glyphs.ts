@@ -1,4 +1,4 @@
-export type GlyphSet = 'nerd' | 'unicode' | 'ascii';
+type GlyphSet = 'nerd' | 'unicode' | 'ascii';
 
 export interface Glyphs {
   readonly set: GlyphSet;
@@ -164,23 +164,8 @@ function glyphSet(
   return 'nerd';
 }
 
-let override: GlyphSet | undefined;
-
-export function withGlyphs<T>(set: GlyphSet, fn: () => T): T {
-  const previous = override;
-  override = set;
-  try {
-    return fn();
-  } finally {
-    override = previous;
-  }
-}
-
 export function glyphs(
   env?: Readonly<Record<string, string | undefined>>,
 ): Glyphs {
-  if (env === undefined && override !== undefined) {
-    return sets[override];
-  }
-  return sets[glyphSet(env ?? process.env)];
+  return sets[glyphSet(env)];
 }
